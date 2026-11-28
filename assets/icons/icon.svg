@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#155767"/>
+      <stop offset="1" stop-color="#082a34"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="0.2" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#e2eef0"/>
+      <stop offset="1" stop-color="#a3c2c9"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <rect x="24" y="24" width="976" height="976" rx="210" fill="none" stroke="#2c7486" stroke-width="8" opacity="0.55"/>
+
+  <!-- shadow -->
+  <ellipse cx="486" cy="858" rx="252" ry="44" fill="#04161c" opacity="0.45"/>
+
+  <!-- fanned tail -->
+  <path d="M352 604 L126 706 L140 754 L196 744 L352 672 Z" fill="#efe8db"/>
+  <path d="M352 604 L150 772 L196 790 L352 690 Z" fill="#f6f1e7"/>
+
+  <!-- body -->
+  <ellipse cx="470" cy="578" rx="192" ry="152" transform="rotate(-8 470 578)" fill="#f6f1e7"/>
+
+  <!-- neck -->
+  <path d="M520 470 Q584 400 650 388 L690 486 Q622 552 552 570 Z" fill="#f6f1e7"/>
+
+  <!-- head -->
+  <circle cx="648" cy="398" r="78" fill="#f6f1e7"/>
+
+  <!-- beak -->
+  <path d="M716 388 L806 404 L716 420 Z" fill="#e8a34a"/>
+
+  <!-- cere -->
+  <circle cx="726" cy="400" r="19" fill="#e6dfd2"/>
+
+  <!-- eye -->
+  <circle cx="664" cy="374" r="13" fill="#082a34"/>
+  <circle cx="668" cy="370" r="4" fill="#ffffff" opacity="0.85"/>
+
+  <!-- wing -->
+  <path d="M348 534 C446 476 562 538 596 622 C526 692 398 664 340 594 Z" fill="url(#wing)"/>
+  <g stroke="#8fb0b7" stroke-width="7" stroke-linecap="round" opacity="0.75" fill="none">
+    <path d="M382 612 Q452 640 512 636"/>
+    <path d="M366 572 Q428 600 492 602"/>
+  </g>
+
+  <!-- legs -->
+  <g stroke="#e8a34a" stroke-width="15" stroke-linecap="round" fill="none">
+    <path d="M448 712 L448 776"/>
+    <path d="M518 712 L518 776"/>
+  </g>
+  <g stroke="#e8a34a" stroke-width="13" stroke-linecap="round" fill="none">
+    <path d="M448 790 L410 802"/>
+    <path d="M448 790 L486 802"/>
+    <path d="M518 790 L480 802"/>
+    <path d="M518 790 L556 802"/>
+  </g>
+
+  <!-- ring band on the left leg -->
+  <rect x="424" y="726" width="48" height="26" rx="8" fill="#e8a34a"/>
+</svg>

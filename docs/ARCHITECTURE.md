@@ -1,0 +1,76 @@
+# Architecture
+
+ColumGo is a modular monolith: one executable, one local database, four
+layers with explicit dependencies.
+
+## Layers
+
+| Layer | Package | May import | Must not import |
+|---|---|---|---|
+| Domain | `internal/core/...` | standard library | `database/sql`, `fyne`, `internal/store`, `internal/doc`, `internal/ui`, `internal/platform` |
+| Documents | `internal/doc` | domain, standard library, PDF library | `fyne`, `internal/store`, `internal/ui`, `internal/platform` |
+| Persistence | `internal/store` | standard library, SQL driver | `fyne`, `internal/ui` |
+| Application | `internal/service` (next phase) | domain, store, doc | `fyne` |
+| Platform | `internal/platform` | standard library, `os/exec` | `fyne` |
+| Interface | `internal/ui`, `cmd/columgo` | everything | — |
+| Headless CLI | `cmd/columgo-cli` | domain, store, doc, platform | `fyne`, `internal/ui` |
+
+The rules are enforced by `scripts/check-architecture.py` in CI. `cgo` exists
+only in the graphical packages; the headless command line builds with
+`CGO_ENABLED=0` for every target.
+
+## Directory layout
+
+```text
+cmd/columgo/            window (Fyne)
+cmd/columgo-cli/        headless: info, pdf, and later import/export
+internal/core/          ring numbers, units, dates, inbreeding, pedigree
+internal/doc/           layout model, PDF renderer, pedigree composition
+internal/store/         SQLite, numbered migrations, backup
+internal/platform/      data directory, open, print
+internal/i18n/          catalogue loader
+internal/demo/          synthetic data for the first screens
+assets/                 fonts, templates, translations, icons (embedded)
+scripts/                architecture, licence, link and wording guards
+```
+
+## Documents
+
+One layout model in millimetres describes a page. Two renderers consume it:
+
+1. `doc.RenderPDF` writes the A4 sheet with embedded fonts.
+2. The window draws the same model on a canvas for the preview (next phase).
+
+The model is a list of rectangles, text boxes, lines and images. Coordinates
+are millimetres from the top-left corner of the page. A4 is 210 × 297 mm
+(595 × 842 pt in the PDF).
+
+Templates are JSON: generation count, box size, gaps, fonts, colours and
+options. They carry no logic; the composition code turns a family tree into
+the model.
+
+## Storage
+
+- SQLite through a pure Go driver, one connection, foreign keys on.
+- Numbered migrations in `internal/store/migrations`, applied in a
+  transaction, tracked with `PRAGMA user_version`.
+- `VACUUM INTO` for backups; the database is never copied while open.
+- Wall mode is limited to local disks; the file must not live on a network
+  share.
+
+## Concurrency
+
+The window never performs file or database work on its own goroutine. A
+command goes to a worker through a channel and the result comes back as an
+event, so a pedigree of six generations never freezes the interface.
+
+## Platforms
+
+Windows 10/11 amd64 and Linux arm64 (Raspberry Pi 4 with a 64-bit system).
+The Windows build is cross-compiled with the MinGW toolchain in CI; the
+Raspberry Pi build runs on the device.
+
+## Quality gates
+
+`gofmt`, `go vet`, `go test ./...`, the four guard scripts, and a build for
+each platform. A red test blocks every artefact.

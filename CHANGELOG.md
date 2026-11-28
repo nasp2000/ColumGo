@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes to ColumGo are recorded here. The format follows
+Keep a Changelog and the project uses semantic versioning.
+
+## [0.1.0] — 2026-11-28
+
+First public source drop.
+
+### Added
+
+- Repository layout: `cmd/columgo` (graphical), `cmd/columgo-cli` (headless),
+  `internal/core`, `internal/doc`, `internal/store`, `internal/i18n`.
+- Domain: ring number parsing, distance and speed units with documented
+  canonical units, date precision, inbreeding and relationship coefficients
+  (tabular method, with reference cases), pedigree completeness.
+- Document engine: millimetre layout model, PDF renderer with embedded fonts,
+  four generation pedigree template producing A4 (595×842 pt).
+- Persistence: SQLite in pure Go, numbered migrations, foreign keys,
+  integrity check and consistent backup.
+- Interface: window, icon, navigation, pigeon table, settings with language
+  selection (Portuguese default, English option).
+- Portuguese and English catalogues for every visible string.
+- Continuous integration: formatting, vet, tests, architecture guards,
+  licence headers, link check, Windows amd64 and Linux arm64 builds.

@@ -1,0 +1,80 @@
+# Decisions
+
+Short records of the choices that shape the code. Each one lists the reason
+and, where relevant, the alternative that was rejected.
+
+## D1 — Go, single module
+
+The application, the storage layer, the document engine and the headless tool
+live in one Go module. Go cross-compiles the non-graphical packages without a
+C toolchain, which is what makes a Windows and an ARM build practical from
+one repository.
+
+## D2 — Fyne for the window
+
+Fyne provides tables, forms and dialogs that would take months to rebuild.
+The cost is cgo and an OpenGL context, confined to `cmd/columgo` and
+`internal/ui`.
+
+Rejected: a local web interface (needs a browser, which breaks the "one
+executable" promise), embedded web views (system component on Windows), and
+lower-level toolkits without a widget library.
+
+## D3 — Pure Go SQLite
+
+`modernc.org/sqlite` compiles SQLite from Go and needs no C compiler, so the
+domain, the storage layer and the command line build with `CGO_ENABLED=0` on
+every target. The C driver was rejected because it would put cgo in the core.
+
+## D4 — Pure Go PDF
+
+`github.com/signintech/gopdf` writes A4 pages with embedded TrueType fonts,
+images, lines and rectangles, and needs no system library. A native PDF stack
+(cairo, poppler) would break the portable build.
+
+## D5 — One layout model, two renderers
+
+Documents are described in millimetres and rendered to PDF; the same model
+feeds the on-screen preview. There is no PDF rasteriser in the application, so
+the preview cannot drift from the printed sheet.
+
+## D6 — Declarative templates
+
+Templates are JSON with geometry, fonts, colours and feature switches. The
+composition code owns the pedigree logic. A visual template editor is a later
+product; the file format is stable enough to support one.
+
+## D7 — cgo only in the window
+
+Everything that touches data, documents or the command line builds without
+cgo. This keeps CI simple and lets the same code run on a headless Raspberry
+Pi over SSH.
+
+## D8 — Portable by default
+
+One executable, resources embedded, no installer, no registry, no service.
+A `columgo.portable` marker next to the executable keeps the data beside it;
+otherwise the system data directory is used.
+
+## D9 — SQLite settings for safety
+
+Foreign keys on, `synchronous=FULL`, a busy timeout, wall mode on local disks
+only. A power cut may lose the last transaction but must not corrupt the file.
+
+## D10 — Portuguese first, English alongside
+
+Portuguese (Portugal) is the default language; English is a first-class
+catalogue. Every visible string comes from the catalogue, so adding a
+language is a file, not a refactor.
+
+## D11 — A4 with embedded fonts
+
+The pedigree is A4 (595 × 842 pt) with DejaVu fonts inside the PDF, so the
+Windows build and the Raspberry Pi build print the same glyphs, accents
+included.
+
+## D12 — No external services
+
+No account, no telemetry, no network call in normal use. Integrations, when
+they exist, will be interfaces with an explicit user action and a documented
+source.

@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "pedigree-4",
+  "name": "Pedigree — 4 gerações",
+  "page": {
+    "size": "A4",
+    "orientation": "portrait",
+    "margin_mm": 10
+  },
+  "generations": 4,
+  "boxes": {
+    "width_mm": 44,
+    "gap_mm": 4,
+    "padding_mm": 2,
+    "line_mm": 0.25
+  },
+  "fonts": {
+    "base": "sans",
+    "ring_size": 7.5,
+    "name_size": 6.5,
+    "note_size": 5.5,
+    "header_size": 15,
+    "footer_size": 6
+  },
+  "colours": {
+    "male": "#1f4e79",
+    "female": "#7a3651",
+    "text": "#1b1b1b",
+    "muted": "#6b6b6b",
+    "line": "#5a5a5a",
+    "rule": "#c9c9c9",
+    "paper": "#ffffff"
+  },
+  "header": {
+    "show_logo": true,
+    "show_loft": true,
+    "show_honours": false
+  },
+  "footer": {
+    "show_contacts": true,
+    "show_date": true,
+    "show_app": true
+  },
+  "options": {
+    "show_photos": true,
+    "show_results": true,
+    "show_breeder": true,
+    "mark_unknown": true
+  }
+}

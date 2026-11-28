@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Independent tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1-mesa-dev libegl1-mesa-dev xorg-dev libxkbcommon-dev
+      - name: Format
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: Vet
+        run: go vet ./...
+      - name: Architecture guards
+        run: |
+          python3 scripts/check-architecture.py --self-test
+          python3 scripts/check-architecture.py
+      - name: Licence headers
+        run: |
+          python3 scripts/check-headers.py --self-test
+          python3 scripts/check-headers.py
+      - name: Document links
+        run: |
+          python3 scripts/check-links.py --self-test
+          python3 scripts/check-links.py
+      - name: Neutral wording
+        run: |
+          python3 scripts/check-neutral.py --self-test
+          python3 scripts/check-neutral.py
+      - name: Tests
+        run: go test ./...
+      - name: Headless command line
+        run: CGO_ENABLED=0 go build -o dist/columgo-cli ./cmd/columgo-cli
+      - name: Sample document
+        run: ./dist/columgo-cli pdf --out dist/pedigree.pdf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-pedigree
+          path: dist/pedigree.pdf
+          if-no-files-found: error
+
+  windows:
+    name: Windows amd64 portable
+    needs: test
+    runs-on: ubuntu-24.04
+    env:
+      CGO_ENABLED: "1"
+      GOOS: windows
+      GOARCH: amd64
+      CC: x86_64-w64-mingw32-gcc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+      - name: Build
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w -H=windowsgui -X main.Version=${{ github.sha }}" \
+            -o dist/ColumGo.exe ./cmd/columgo
+          CGO_ENABLED=0 GOOS=windows go build -trimpath -ldflags "-s -w" \
+            -o dist/columgo-cli.exe ./cmd/columgo-cli
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ColumGo-windows-amd64
+          path: dist
+          if-no-files-found: error
+
+  linux-arm64:
+    name: Linux arm64 portable
+    needs: test
+    runs-on: ubuntu-24.04-arm
+    env:
+      CGO_ENABLED: "1"
+      GOOS: linux
+      GOARCH: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1-mesa-dev libegl1-mesa-dev xorg-dev libxkbcommon-dev
+      - name: Build
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w -X main.Version=${{ github.sha }}" \
+            -o dist/columgo ./cmd/columgo
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" \
+            -o dist/columgo-cli ./cmd/columgo-cli
+      - name: Smoke test
+        run: ./dist/columgo-cli version && ./dist/columgo-cli pdf --out dist/pedigree.pdf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ColumGo-linux-arm64
+          path: dist
+          if-no-files-found: error

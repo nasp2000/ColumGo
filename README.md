@@ -1,0 +1,62 @@
+# ColumGo
+
+**Racing pigeon management for the desktop, with printable A4 documents at its
+centre.**
+
+ColumGo keeps the loft, the birds, their ancestry, the breeding seasons and
+the race results in a local database, and turns them into print-ready A4
+sheets: pedigrees, certificates and records.
+
+- **Offline.** No account, no subscription, no telemetry, no network calls.
+- **Portable.** One executable per platform, no installer and no administrator
+  rights. Put `columgo.portable` next to it and the data travels with it.
+- **Portuguese first.** The interface ships in Portuguese (Portugal) with an
+  English option, and so do the documents.
+- **Honest numbers.** Speeds are metres per minute from metres and minutes;
+  inbreeding is reported with the completeness of the pedigree that produced
+  it.
+- **Your data.** SQLite plus a media folder in a directory you can copy,
+  export and back up.
+
+## Status
+
+Early development. The repository contains the domain, the storage layer, the
+document engine and a first window; the roadmap lives in
+[docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Build
+
+Go 1.27 or newer.
+
+```bash
+go build ./...
+go test ./...
+
+# window (needs OpenGL and X11 headers on Linux)
+go build -o dist/columgo ./cmd/columgo
+
+# command line only, no cgo
+CGO_ENABLED=0 go build -o dist/columgo-cli ./cmd/columgo-cli
+```
+
+Generate the sample pedigree:
+
+```bash
+./dist/columgo-cli pdf --out pedigree.pdf
+```
+
+On Debian, Ubuntu or Raspberry Pi OS the graphical build needs:
+
+```bash
+sudo apt install libgl1-mesa-dev libegl1-mesa-dev xorg-dev libxkbcommon-dev
+```
+
+## Platforms
+
+Windows 10/11 (amd64) and Raspberry Pi 4 with a 64-bit system (arm64).
+Windows 32-bit and ARMv7 are not supported.
+
+## Licence
+
+MIT. Third-party notices are listed in the repository history and in the
+embedded font licence.

@@ -1,0 +1,10 @@
+# The same LF line endings on Windows and Linux. Generated documents and
+# fixtures are compared byte for byte, so a CRLF checkout must not change them.
+* text=auto eol=lf
+
+# Assets carried verbatim.
+*.png binary
+*.ico binary
+*.ttf binary
+*.pdf binary
+*.sqlite binary

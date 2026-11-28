@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+# Local working documents that are not published.
+PLANO.md
+PLANO-v1-rust.md
+docs/reference/
+Captura de ecrã*.png
+*.local
+
+# Build output and runtime data
+/dist/
+/bin/
+/columgo
+/columgo.exe
+ColumGoData/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.test
+coverage.out
+
+# Editors and operating systems
+.DS_Store
+*.swp
+*.swo
+*~
+/columgo-cli
