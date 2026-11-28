@@ -24,8 +24,8 @@ uma CLI sem janela (`cmd/columgo-cli`). Vive em `/home/nasp/Code/ColumGo`.
 
 - Licença MIT. Um único executável portátil por plataforma: sem instalador,
   sem administrador, sem registo, sem serviços e sem conta.
-- Alvos: `windows/amd64` e `linux/arm64` (Raspberry Pi 4, sistema de 64 bits).
-  Windows 32 bits e ARMv7 estão fora de âmbito.
+- Alvos: `windows/amd64` e `linux/arm64` — Raspberry Pi 4 e Raspberry Pi 5
+  usam o mesmo build (sistema de 64 bits).
 - Arquitectura: `internal/core` é domínio puro (sem I/O, sem `database/sql`,
   sem `fyne`); `internal/doc` produz o modelo de layout e o PDF sem UI;
   `internal/ui` é a única camada que importa `fyne.io`. O acesso ao sistema

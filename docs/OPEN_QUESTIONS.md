@@ -6,8 +6,8 @@ not the question.
 1. **Name.** ColumGo is the working name.
 2. **Minimum Windows.** Windows 10 64-bit. Older versions are untested and
    unsupported.
-3. **Raspberry Pi.** Pi 4 with a 64-bit system. Pi 5 should work without
-   changes but is not part of the test matrix.
+3. **Raspberry Pi.** Raspberry Pi 4 and Raspberry Pi 5 with a 64-bit system
+   share the same arm64 build.
 4. **Several lofts per installation?** Yes: every record carries a loft
    identifier and the interface will offer a loft selector.
 5. **Classification rules.** Configurable profiles; no federation is assumed

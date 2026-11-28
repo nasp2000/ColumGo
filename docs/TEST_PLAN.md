@@ -37,7 +37,7 @@ degenerate case. A calculation includes a reference value.
 
 ## Platform tests
 
-| Scenario | Windows amd64 | Pi 4 arm64 |
+| Scenario | Windows amd64 | Pi 4 / Pi 5 arm64 |
 |---|---|---|
 | Start and open the window | required | required |
 | Generate the A4 pedigree | required | required |

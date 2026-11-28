@@ -66,7 +66,8 @@ event, so a pedigree of six generations never freezes the interface.
 
 ## Platforms
 
-Windows 10/11 amd64 and Linux arm64 (Raspberry Pi 4 with a 64-bit system).
+Windows 10/11 amd64 and Linux arm64: the same build serves the Raspberry Pi 4
+and the Raspberry Pi 5 with a 64-bit system.
 The Windows build is cross-compiled with the MinGW toolchain in CI; the
 Raspberry Pi build runs on the device.
 

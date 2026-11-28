@@ -40,7 +40,8 @@ python3 scripts/check-neutral.py
 The graphical build needs the OpenGL and X11 development packages:
 
 ```bash
-sudo apt install libgl1-mesa-dev xorg-dev libxkbcommon-dev
+sudo apt install libgl1-mesa-dev libegl1-mesa-dev xorg-dev libxkbcommon-dev \
+  libwayland-dev wayland-protocols
 ```
 
 ## Style
@@ -56,7 +57,7 @@ sudo apt install libgl1-mesa-dev xorg-dev libxkbcommon-dev
 
 - One topic per pull request.
 - Describe the problem, the change and how you tested it, including the
-  platform (Windows amd64 or Raspberry Pi arm64).
+  platform (Windows amd64 or Raspberry Pi 4 / 5 arm64).
 - CI must be green before merge.
 
 ## Code of Conduct

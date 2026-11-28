@@ -48,13 +48,14 @@ Generate the sample pedigree:
 On Debian, Ubuntu or Raspberry Pi OS the graphical build needs:
 
 ```bash
-sudo apt install libgl1-mesa-dev libegl1-mesa-dev xorg-dev libxkbcommon-dev
+sudo apt install libgl1-mesa-dev libegl1-mesa-dev xorg-dev libxkbcommon-dev \
+  libwayland-dev wayland-protocols
 ```
 
 ## Platforms
 
-Windows 10/11 (amd64) and Raspberry Pi 4 with a 64-bit system (arm64).
-Windows 32-bit and ARMv7 are not supported.
+Windows 10/11 (amd64) and Raspberry Pi 4 and Raspberry Pi 5 with a 64-bit
+system (arm64). The same build runs on both boards.
 
 ## Licence
 
