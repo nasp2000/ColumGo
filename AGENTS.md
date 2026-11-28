@@ -18,6 +18,10 @@ uma CLI sem janela (`cmd/columgo-cli`). Vive em `/home/nasp/Code/ColumGo`.
   único caminho para obter executáveis nesta máquina. Nunca se acumulam
   versões nem se guardam cópias no repositório, em `~/Code/fpwork` ou em
   `/tmp`.
+- **Windows é um `.exe` só para clicar**: `dist/ColumGo.exe`, sem DLL ao lado,
+  sem consola, com ícone. O recurso (`cmd/columgo/rsrc_windows_amd64.syso`) é
+  gerado por `scripts/gen-windows-res.sh` e está commitado; a CI falha se o
+  executável passar a importar `libgcc`, `libwinpthread` ou `libstdc++`.
 - Sem PRs nem releases, salvo pedido explícito.
 
 ## Regras do projecto

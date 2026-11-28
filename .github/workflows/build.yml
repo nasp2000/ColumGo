@@ -75,14 +75,27 @@ jobs:
       - name: Cross compiler
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          sudo apt-get install -y --no-install-recommends \
+            gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
       - name: Build
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags "-s -w -H=windowsgui -X main.Version=${{ github.sha }}" \
+          go build -trimpath \
+            -ldflags "-s -w -H=windowsgui -extldflags=-static -X main.Version=${{ github.sha }}" \
             -o dist/ColumGo.exe ./cmd/columgo
           CGO_ENABLED=0 GOOS=windows go build -trimpath -ldflags "-s -w" \
             -o dist/columgo-cli.exe ./cmd/columgo-cli
+      - name: Self-contained executable
+        run: |
+          echo "imported DLLs:"
+          objdump -p dist/ColumGo.exe | awk '/DLL Name/{print "  " $3}' | sort -u
+          bad=$(objdump -p dist/ColumGo.exe | awk '/DLL Name/{print $3}' \
+                | grep -Ei 'libgcc|libwinpthread|libstdc|libssp' || true)
+          if [ -n "$bad" ]; then
+            echo "not self-contained, needs: $bad" >&2
+            exit 1
+          fi
+          echo "ok: system libraries only"
       - uses: actions/upload-artifact@v4
         with:
           name: ColumGo-windows-amd64

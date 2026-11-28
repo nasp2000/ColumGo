@@ -57,6 +57,13 @@ sudo apt install libgl1-mesa-dev libegl1-mesa-dev xorg-dev libxkbcommon-dev \
 Windows 10/11 (amd64) and Raspberry Pi 4 and Raspberry Pi 5 with a 64-bit
 system (arm64). The same build runs on both boards.
 
+## Windows
+
+`ColumGo.exe` is a single file: copy it anywhere and double-click it. There is
+no installer, no DLL beside it, no administrator prompt and no console window.
+It carries the pigeon icon and a per-monitor DPI manifest. To keep your data on
+the same USB stick, create an empty file named `columgo.portable` next to it.
+
 ## Licence
 
 MIT. Third-party notices are listed in the repository history and in the

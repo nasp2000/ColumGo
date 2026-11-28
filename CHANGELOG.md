@@ -23,3 +23,6 @@ First public source drop.
 - Portuguese and English catalogues for every visible string.
 - Continuous integration: formatting, vet, tests, architecture guards,
   licence headers, link check, Windows amd64 and Linux arm64 builds.
+- Windows: one self-contained `ColumGo.exe` (no DLL beside it, no console),
+  with the pigeon icon and a per-monitor DPI manifest; the build fails if the
+  executable starts importing a toolchain runtime.
