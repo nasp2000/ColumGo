@@ -33,6 +33,24 @@ func reproducaoCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 			return reproducaoPairPlanCommand(args[2:], cat, out)
 		case "list":
 			return reproducaoPairListCommand(args[2:], cat, out)
+		case "ativar":
+			return reproducaoPairActivateCommand(args[2:], cat, out)
+		case "ativos":
+			return reproducaoActivePairsCommand(args[2:], cat, out)
+		}
+	case "ninhada":
+		switch args[1] {
+		case "registar", "add":
+			return reproducaoClutchAddCommand(args[2:], cat, out)
+		case "list":
+			return reproducaoClutchListCommand(args[2:], cat, out)
+		}
+	case "descendencia":
+		switch args[1] {
+		case "registar", "add":
+			return reproducaoOffspringAddCommand(args[2:], cat, out)
+		case "list":
+			return reproducaoOffspringListCommand(args[2:], cat, out)
 		}
 	}
 	return errors.New(cat.T("cli.args.reproducao"))
@@ -200,6 +218,291 @@ func reproducaoPairListCommand(args []string, cat *i18n.Catalog, out io.Writer) 
 	}
 	fmt.Fprintf(out, cat.T("cli.reproducao.pairs.count"), len(pairs))
 	return nil
+}
+
+func reproducaoPairActivateCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("reproducao casal ativar", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	idFlag := fs.String("id", "", cat.T("cli.flag.casal"))
+	nestFlag := fs.String("ninho", "", cat.T("cli.flag.ninho"))
+	startFlag := fs.String("inicio", "", cat.T("cli.flag.inicio"))
+	notesFlag := fs.String("notas", "", cat.T("cli.flag.notas"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.reproducao"))
+	}
+	if strings.TrimSpace(*idFlag) == "" {
+		return errors.New(cat.T("cli.reproducao.pair.required"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	pair, err := findBreedingPair(s, *idFlag, cat)
+	if err != nil {
+		return err
+	}
+	cock, err := s.GetPigeon(pair.CockID)
+	if err != nil {
+		return err
+	}
+	hen, err := s.GetPigeon(pair.HenID)
+	if err != nil {
+		return err
+	}
+	active, err := s.ActivatePair(pair.ID, store.PairActivation{
+		Nest: *nestFlag, StartDate: *startFlag, Notes: *notesFlag,
+	})
+	if err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.reproducao.pair.activated"),
+		cock.Ring, hen.Ring, active.Nest, active.ID)
+	return nil
+}
+
+func reproducaoActivePairsCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("reproducao casal ativos", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	seasonFlag := fs.String("epoca", "", cat.T("cli.flag.epoca"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.reproducao"))
+	}
+	if strings.TrimSpace(*seasonFlag) == "" {
+		return errors.New(cat.T("cli.reproducao.season.required"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	season, err := findSeason(s, *seasonFlag, cat)
+	if err != nil {
+		return err
+	}
+	pairs, err := s.ActiveBreedingPairs(season.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, cat.T("cli.reproducao.pairs.active.header"), season.Name)
+	for _, pair := range pairs {
+		cock, err := s.GetPigeon(pair.CockID)
+		if err != nil {
+			return err
+		}
+		hen, err := s.GetPigeon(pair.HenID)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, cat.T("cli.reproducao.pairs.active.row"),
+			cock.Ring, hen.Ring, pair.Nest, pair.StartDate)
+	}
+	if len(pairs) == 0 {
+		fmt.Fprint(out, cat.T("cli.reproducao.pairs.active.empty"))
+	}
+	fmt.Fprintf(out, cat.T("cli.reproducao.pairs.active.count"), len(pairs))
+	return nil
+}
+
+func reproducaoClutchAddCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("reproducao ninhada registar", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	idFlag := fs.String("casal", "", cat.T("cli.flag.casal"))
+	eggsFlag := fs.Int("ovos", 0, cat.T("cli.flag.ovos"))
+	layFlag := fs.String("postura", "", cat.T("cli.flag.postura"))
+	notesFlag := fs.String("notas", "", cat.T("cli.flag.notas"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.reproducao"))
+	}
+	if strings.TrimSpace(*idFlag) == "" {
+		return errors.New(cat.T("cli.reproducao.pair.required"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	pair, err := findBreedingPair(s, *idFlag, cat)
+	if err != nil {
+		return err
+	}
+	clutch, err := s.RecordClutch(pair.ID, store.ClutchInput{
+		Eggs: *eggsFlag, LayDate: *layFlag, Notes: *notesFlag,
+	})
+	if err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.reproducao.clutch.added"), clutch.ID, clutch.Eggs)
+	return nil
+}
+
+func reproducaoClutchListCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("reproducao ninhada list", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	idFlag := fs.String("casal", "", cat.T("cli.flag.casal"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.reproducao"))
+	}
+	if strings.TrimSpace(*idFlag) == "" {
+		return errors.New(cat.T("cli.reproducao.pair.required"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	pair, err := findBreedingPair(s, *idFlag, cat)
+	if err != nil {
+		return err
+	}
+	clutches, err := s.Clutches(pair.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, cat.T("cli.reproducao.clutches.header"), pair.ID)
+	for _, clutch := range clutches {
+		fmt.Fprintf(out, cat.T("cli.reproducao.clutches.row"),
+			clutch.ID, clutch.Eggs, clutch.Hatched, clutch.HatchDate)
+	}
+	if len(clutches) == 0 {
+		fmt.Fprint(out, cat.T("cli.reproducao.clutches.empty"))
+	}
+	fmt.Fprintf(out, cat.T("cli.reproducao.clutches.count"), len(clutches))
+	return nil
+}
+
+func reproducaoOffspringAddCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("reproducao descendencia registar", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	clutchFlag := fs.String("ninhada", "", cat.T("cli.flag.ninhada"))
+	ringsFlag := fs.String("anilhas", "", cat.T("cli.flag.anilhas"))
+	hatchFlag := fs.String("nascimento", "", cat.T("cli.flag.nascimento"))
+	sexFlag := fs.String("sexo", "", cat.T("cli.flag.sexo"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.reproducao"))
+	}
+	if strings.TrimSpace(*clutchFlag) == "" {
+		return errors.New(cat.T("cli.reproducao.clutch.required"))
+	}
+	if strings.TrimSpace(*ringsFlag) == "" {
+		return errors.New(cat.T("cli.reproducao.rings.required"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	clutch, err := findClutch(s, *clutchFlag, cat)
+	if err != nil {
+		return err
+	}
+	rings := strings.Split(*ringsFlag, ",")
+	offspring, err := s.RegisterOffspring(clutch.ID, *hatchFlag,
+		strings.ToUpper(strings.TrimSpace(*sexFlag)), rings)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.reproducao.offspring.added"), len(offspring), clutch.ID)
+	return nil
+}
+
+func reproducaoOffspringListCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("reproducao descendencia list", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	idFlag := fs.String("casal", "", cat.T("cli.flag.casal"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.reproducao"))
+	}
+	if strings.TrimSpace(*idFlag) == "" {
+		return errors.New(cat.T("cli.reproducao.pair.required"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	pair, err := findBreedingPair(s, *idFlag, cat)
+	if err != nil {
+		return err
+	}
+	birds, err := s.Offspring(pair.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, cat.T("cli.reproducao.offspring.header"), pair.ID)
+	for _, bird := range birds {
+		fmt.Fprintf(out, cat.T("cli.reproducao.offspring.row"),
+			bird.Ring, bird.Sex, bird.BirthDate)
+	}
+	if len(birds) == 0 {
+		fmt.Fprint(out, cat.T("cli.reproducao.offspring.empty"))
+	}
+	fmt.Fprintf(out, cat.T("cli.reproducao.offspring.count"), len(birds))
+	return nil
+}
+
+func findBreedingPair(s *store.Store, value string, cat *i18n.Catalog) (*store.BreedingPair, error) {
+	pair, found, err := s.FindBreedingPair(value)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, errors.New(cat.Tf("cli.reproducao.pair.missing", value))
+	}
+	return pair, nil
+}
+
+func findClutch(s *store.Store, value string, cat *i18n.Catalog) (*store.Clutch, error) {
+	clutch, found, err := s.FindClutch(value)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, errors.New(cat.Tf("cli.reproducao.clutch.missing", value))
+	}
+	return clutch, nil
 }
 
 func findSeason(s *store.Store, value string, cat *i18n.Catalog) (*store.Season, error) {

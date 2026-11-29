@@ -174,14 +174,14 @@ func (s *Store) preparePigeon(in PigeonInput, status, excludeID string) (*pigeon
 	}, nil
 }
 
-// CreatePigeon stores a new bird after validating its ring, sex and loft.
-func (s *Store) CreatePigeon(in PigeonInput) (*Pigeon, error) {
-	v, err := s.preparePigeon(in, "ativo", "")
-	if err != nil {
-		return nil, err
-	}
-	id, now := newID(), nowStamp()
-	_, err = s.db.Exec(`INSERT INTO pigeon
+type sqlExecer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+// insertPigeon writes an already validated bird. Both *sql.DB and *sql.Tx
+// satisfy sqlExecer, so a clutch of offspring is written atomically.
+func insertPigeon(exec sqlExecer, v *pigeonValues, id, now string) error {
+	_, err := exec.Exec(`INSERT INTO pigeon
 		(id, loft_id, ring, ring_country, ring_year, ring_series, ring_number,
 		 e_ring, name, sex, birth_date, birth_precision, colour, pattern,
 		 strain, sire_id, dam_id, status, notes, created_at, updated_at)
@@ -190,10 +190,20 @@ func (s *Store) CreatePigeon(in PigeonInput) (*Pigeon, error) {
 		v.input.ERing, v.input.Name, v.sex, v.input.BirthDate, v.precision,
 		v.input.Colour, v.input.Pattern, v.input.Strain, nullableText(v.input.SireID),
 		nullableText(v.input.DamID), v.status, v.input.Notes, now, now)
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		return invalid(KeyRingDuplicate, v.input.Ring)
+	}
+	return err
+}
+
+// CreatePigeon stores a new bird after validating its ring, sex and loft.
+func (s *Store) CreatePigeon(in PigeonInput) (*Pigeon, error) {
+	v, err := s.preparePigeon(in, "ativo", "")
 	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-			return nil, invalid(KeyRingDuplicate, in.Ring)
-		}
+		return nil, err
+	}
+	id, now := newID(), nowStamp()
+	if err := insertPigeon(s.db, v, id, now); err != nil {
 		return nil, err
 	}
 	return s.GetPigeon(id)

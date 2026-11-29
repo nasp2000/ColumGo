@@ -28,6 +28,17 @@ const (
 	KeyPairSamePigeon     = "store.pair.same.pigeon"
 	KeyPairCycle          = "store.pair.cycle"
 
+	KeyPairMissing          = "store.pair.missing"
+	KeyPairNotPlanned       = "store.pair.not.planned"
+	KeyPairNotActive        = "store.pair.not.active"
+	KeyPairNestRequired     = "store.pair.nest.required"
+	KeyPairDateInvalid      = "store.pair.date.invalid"
+	KeyClutchMissing        = "store.clutch.missing"
+	KeyClutchAlreadyHatched = "store.clutch.already.hatched"
+	KeyClutchEggsInvalid    = "store.clutch.eggs.invalid"
+	KeyClutchDateInvalid    = "store.clutch.date.invalid"
+	KeyOffspringTooMany     = "store.offspring.too.many"
+
 	KeyAttachmentTypeInvalid = "store.attachment.type.invalid"
 	KeyAttachmentEntity      = "store.attachment.entity.missing"
 	KeyAttachmentName        = "store.attachment.name.required"
