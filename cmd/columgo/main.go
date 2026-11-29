@@ -21,6 +21,8 @@ import (
 	"github.com/nasp2000/columgo/internal/doc"
 	"github.com/nasp2000/columgo/internal/i18n"
 	"github.com/nasp2000/columgo/internal/platform"
+	"github.com/nasp2000/columgo/internal/service"
+	"github.com/nasp2000/columgo/internal/ui"
 )
 
 func main() {
@@ -36,9 +38,14 @@ func main() {
 	w.Resize(fyne.NewSize(1024, 640))
 	w.CenterOnScreen()
 
+	dbPath, err := service.DatabasePath()
+	if err != nil {
+		dialog.ShowError(err, w)
+	}
+
 	var build func()
 	build = func() {
-		w.SetContent(shell(w, a, cat, func(next string) {
+		w.SetContent(shell(w, a, cat, dbPath, func(next string) {
 			prefs.SetString("language", next)
 			cat = i18n.New(next)
 			build()
@@ -50,11 +57,12 @@ func main() {
 }
 
 // shell builds the whole window for the current language.
-func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, onLang func(string)) fyne.CanvasObject {
+func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string)) fyne.CanvasObject {
 	tabs := container.NewAppTabs(
 		container.NewTabItemWithIcon(cat.T("nav.dashboard"), theme.HomeIcon(), dashboardTab(cat)),
 		container.NewTabItemWithIcon(cat.T("nav.pigeons"), theme.ListIcon(), pigeonsTab(cat)),
 		container.NewTabItemWithIcon(cat.T("nav.pedigree"), theme.DocumentIcon(), pedigreeTab(w, cat)),
+		container.NewTabItemWithIcon(cat.T("nav.races"), theme.CalendarIcon(), ui.NewRacesTab(w, cat, dbPath).Content),
 		container.NewTabItemWithIcon(cat.T("nav.settings"), theme.SettingsIcon(), settingsTab(w, a, cat, onLang)),
 	)
 	tabs.SetTabLocation(container.TabLocationTop)

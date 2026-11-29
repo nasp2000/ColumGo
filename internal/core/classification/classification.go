@@ -35,6 +35,9 @@ type Profile struct {
 	RoundingDigits  int
 	TieBreak        string
 	MinParticipants int
+	// QualifyTop selects the first N ranked birds as "apurados". Zero keeps
+	// every ranked bird; no federation rule is assumed.
+	QualifyTop int
 }
 
 // DefaultProfile returns neutral built-in rules, not a federation profile.
@@ -68,6 +71,9 @@ func normalise(p Profile) Profile {
 	if p.MinParticipants < 1 {
 		p.MinParticipants = 1
 	}
+	if p.QualifyTop < 0 {
+		p.QualifyTop = 0
+	}
 	return p
 }
 
@@ -90,6 +96,10 @@ type Report struct {
 	Excluded int
 	Minimum  int
 	Valid    bool
+	// Qualified holds the ranked birds selected by QualifyTop. An invalid
+	// classification has no qualified birds, even when ranks exist.
+	Qualified      []Rank
+	QualifiedCount int
 }
 
 // Classify ranks arrivals by descending speed, then by the configured
@@ -124,8 +134,9 @@ func Classify(entries []Entry, p Profile) Report {
 	report := Report{
 		Ranks:   make([]Rank, 0, len(candidates)),
 		Arrived: len(entries), Excluded: excluded,
-		Minimum: p.MinParticipants,
-		Valid:   len(candidates) >= p.MinParticipants,
+		Minimum:   p.MinParticipants,
+		Valid:     len(candidates) >= p.MinParticipants,
+		Qualified: make([]Rank, 0),
 	}
 	factor := math.Pow(10, float64(p.RoundingDigits))
 	for i, entry := range candidates {
@@ -141,6 +152,16 @@ func Classify(entries []Entry, p Profile) Report {
 			Speed: math.Round(speed*factor) / factor,
 			Unit:  p.Unit, FlightS: entry.FlightS,
 		})
+	}
+	// A top-N rule is a display/report choice, not a federation profile.
+	// Zero and oversized values keep all ranks.
+	if report.Valid {
+		limit := p.QualifyTop
+		if limit <= 0 || limit > len(report.Ranks) {
+			limit = len(report.Ranks)
+		}
+		report.Qualified = append(report.Qualified, report.Ranks[:limit]...)
+		report.QualifiedCount = limit
 	}
 	return report
 }

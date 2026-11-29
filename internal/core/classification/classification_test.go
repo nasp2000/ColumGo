@@ -58,6 +58,26 @@ func TestClassifyOrdersBySpeed(t *testing.T) {
 	}
 }
 
+// Typical case: the configurable top-N rule selects the apurados without
+// changing the ranking or discarding the other classified birds.
+func TestClassifyQualifiedTop(t *testing.T) {
+	entries := []Entry{
+		{Ring: "A", SpeedMMin: 1000, FlightS: 100},
+		{Ring: "B", SpeedMMin: 900, FlightS: 110},
+		{Ring: "C", SpeedMMin: 800, FlightS: 120},
+	}
+	report := Classify(entries, Profile{QualifyTop: 2})
+	if report.QualifiedCount != 2 || len(report.Qualified) != 2 ||
+		report.Qualified[0].Ring != "A" || report.Qualified[1].Ring != "B" ||
+		len(report.Ranks) != 3 {
+		t.Fatalf("top-2 report = %+v", report)
+	}
+	all := Classify(entries, Profile{QualifyTop: 99})
+	if all.QualifiedCount != 3 || len(all.Qualified) != 3 {
+		t.Fatalf("oversized top = %+v", all)
+	}
+}
+
 // Limit case: equal speeds are separated by flight time unless the profile
 // asks for ring order; the participant minimum controls Valid.
 func TestClassifyTieBreakAndMinimum(t *testing.T) {
@@ -76,8 +96,9 @@ func TestClassifyTieBreakAndMinimum(t *testing.T) {
 	if got := rings(byRing); got[0] != "A" || got[1] != "B" {
 		t.Fatalf("ring tie-break = %v", got)
 	}
-	short := Classify(entries, Profile{MinParticipants: 3})
-	if short.Valid || short.Minimum != 3 || len(short.Ranks) != 2 {
+	short := Classify(entries, Profile{MinParticipants: 3, QualifyTop: 1})
+	if short.Valid || short.Minimum != 3 || len(short.Ranks) != 2 ||
+		short.QualifiedCount != 0 || len(short.Qualified) != 0 {
 		t.Fatalf("minimum report = %+v", short)
 	}
 }
@@ -98,9 +119,10 @@ func TestClassifyDegenerateInputs(t *testing.T) {
 		t.Fatalf("unusable report = %+v", unusable)
 	}
 	odd := Classify([]Entry{{Ring: "A", SpeedMMin: 1234.56789, FlightS: 10}},
-		Profile{Unit: "inventada", RoundingDigits: -2})
-	if odd.Ranks[0].Unit != "m/min" || math.Abs(odd.Ranks[0].Speed-1235) > 0.0001 {
-		t.Fatalf("normalised rank = %+v", odd.Ranks[0])
+		Profile{Unit: "inventada", RoundingDigits: -2, QualifyTop: -5})
+	if odd.Ranks[0].Unit != "m/min" || math.Abs(odd.Ranks[0].Speed-1235) > 0.0001 ||
+		odd.QualifiedCount != 1 {
+		t.Fatalf("normalised rank = %+v, qualified = %+v", odd.Ranks[0], odd.Qualified)
 	}
 	wide := Classify([]Entry{{Ring: "A", SpeedMMin: 1234.5678901, FlightS: 10}},
 		Profile{RoundingDigits: 99})
