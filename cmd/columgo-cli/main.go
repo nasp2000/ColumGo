@@ -322,6 +322,10 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosListCommand(args[1:], cat, out)
 	case "add":
 		return pombosAddCommand(args[1:], cat, out)
+	case "edit":
+		return pombosEditCommand(args[1:], cat, out)
+	case "archive":
+		return pombosArchiveCommand(args[1:], cat, out)
 	default:
 		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
 	}
@@ -329,12 +333,15 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 
 // pombosListCommand lists pigeons with the same filters as the interface.
 // Query matches ring, ring number, name and code; pombal accepts an id or a name.
+// Without --estado the list is the active collection: archived birds are only
+// shown when their status is asked for explicitly.
 func pombosListCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 	fs := flag.NewFlagSet("pombos list", flag.ContinueOnError)
 	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
 	queryFlag := fs.String("query", "", cat.T("cli.flag.query"))
 	loftFlag := fs.String("pombal", "", cat.T("cli.flag.pombal"))
 	sexFlag := fs.String("sexo", "", cat.T("cli.flag.sexo"))
+	statusFlag := fs.String("estado", "", cat.T("cli.flag.estado"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -346,7 +353,10 @@ func pombosListCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return err
 	}
 
-	filter := store.PigeonFilter{Query: *queryFlag}
+	filter := store.PigeonFilter{
+		Query:  *queryFlag,
+		Status: strings.ToLower(strings.TrimSpace(*statusFlag)),
+	}
 	if sex := strings.ToUpper(strings.TrimSpace(*sexFlag)); sex != "" {
 		if sex != "M" && sex != "F" && sex != "?" {
 			return errors.New(cat.Tf(store.KeySexInvalid, *sexFlag))
@@ -371,6 +381,17 @@ func pombosListCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 	birds, err := s.ListPigeons(filter)
 	if err != nil {
 		return err
+	}
+	if filter.Status == "" {
+		active := 0
+		for _, p := range birds {
+			if p.Status == "arquivado" {
+				continue
+			}
+			birds[active] = p
+			active++
+		}
+		birds = birds[:active]
 	}
 	fmt.Fprint(out, cat.T("cli.pombos.header"))
 	for _, p := range birds {
@@ -462,5 +483,141 @@ func pombosAddCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return storeError(cat, err)
 	}
 	fmt.Fprintf(out, cat.T("cli.pombos.added"), p.Ring, p.ID)
+	return nil
+}
+
+// pombosEditCommand changes only the fields named on the command line. The
+// bird is found by ring in any written form; every check runs before the
+// store writes anything.
+func pombosEditCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("pombos edit", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	ringFlag := fs.String("anilha", "", cat.T("cli.flag.anilha"))
+	nameFlag := fs.String("nome", "", cat.T("cli.flag.nome"))
+	sexFlag := fs.String("sexo", "", cat.T("cli.flag.sexo"))
+	birthFlag := fs.String("nascimento", "", cat.T("cli.flag.nascimento"))
+	loftFlag := fs.String("pombal", "", cat.T("cli.flag.pombal"))
+	codeFlag := fs.String("codigo", "", cat.T("cli.flag.codigo"))
+	statusFlag := fs.String("estado", "", cat.T("cli.flag.estado"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombos.edit"))
+	}
+	set := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*ringFlag) == "" {
+		return errors.New(cat.T(store.KeyRingRequired))
+	}
+
+	sex := ""
+	if set["sexo"] {
+		sex = strings.ToUpper(strings.TrimSpace(*sexFlag))
+		if sex != "M" && sex != "F" && sex != "?" {
+			return errors.New(cat.Tf(store.KeySexInvalid, *sexFlag))
+		}
+	}
+	birth, precision := "", ""
+	if set["nascimento"] {
+		birth = strings.TrimSpace(*birthFlag)
+		if _, err := time.Parse("2006-01-02", birth); err != nil {
+			return errors.New(cat.Tf("cli.pigeon.birth.invalid", *birthFlag))
+		}
+		precision = "dia"
+	}
+	status := ""
+	if set["estado"] {
+		status = strings.ToLower(strings.TrimSpace(*statusFlag))
+	}
+	loftValue := ""
+	if set["pombal"] {
+		loftValue = strings.TrimSpace(*loftFlag)
+		if loftValue == "" {
+			return errors.New(cat.T("cli.pombal.required"))
+		}
+	}
+
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	p, err := s.GetPigeonByRing(*ringFlag)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	if set["nome"] {
+		p.Name = *nameFlag
+	}
+	if set["sexo"] {
+		p.Sex = sex
+	}
+	if set["nascimento"] {
+		p.BirthDate, p.BirthPrecision = birth, precision
+	}
+	if set["codigo"] {
+		p.Code = strings.TrimSpace(*codeFlag)
+	}
+	if set["estado"] {
+		p.Status = status
+	}
+	if set["pombal"] {
+		id, found, err := s.ResolveLoft(loftValue)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return errors.New(cat.Tf("cli.pombal.missing", loftValue))
+		}
+		p.LoftID = id
+	}
+	if err := s.UpdatePigeon(*p); err != nil {
+		return storeError(cat, err)
+	}
+	updated, err := s.GetPigeon(p.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, cat.T("cli.pombos.edited"), updated.Ring, updated.ID)
+	return nil
+}
+
+// pombosArchiveCommand keeps the bird and its history but removes it from
+// the normal list by giving it the archived status.
+func pombosArchiveCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("pombos archive", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	ringFlag := fs.String("anilha", "", cat.T("cli.flag.anilha"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombos.archive"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*ringFlag) == "" {
+		return errors.New(cat.T(store.KeyRingRequired))
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	p, err := s.GetPigeonByRing(*ringFlag)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	if err := s.ArchivePigeon(p.ID); err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.pombos.archived"), p.Ring, p.ID)
 	return nil
 }

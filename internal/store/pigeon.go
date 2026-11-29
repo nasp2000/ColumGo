@@ -3,6 +3,8 @@
 package store
 
 import (
+	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -226,8 +228,31 @@ func (s *Store) GetPigeon(id string) (*Pigeon, error) {
 	return s.scanPigeon(s.db.QueryRow(`SELECT `+pigeonColumns+` FROM pigeon WHERE id = ?`, id))
 }
 
-// UpdatePigeon replaces the editable fields of an existing bird. Code and
-// status are kept from p; use ArchivePigeon to change status to archived.
+// GetPigeonByRing finds a bird by its ring in any written form. An unknown
+// ring is a store.Error carrying KeyPigeonMissing.
+func (s *Store) GetPigeonByRing(raw string) (*Pigeon, error) {
+	r, err := ring.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, invalid(KeyRingInvalid, raw)
+	}
+	if err := r.Validate(); err != nil {
+		return nil, invalid(KeyRingInvalid, raw)
+	}
+	p, err := s.scanPigeon(s.db.QueryRow(`SELECT `+pigeonColumns+` FROM pigeon
+		WHERE upper(COALESCE(ring,'')) = upper(?)
+		   OR (COALESCE(ring_number,'') <> '' AND upper(ring_number) = upper(?))
+		ORDER BY id LIMIT 1`, r.String(), r.Number))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, invalid(KeyPigeonMissing, raw)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// UpdatePigeon replaces the editable fields of an existing bird, including
+// its code and status. Use ArchivePigeon for the conventional archive path.
 func (s *Store) UpdatePigeon(p Pigeon) error {
 	in := PigeonInput{
 		LoftID: p.LoftID, Ring: p.Ring, ERing: p.ERing, Name: p.Name,
@@ -239,11 +264,11 @@ func (s *Store) UpdatePigeon(p Pigeon) error {
 	if err != nil {
 		return err
 	}
-	result, err := s.db.Exec(`UPDATE pigeon SET loft_id=?, ring=?, ring_country=?,
+	result, err := s.db.Exec(`UPDATE pigeon SET code=?, loft_id=?, ring=?, ring_country=?,
 		ring_year=?, ring_series=?, ring_number=?, e_ring=?, name=?, sex=?,
 		birth_date=?, birth_precision=?, colour=?, pattern=?, strain=?,
 		sire_id=?, dam_id=?, status=?, notes=?, updated_at=? WHERE id=?`,
-		v.input.LoftID, v.ringText, v.country, v.year, v.series, v.number,
+		nullableText(p.Code), v.input.LoftID, v.ringText, v.country, v.year, v.series, v.number,
 		v.input.ERing, v.input.Name, v.sex, v.input.BirthDate, v.precision,
 		v.input.Colour, v.input.Pattern, v.input.Strain, nullableText(v.input.SireID),
 		nullableText(v.input.DamID), v.status, v.input.Notes, nowStamp(), p.ID)
