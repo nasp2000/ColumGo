@@ -39,6 +39,17 @@ const (
 	KeyClutchDateInvalid    = "store.clutch.date.invalid"
 	KeyOffspringTooMany     = "store.offspring.too.many"
 
+	KeyRaceNameRequired       = "store.race.name.required"
+	KeyRaceMissing            = "store.race.missing"
+	KeyRaceKindInvalid        = "store.race.kind.invalid"
+	KeyRaceDistanceInvalid    = "store.race.distance.invalid"
+	KeyRaceTimeInvalid        = "store.race.time.invalid"
+	KeyRaceEntryMissing       = "store.race.entry.missing"
+	KeyRaceEntryDuplicate     = "store.race.entry.duplicate"
+	KeyRaceEntryStatusInvalid = "store.race.entry.status.invalid"
+	KeyRaceReleaseMissing     = "store.race.release.missing"
+	KeyRaceArrivalInvalid     = "store.race.arrival.invalid"
+
 	KeyAttachmentTypeInvalid = "store.attachment.type.invalid"
 	KeyAttachmentEntity      = "store.attachment.entity.missing"
 	KeyAttachmentName        = "store.attachment.name.required"

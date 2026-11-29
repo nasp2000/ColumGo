@@ -72,6 +72,10 @@ func main() {
 		if err := reproducaoCommand(os.Args[2:], cat, os.Stdout); err != nil {
 			fail(cat, err)
 		}
+	case "concursos":
+		if err := concursosCommand(os.Args[2:], cat, os.Stdout); err != nil {
+			fail(cat, err)
+		}
 	case "help", "-h", "--help":
 		usage(cat)
 	default:
