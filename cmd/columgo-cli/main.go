@@ -372,6 +372,10 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosParentsCommand(args[1:], cat, out)
 	case "arvore":
 		return pombosArvoreCommand(args[1:], cat, out)
+	case "ascendentes":
+		return pombosRelativesCommand("ascendentes", args[1:], cat, out)
+	case "descendentes":
+		return pombosRelativesCommand("descendentes", args[1:], cat, out)
 	case "parentes-comuns":
 		return pombosParentesComunsCommand(args[1:], cat, out)
 	case "coi":

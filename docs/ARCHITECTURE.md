@@ -23,7 +23,7 @@ only in the graphical packages; the headless command line builds with
 
 ```text
 cmd/columgo/            window (Fyne)
-cmd/columgo-cli/        headless: info, pdf, backup, restore, doctor, pigeon/loft/contact CRUD, pigeon sheet, safe removal, parent links, family tree, common ancestors, inbreeding, pedigree templates, preview, print and document records
+cmd/columgo-cli/        headless: info, pdf, backup, restore, doctor, pigeon/loft/contact CRUD, pigeon sheet, safe removal, parent links, family tree, ancestors, descendants, common ancestors, inbreeding, pedigree templates, preview, print and document records
 internal/core/          ring numbers, units, dates, inbreeding, pedigree
 internal/doc/           layout model, PDF renderer, pedigree composition
 internal/store/         SQLite, numbered migrations, backup
