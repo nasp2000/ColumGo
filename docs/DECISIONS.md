@@ -47,42 +47,49 @@ use, and the generation count comes from the template unless a caller overrides
 it. A visual template editor is a later product; the file format is stable
 enough to support one.
 
-## D7 — cgo only in the window
+## D7 — Generated documents are recorded
+
+A generated pedigree is written once, into a `documents/` folder next to the
+database, and recorded in the `document` table with its SHA-256 and the
+template settings. Preview only reads data. Printing uses the recorded file,
+so a failed printer leaves a usable document behind.
+
+## D8 — cgo only in the window
 
 Everything that touches data, documents or the command line builds without
 cgo. This keeps CI simple and lets the same code run on a headless Raspberry
 Pi over SSH.
 
-## D8 — Portable by default
+## D9 — Portable by default
 
 One executable, resources embedded, no installer, no registry, no service.
 A `columgo.portable` marker next to the executable keeps the data beside it;
 otherwise the system data directory is used.
 
-## D9 — SQLite settings for safety
+## D10 — SQLite settings for safety
 
 Foreign keys on, `synchronous=FULL`, a busy timeout, wall mode on local disks
 only. A power cut may lose the last transaction but must not corrupt the file.
 
-## D10 — Portuguese first, English alongside
+## D11 — Portuguese first, English alongside
 
 Portuguese (Portugal) is the default language; English is a first-class
 catalogue. Every visible string comes from the catalogue, so adding a
 language is a file, not a refactor.
 
-## D11 — A4 with embedded fonts
+## D12 — A4 with embedded fonts
 
 The pedigree is A4 (595 × 842 pt) with DejaVu fonts inside the PDF, so the
 Windows build and the Raspberry Pi build print the same glyphs, accents
 included.
 
-## D12 — No external services
+## D13 — No external services
 
 No account, no telemetry, no network call in normal use. Integrations, when
 they exist, will be interfaces with an explicit user action and a documented
 source.
 
-## D13 — PDF reader in tests only
+## D14 — PDF reader in tests only
 
 `github.com/pdfcpu/pdfcpu` (Apache-2.0) parses the generated A4 file in test
 code to check page count, dimensions and structure with an implementation

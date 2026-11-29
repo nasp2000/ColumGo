@@ -39,6 +39,13 @@ const (
 	KeyImportLoftMissing     = "store.import.loft.missing"
 	KeyImportRowLength       = "store.import.row.length"
 	KeyImportDuplicateInFile = "store.import.duplicate.in.file"
+
+	KeyDocumentKindInvalid      = "store.document.kind.invalid"
+	KeyDocumentTemplateRequired = "store.document.template.required"
+	KeyDocumentEntityMissing    = "store.document.entity.missing"
+	KeyDocumentEmpty            = "store.document.empty"
+	KeyDocumentTooLarge         = "store.document.too.large"
+	KeyDocumentParamsInvalid    = "store.document.params.invalid"
 )
 
 // Error is a rejected write. Callers use errors.As to read the key and show a

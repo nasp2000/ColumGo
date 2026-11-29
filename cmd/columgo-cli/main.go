@@ -376,6 +376,10 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosParentesComunsCommand(args[1:], cat, out)
 	case "coi":
 		return pombosCOICommand(args[1:], cat, out)
+	case "pedigree":
+		return pombosPedigreeCommand(args[1:], cat, out)
+	case "documentos":
+		return pombosDocumentosCommand(args[1:], cat, out)
 	default:
 		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
 	}

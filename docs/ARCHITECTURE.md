@@ -23,7 +23,7 @@ only in the graphical packages; the headless command line builds with
 
 ```text
 cmd/columgo/            window (Fyne)
-cmd/columgo-cli/        headless: info, pdf, backup, restore, doctor, pigeon/loft/contact CRUD, pigeon sheet, safe removal, parent links, family tree, common ancestors, inbreeding and pedigree templates
+cmd/columgo-cli/        headless: info, pdf, backup, restore, doctor, pigeon/loft/contact CRUD, pigeon sheet, safe removal, parent links, family tree, common ancestors, inbreeding, pedigree templates, preview, print and document records
 internal/core/          ring numbers, units, dates, inbreeding, pedigree
 internal/doc/           layout model, PDF renderer, pedigree composition
 internal/store/         SQLite, numbered migrations, backup
@@ -41,6 +41,12 @@ One layout model in millimetres describes a page. Two renderers consume it:
 1. `doc.RenderPDF` writes the A4 sheet with embedded fonts.
 2. The window draws the same model on a canvas for the preview (next phase).
 
+`doc.Outline` gives a textual preview of that same tree for the headless
+command line. `columgo-cli pombos pedigree --preview` only reads data; the
+normal run renders the PDF, records it with `store.RecordDocument` and, with
+`--print`, sends the recorded file to `platform.Print`. A printer failure never
+removes the file or its record. `columgo-cli pombos documentos` lists them.
+
 The model is a list of rectangles, text boxes, lines and images. Coordinates
 are millimetres from the top-left corner of the page. A4 is 210 × 297 mm
 (595 × 842 pt in the PDF).
@@ -57,6 +63,8 @@ set (`pedigree-3` and `pedigree-4`), which the CLI selects with `pdf --template`
 - Numbered migrations in `internal/store/migrations`, applied in a
   transaction, tracked with `PRAGMA user_version`.
 - `VACUUM INTO` for backups; the database is never copied while open.
+- Generated PDFs live in a `documents/` folder beside the database. The
+  `document` table keeps their kind, template, pigeon, checksum and settings.
 - Wall mode is limited to local disks; the file must not live on a network
   share.
 
