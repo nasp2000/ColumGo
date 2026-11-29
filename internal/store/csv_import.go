@@ -201,8 +201,9 @@ func field(row []string, index int) string {
 	return strings.TrimSpace(row[index])
 }
 
-// resolveLoft accepts either an internal id or a loft name.
-func (s *Store) resolveLoft(value string) (string, bool, error) {
+// ResolveLoft accepts either an internal id or a loft name. The bool is false
+// when neither matches; callers report the rejection in their own language.
+func (s *Store) ResolveLoft(value string) (string, bool, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return "", false, nil
@@ -266,7 +267,7 @@ func (s *Store) PreviewImport(req ImportRequest) ([]ImportRow, error) {
 		loftID, loftOK := req.LoftID, true
 		if req.Mapping.Loft >= 0 {
 			value := field(raw, req.Mapping.Loft)
-			id, ok, err := s.resolveLoft(value)
+			id, ok, err := s.ResolveLoft(value)
 			if err != nil {
 				return nil, err
 			}

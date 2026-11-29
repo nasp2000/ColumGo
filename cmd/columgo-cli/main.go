@@ -55,6 +55,10 @@ func main() {
 		if err := doctorCommand(os.Args[2:], cat, os.Stdout); err != nil {
 			fail(cat, err)
 		}
+	case "pombos":
+		if err := pombosCommand(os.Args[2:], cat, os.Stdout); err != nil {
+			fail(cat, err)
+		}
 	case "help", "-h", "--help":
 		usage(cat)
 	default:
@@ -289,5 +293,74 @@ func doctorCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 	if time.Since(modified) > 7*24*time.Hour {
 		fmt.Fprint(out, cat.T("cli.doctor.backup.old"))
 	}
+	return nil
+}
+
+// pombosCommand lists pigeons with the same filters as the interface. Query
+// matches ring, ring number, name and code; pombal accepts an id or a name.
+func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	if len(args) == 0 {
+		return errors.New(cat.T("cli.args.pombos"))
+	}
+	if args[0] != "list" {
+		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
+	}
+	fs := flag.NewFlagSet("pombos list", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	queryFlag := fs.String("query", "", cat.T("cli.flag.query"))
+	loftFlag := fs.String("pombal", "", cat.T("cli.flag.pombal"))
+	sexFlag := fs.String("sexo", "", cat.T("cli.flag.sexo"))
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombos"))
+	}
+	dbPath, err := resolveDBPath(*dbFlag)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		if os.IsNotExist(err) {
+			return errors.New(cat.Tf("cli.db.missing", dbPath))
+		}
+		return err
+	}
+
+	filter := store.PigeonFilter{Query: *queryFlag}
+	if sex := strings.ToUpper(strings.TrimSpace(*sexFlag)); sex != "" {
+		if sex != "M" && sex != "F" && sex != "?" {
+			return errors.New(cat.Tf(store.KeySexInvalid, *sexFlag))
+		}
+		filter.Sex = sex
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	if value := strings.TrimSpace(*loftFlag); value != "" {
+		id, found, err := s.ResolveLoft(value)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return errors.New(cat.Tf("cli.pombal.missing", value))
+		}
+		filter.LoftID = id
+	}
+	birds, err := s.ListPigeons(filter)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(out, cat.T("cli.pombos.header"))
+	for _, p := range birds {
+		loft, err := s.GetLoft(p.LoftID)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, cat.T("cli.pombos.row"), p.Ring, p.Name, p.Sex, loft.Name, p.Status)
+	}
+	fmt.Fprintf(out, cat.T("cli.pombos.count"), len(birds))
 	return nil
 }
