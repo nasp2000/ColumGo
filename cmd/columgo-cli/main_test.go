@@ -256,6 +256,12 @@ func TestPDFDemoGeneratesA4(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pdfcpu cannot read the demo PDF: %v", err)
 	}
+	if err := ctx.EnsurePageCount(); err != nil {
+		t.Fatalf("page count: %v", err)
+	}
+	if ctx.PageCount != 1 {
+		t.Fatalf("pdfcpu reports %d pages, want 1", ctx.PageCount)
+	}
 	dims, err := ctx.PageDims()
 	if err != nil {
 		t.Fatalf("page dimensions: %v", err)
