@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/nasp2000/columgo/internal/core/classification"
 	"github.com/nasp2000/columgo/internal/core/units"
 	"github.com/nasp2000/columgo/internal/i18n"
 	"github.com/nasp2000/columgo/internal/store"
@@ -29,6 +30,8 @@ func concursosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return concursosInscreverCommand(args[1:], cat, out)
 	case "chegada":
 		return concursosChegadaCommand(args[1:], cat, out)
+	case "classifica":
+		return concursosClassificaCommand(args[1:], cat, out)
 	}
 	return errors.New(cat.T("cli.args.concursos"))
 }
@@ -234,5 +237,60 @@ func concursosChegadaCommand(args []string, cat *i18n.Catalog, out io.Writer) er
 	}
 	fmt.Fprintf(out, cat.T("cli.concursos.arrival.recorded"),
 		arrived.RingSnapshot, arrived.FlightS, arrived.SpeedMMin, arrived.Status)
+	return nil
+}
+
+// concursosClassificaCommand lists the arrivals of one race under the
+// neutral built-in classification profile.
+func concursosClassificaCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("concursos classifica", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	raceFlag := fs.String("concurso", "", cat.T("cli.flag.concurso"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.concursos"))
+	}
+	if strings.TrimSpace(*raceFlag) == "" {
+		return errors.New(cat.T("cli.concursos.race.required"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	race, err := findRaceForCommand(s, *raceFlag, cat)
+	if err != nil {
+		return err
+	}
+	profile := classification.DefaultProfile()
+	report, err := s.RaceClassification(race.ID, profile)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.concursos.classification.header"), race.Name, profile.Unit)
+	if report.Arrived == 0 {
+		fmt.Fprint(out, cat.T("cli.concursos.classification.empty"))
+		return nil
+	}
+	if report.Excluded > 0 {
+		fmt.Fprintf(out, cat.T("cli.concursos.classification.excluded"), report.Excluded)
+	}
+	if !report.Valid {
+		fmt.Fprintf(out, cat.T("cli.concursos.classification.below.minimum"), report.Minimum)
+		return nil
+	}
+	fmt.Fprint(out, cat.T("cli.concursos.classification.ranks.header"))
+	for _, rank := range report.Ranks {
+		speed := fmt.Sprintf("%.*f %s", profile.RoundingDigits, rank.Speed, rank.Unit)
+		fmt.Fprintf(out, cat.T("cli.concursos.classification.row"),
+			rank.Position, rank.Ring, speed, rank.FlightS)
+	}
+	fmt.Fprintf(out, cat.T("cli.concursos.classification.count"), len(report.Ranks))
 	return nil
 }
