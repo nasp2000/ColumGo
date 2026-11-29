@@ -49,8 +49,9 @@ sudo apt install libgl1-mesa-dev libegl1-mesa-dev xorg-dev libxkbcommon-dev \
 - Code, comments and this documentation are in English; the interface ships a
   Portuguese catalogue (default) and an English one.
 - No `panic` on paths that touch user data; return an error with context.
-- No new dependency without a reason and a permissive licence; run
-  `go mod vendor` afterwards.
+- No new dependency without a reason and a permissive licence. Versions stay
+  fixed in `go.mod`/`go.sum`; CI downloads them and verifies their hashes.
+  There is no `vendor` directory.
 - No commercial product names, screenshots or captured files in the tree.
 
 ## Pull requests

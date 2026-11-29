@@ -5,7 +5,8 @@ working executable. A phase is not closed because the code exists.
 
 ## Phase 0 — Technical proof (current)
 
-- Go toolchain pinned in `go.mod`; vendored modules.
+- Go toolchain pinned in `go.mod`; dependency versions fixed in
+  `go.sum` and verified by CI. No `vendor` directory.
 - Window with the demo table on Windows amd64 and Raspberry Pi 4 arm64.
 - `columgo-cli pdf` producing an A4 pedigree with embedded fonts, accents,
   logo and a photograph.
