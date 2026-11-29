@@ -157,17 +157,8 @@ func (s *Store) preparePigeon(in PigeonInput, status, excludeID string) (*pigeon
 	if !validStatus[status] {
 		return nil, invalid(KeyStatusInvalid, status)
 	}
-	for _, parent := range []string{in.SireID, in.DamID} {
-		if parent == "" {
-			continue
-		}
-		found, err := s.exists("pigeon", parent)
-		if err != nil {
-			return nil, err
-		}
-		if !found {
-			return nil, invalid(KeyPigeonMissing, parent)
-		}
+	if err := s.validateParentLinks(excludeID, in.SireID, in.DamID); err != nil {
+		return nil, err
 	}
 
 	return &pigeonValues{

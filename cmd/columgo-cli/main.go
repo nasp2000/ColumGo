@@ -339,6 +339,8 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosShowCommand(args[1:], cat, out)
 	case "remove":
 		return pombosRemoveCommand(args[1:], cat, out)
+	case "parents":
+		return pombosParentsCommand(args[1:], cat, out)
 	default:
 		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
 	}
@@ -805,6 +807,71 @@ func pombosRemoveCommandWithInput(args []string, cat *i18n.Catalog, out io.Write
 		return storeError(cat, err)
 	}
 	fmt.Fprintf(out, cat.T("cli.pombos.removed"), p.Ring, p.ID)
+	return nil
+}
+
+// pombosParentsCommand assigns one or both parents of a bird. Only the flags
+// actually supplied are changed; the other link keeps its current value.
+// Every lookup and the cycle check finish before the confirmation is written.
+func pombosParentsCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("pombos parents", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	ringFlag := fs.String("anilha", "", cat.T("cli.flag.anilha"))
+	sireFlag := fs.String("pai", "", cat.T("cli.flag.pai"))
+	damFlag := fs.String("mae", "", cat.T("cli.flag.mae"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombos.parents"))
+	}
+	set := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if !set["pai"] && !set["mae"] {
+		return errors.New(cat.T("cli.args.pombos.parents"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*ringFlag) == "" {
+		return errors.New(cat.T(store.KeyRingRequired))
+	}
+
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	p, err := s.GetPigeonByRing(*ringFlag)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	sireID, damID := p.SireID, p.DamID
+	if set["pai"] {
+		sireID = ""
+		if value := strings.TrimSpace(*sireFlag); value != "" {
+			parent, err := s.GetPigeonByRing(value)
+			if err != nil {
+				return storeError(cat, err)
+			}
+			sireID = parent.ID
+		}
+	}
+	if set["mae"] {
+		damID = ""
+		if value := strings.TrimSpace(*damFlag); value != "" {
+			parent, err := s.GetPigeonByRing(value)
+			if err != nil {
+				return storeError(cat, err)
+			}
+			damID = parent.ID
+		}
+	}
+	if err := s.SetPigeonParents(p.ID, sireID, damID); err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.pombos.parents.updated"), p.Ring, p.ID)
 	return nil
 }
 

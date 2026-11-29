@@ -18,6 +18,8 @@ const (
 	KeyPigeonMissing        = "store.pigeon.missing"
 	KeyPigeonHasOffspring   = "store.pigeon.has.offspring"
 	KeyPigeonInUse          = "store.pigeon.in.use"
+	KeyPigeonParentSelf     = "store.pigeon.parent.self"
+	KeyPigeonParentCycle    = "store.pigeon.parent.cycle"
 	KeyStatusInvalid        = "store.status.invalid"
 
 	KeyAttachmentTypeInvalid = "store.attachment.type.invalid"
