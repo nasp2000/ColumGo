@@ -33,7 +33,10 @@ the application; the ring number is data, never a key.
   self-parenting with a check constraint.
 - A pigeon with history is never deleted: it is archived, sold, lost or
   marked deceased.
-- Two active birds cannot share a ring without an explicit confirmation.
+- A ring identifies one bird: the store rejects a missing, malformed or
+  repeated ring on every write.
+- A contact belonging to a loft has `entity='loft'` and `entity_id` set to the
+  loft identifier; contacts without an entity are general address book rows.
 - Operations that touch several tables run in one transaction.
 - Unknown parents are empty links, not placeholder rows: the pedigree prints
   them as gaps and the completeness metric counts them.

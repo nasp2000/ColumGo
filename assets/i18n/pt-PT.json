@@ -77,5 +77,17 @@
   "cli.doctor.integrity.bad": "Integridade: falhou: %v\n",
   "cli.doctor.backup.none": "Último backup: nenhum\n",
   "cli.doctor.backup.at": "Último backup: %s (%s, %d bytes)\n",
-  "cli.doctor.backup.old": "Aviso: o último backup tem mais de 7 dias\n"
+  "cli.doctor.backup.old": "Aviso: o último backup tem mais de 7 dias\n",
+  "store.loft.name.required": "O nome do pombal é obrigatório",
+  "store.loft.not.empty": "Não é possível apagar um pombal com pombos",
+  "store.loft.missing": "Pombal não encontrado",
+  "store.contact.name.required": "O nome do contacto é obrigatório",
+  "store.contact.entity.missing": "Entidade do contacto não encontrada",
+  "store.ring.required": "A anilha é obrigatória",
+  "store.ring.invalid": "Anilha inválida: %s",
+  "store.ring.duplicate": "Anilha já registada: %s",
+  "store.sex.invalid": "Sexo inválido: %s",
+  "store.precision.invalid": "Precisão da data inválida: %s",
+  "store.pigeon.missing": "Pombo não encontrado",
+  "store.status.invalid": "Estado inválido: %s"
 }

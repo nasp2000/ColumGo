@@ -77,5 +77,17 @@
   "cli.doctor.integrity.bad": "Integrity: failed: %v\n",
   "cli.doctor.backup.none": "Last backup: none\n",
   "cli.doctor.backup.at": "Last backup: %s (%s, %d bytes)\n",
-  "cli.doctor.backup.old": "Warning: the last backup is more than 7 days old\n"
+  "cli.doctor.backup.old": "Warning: the last backup is more than 7 days old\n",
+  "store.loft.name.required": "Loft name is required",
+  "store.loft.not.empty": "A loft with pigeons cannot be deleted",
+  "store.loft.missing": "Loft not found",
+  "store.contact.name.required": "Contact name is required",
+  "store.contact.entity.missing": "Contact entity not found",
+  "store.ring.required": "The ring number is required",
+  "store.ring.invalid": "Invalid ring number: %s",
+  "store.ring.duplicate": "Ring number already registered: %s",
+  "store.sex.invalid": "Invalid sex: %s",
+  "store.precision.invalid": "Invalid date precision: %s",
+  "store.pigeon.missing": "Pigeon not found",
+  "store.status.invalid": "Invalid status: %s"
 }
