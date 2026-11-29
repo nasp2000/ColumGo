@@ -343,6 +343,8 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosParentsCommand(args[1:], cat, out)
 	case "arvore":
 		return pombosArvoreCommand(args[1:], cat, out)
+	case "parentes-comuns":
+		return pombosParentesComunsCommand(args[1:], cat, out)
 	default:
 		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
 	}
@@ -959,6 +961,69 @@ func pombosArvoreCommand(args []string, cat *i18n.Catalog, out io.Writer) error 
 			fmt.Fprintf(&text, cat.T("cli.pombos.arvore.entry"),
 				indent, entry.Generation, entry.Ring, name)
 		}
+	}
+	_, err = io.WriteString(out, text.String())
+	return err
+}
+
+// pombosParentesComunsCommand prints the ancestors shared by two birds. Both
+// lookups and the query finish before anything is written, so a failure leaves
+// no partial output. Each line shows the distance from A and from B.
+func pombosParentesComunsCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("pombos parentes-comuns", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	aFlag := fs.String("a", "", cat.T("cli.flag.a"))
+	bFlag := fs.String("b", "", cat.T("cli.flag.b"))
+	generationsFlag := fs.Int("geracoes", store.DefaultTreeGenerations, cat.T("cli.flag.geracoes"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombos.parentes-comuns"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*aFlag) == "" || strings.TrimSpace(*bFlag) == "" {
+		return errors.New(cat.T(store.KeyRingRequired))
+	}
+	generations := *generationsFlag
+	if generations < 3 || generations > 6 {
+		return errors.New(cat.T(store.KeyGenerationsInvalid))
+	}
+
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	a, err := s.GetPigeonByRing(*aFlag)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	b, err := s.GetPigeonByRing(*bFlag)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	common, err := s.CommonAncestors(a.ID, b.ID, generations)
+	if err != nil {
+		return storeError(cat, err)
+	}
+
+	var text strings.Builder
+	fmt.Fprintf(&text, cat.T("cli.pombos.parentes-comuns.header"), a.Ring, b.Ring, generations)
+	if len(common) == 0 {
+		fmt.Fprintf(&text, cat.T("cli.pombos.parentes-comuns.empty"),
+			cat.T("cli.pombos.arvore.indent"))
+	}
+	for _, entry := range common {
+		name := ""
+		if entry.Name != "" {
+			name = fmt.Sprintf(cat.T("cli.pombos.arvore.name"), entry.Name)
+		}
+		fmt.Fprintf(&text, cat.T("cli.pombos.parentes-comuns.entry"),
+			entry.GenerationA, entry.GenerationB, entry.Ring, name)
 	}
 	_, err = io.WriteString(out, text.String())
 	return err
