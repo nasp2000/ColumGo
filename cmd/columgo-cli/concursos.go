@@ -9,9 +9,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/nasp2000/columgo/internal/core/classification"
 	"github.com/nasp2000/columgo/internal/core/units"
 	"github.com/nasp2000/columgo/internal/i18n"
+	"github.com/nasp2000/columgo/internal/service"
 	"github.com/nasp2000/columgo/internal/store"
 )
 
@@ -242,12 +242,17 @@ func concursosChegadaCommand(args []string, cat *i18n.Catalog, out io.Writer) er
 	return nil
 }
 
-// concursosClassificaCommand lists the arrivals of one race under the
-// neutral built-in classification profile.
+// concursosClassificaCommand lists the arrivals of one race under rules
+// chosen on the command line, with neutral defaults for omitted flags.
 func concursosClassificaCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 	fs := flag.NewFlagSet("concursos classifica", flag.ContinueOnError)
 	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
 	raceFlag := fs.String("concurso", "", cat.T("cli.flag.concurso"))
+	unitFlag := fs.String("unidade", "", cat.T("cli.flag.unidade"))
+	roundingFlag := fs.String("arredondamento", "", cat.T("cli.flag.arredondamento"))
+	tieFlag := fs.String("desempate", "", cat.T("cli.flag.desempate"))
+	minimumFlag := fs.String("minimo", "", cat.T("cli.flag.minimo"))
+	qualifyFlag := fs.String("apurados", "", cat.T("cli.flag.apurados"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -256,6 +261,11 @@ func concursosClassificaCommand(args []string, cat *i18n.Catalog, out io.Writer)
 	}
 	if strings.TrimSpace(*raceFlag) == "" {
 		return errors.New(cat.T("cli.concursos.race.required"))
+	}
+	profile, err := service.ParseClassificationProfile(*unitFlag, *roundingFlag,
+		*tieFlag, *minimumFlag, *qualifyFlag)
+	if err != nil {
+		return storeError(cat, err)
 	}
 	dbPath, err := existingDB(*dbFlag, cat)
 	if err != nil {
@@ -270,7 +280,6 @@ func concursosClassificaCommand(args []string, cat *i18n.Catalog, out io.Writer)
 	if err != nil {
 		return err
 	}
-	profile := classification.DefaultProfile()
 	report, err := s.RaceClassification(race.ID, profile)
 	if err != nil {
 		return storeError(cat, err)
@@ -294,5 +303,8 @@ func concursosClassificaCommand(args []string, cat *i18n.Catalog, out io.Writer)
 			rank.Position, rank.Ring, speed, rank.FlightS)
 	}
 	fmt.Fprintf(out, cat.T("cli.concursos.classification.count"), len(report.Ranks))
+	if profile.QualifyTop > 0 && report.QualifiedCount > 0 {
+		fmt.Fprintf(out, cat.T("cli.concursos.classification.qualified"), report.QualifiedCount)
+	}
 	return nil
 }

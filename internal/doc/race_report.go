@@ -16,6 +16,7 @@ type RaceReportRow struct {
 	Ring      string
 	Speed     float64
 	Unit      string
+	Digits    int
 	FlightS   int
 	Qualified bool
 }
@@ -171,7 +172,7 @@ func RaceReport(in RaceReportInput) (*Document, error) {
 		}{
 			{fmt.Sprintf("%d", row.Position), cols[0].x, cols[0].w},
 			{row.Ring, cols[1].x, cols[1].w},
-			{fmt.Sprintf("%.1f %s", row.Speed, row.Unit), cols[2].x, cols[2].w},
+			{fmt.Sprintf("%.*f %s", row.Digits, row.Speed, row.Unit), cols[2].x, cols[2].w},
 			{fmt.Sprintf("%d %s", row.FlightS, in.Labels.FlightUnit), cols[3].x, cols[3].w},
 			{"", cols[4].x, cols[4].w},
 		}
@@ -221,7 +222,7 @@ func RaceReport(in RaceReportInput) (*Document, error) {
 				Width: 0.3, Color: light},
 			Rect{X: raceReportMargin + 60, Y: y + 1.5, W: barW, H: 5, Fill: &accent},
 			Text{X: raceReportMargin + 160, Y: y, W: 22, H: 7, Lines: []TextLine{{
-				Text: fmt.Sprintf("%.1f", speed), Font: Sans, Size: 7, Color: muted,
+				Text: fmt.Sprintf("%.*f", row.Digits, speed), Font: Sans, Size: 7, Color: muted,
 			}}},
 		)
 	}

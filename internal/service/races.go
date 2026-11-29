@@ -100,13 +100,70 @@ func ParseQualifyTop(value string) (int, error) {
 	return top, nil
 }
 
-// ProfileForTop returns the default rules with a selected apurados cutoff.
-func ProfileForTop(top int) classification.Profile {
+// ParseClassificationProfile builds the rules from user input. Empty fields
+// keep the neutral defaults; unknown or out-of-range values are rejected so
+// the CLI and the window fail with a translated message instead of silently
+// classifying under different rules.
+func ParseClassificationProfile(unit, rounding, tieBreak, minimum, qualify string) (classification.Profile, error) {
 	profile := classification.DefaultProfile()
+
+	switch strings.ToLower(strings.TrimSpace(unit)) {
+	case "":
+	case "km/h", "kmh":
+		profile.Unit = "km/h"
+	case "mph":
+		profile.Unit = "mph"
+	case "m/min":
+	default:
+		return classification.Profile{}, invalid(store.KeyRaceProfileUnitInvalid, unit)
+	}
+
+	if value := strings.TrimSpace(rounding); value != "" {
+		digits, err := strconv.Atoi(value)
+		if err != nil || digits < 0 || digits > 6 {
+			return classification.Profile{}, invalid(store.KeyRaceProfileRoundingInvalid, rounding)
+		}
+		profile.RoundingDigits = digits
+	}
+
+	switch strings.ToLower(strings.TrimSpace(tieBreak)) {
+	case "":
+	case "flight":
+	case "ring":
+		profile.TieBreak = "ring"
+	default:
+		return classification.Profile{}, invalid(store.KeyRaceProfileTieInvalid, tieBreak)
+	}
+
+	if value := strings.TrimSpace(minimum); value != "" {
+		count, err := strconv.Atoi(value)
+		if err != nil || count < 1 {
+			return classification.Profile{}, invalid(store.KeyRaceProfileMinimumInvalid, minimum)
+		}
+		profile.MinParticipants = count
+	}
+
+	top, err := ParseQualifyTop(qualify)
+	if err != nil {
+		return classification.Profile{}, err
+	}
 	if top > 0 {
 		profile.QualifyTop = top
 	}
-	return profile
+	return profile, nil
+}
+
+// displayDigits keeps the number of decimals used by the PDF and the table
+// aligned with the core's normalisation, even for direct API callers that
+// supply a profile without using ParseClassificationProfile.
+func displayDigits(profile classification.Profile) int {
+	if profile.RoundingDigits < 0 {
+		return 0
+	}
+	if profile.RoundingDigits > 6 {
+		return 6
+	}
+	return profile.RoundingDigits
 }
 
 // Inscribe registers a known ring in a race. Imports and this operation never
@@ -147,6 +204,7 @@ func RecordArrival(dbPath, raceID, ring, arrival string) (*store.RaceEntry, erro
 
 // RaceReportFor builds the classification and the apurados without writing.
 func RaceReportFor(dbPath, raceID string, profile classification.Profile) (*RaceReport, error) {
+	profile.RoundingDigits = displayDigits(profile)
 	s, err := store.Open(dbPath)
 	if err != nil {
 		return nil, err
@@ -214,7 +272,8 @@ func RaceReportPDF(dbPath, raceID string, profile classification.Profile, labels
 	for _, rank := range view.Classification.Ranks {
 		rows = append(rows, doc.RaceReportRow{
 			Position: rank.Position, Ring: rank.Ring, Speed: rank.Speed,
-			Unit: rank.Unit, FlightS: rank.FlightS, Qualified: qualified[rank.Ring],
+			Unit: rank.Unit, Digits: displayDigits(view.Profile),
+			FlightS: rank.FlightS, Qualified: qualified[rank.Ring],
 		})
 	}
 	d, err := doc.RaceReport(doc.RaceReportInput{

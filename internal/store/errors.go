@@ -57,6 +57,11 @@ const (
 	KeyRaceImportMappingInvalid = "store.race.import.mapping.invalid"
 	KeyRaceReportQualifyInvalid = "store.race.report.qualify.invalid"
 
+	KeyRaceProfileUnitInvalid     = "store.race.profile.unit.invalid"
+	KeyRaceProfileRoundingInvalid = "store.race.profile.rounding.invalid"
+	KeyRaceProfileTieInvalid      = "store.race.profile.tie.invalid"
+	KeyRaceProfileMinimumInvalid  = "store.race.profile.minimum.invalid"
+
 	KeyAttachmentTypeInvalid = "store.attachment.type.invalid"
 	KeyAttachmentEntity      = "store.attachment.entity.missing"
 	KeyAttachmentName        = "store.attachment.name.required"

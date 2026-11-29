@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/nasp2000/columgo/internal/core/classification"
 	"github.com/nasp2000/columgo/internal/i18n"
 	"github.com/nasp2000/columgo/internal/service"
 	"github.com/nasp2000/columgo/internal/store"
@@ -188,5 +189,118 @@ func TestRacesTabInvalidInputs(t *testing.T) {
 	}
 	if raceID == "" {
 		t.Fatal("fixture race id is empty")
+	}
+}
+
+// Typical case: the rule widgets build the profile used by classification and
+// the table renders the configured unit and rounding.
+func TestRacesTabProfileRules(t *testing.T) {
+	db, _, _ := uiRaceFixture(t, true)
+	view := newTestView(t, db)
+
+	view.Unit.SetSelected(view.cat.T("races.unit.kmh"))
+	view.Rounding.SetText("0")
+	view.TieBreak.SetSelected(view.cat.T("races.profile.tie.ring"))
+	view.Minimum.SetText("2")
+	view.Top.SetText("1")
+	profile, err := view.profileFromForm()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profile.Unit != "km/h" || profile.RoundingDigits != 0 || profile.TieBreak != "ring" ||
+		profile.MinParticipants != 2 || profile.QualifyTop != 1 {
+		t.Fatalf("form profile = %+v", profile)
+	}
+
+	waitApplied(t, view, func() { test.Tap(view.Buttons["classify"]) })
+	label := widget.NewLabel("")
+	view.updateCell(widget.TableCellID{Row: 1, Col: 2}, label)
+	if label.Text != "750 km/h" {
+		t.Fatalf("speed cell = %q, want %q", label.Text, "750 km/h")
+	}
+	view.mu.RLock()
+	report := view.report
+	view.mu.RUnlock()
+	if report == nil || report.Profile.RoundingDigits != 0 ||
+		report.Classification.QualifiedCount != 1 {
+		t.Fatalf("view report = %+v", report)
+	}
+
+	// The same rules remain in force when an arrival refreshes the table.
+	view.Ring.SetText("POR 24 7000403")
+	view.Arrival.SetText("2026-05-01T08:50")
+	waitApplied(t, view, func() { test.Tap(view.Buttons["arrival"]) })
+	view.mu.RLock()
+	report = view.report
+	view.mu.RUnlock()
+	if report == nil || report.Profile.Unit != "km/h" || report.Profile.RoundingDigits != 0 {
+		t.Fatalf("refreshed report profile = %+v", report)
+	}
+}
+
+// Limit cases: a fresh tab starts on the neutral rules and empty numeric
+// fields keep the same defaults, while extreme accepted values are preserved.
+func TestRacesTabProfileRuleLimits(t *testing.T) {
+	db, _, _ := uiRaceFixture(t, false)
+	view := newTestView(t, db)
+	defaults := classification.DefaultProfile()
+
+	profile, err := view.profileFromForm()
+	if err != nil || profile != defaults {
+		t.Fatalf("default form profile = %+v, %v", profile, err)
+	}
+	view.Rounding.SetText("")
+	view.Minimum.SetText("")
+	view.Top.SetText("")
+	profile, err = view.profileFromForm()
+	if err != nil || profile != defaults {
+		t.Fatalf("empty form profile = %+v, %v", profile, err)
+	}
+
+	view.Rounding.SetText("6")
+	view.Minimum.SetText("99")
+	view.Top.SetText("999")
+	profile, err = view.profileFromForm()
+	if err != nil || profile.RoundingDigits != 6 || profile.MinParticipants != 99 ||
+		profile.QualifyTop != 999 {
+		t.Fatalf("boundary form profile = %+v, %v", profile, err)
+	}
+}
+
+// Invalid inputs are reported on the tab in both languages and no worker
+// command replaces the current classification.
+func TestRacesTabInvalidProfileRules(t *testing.T) {
+	for _, lang := range i18n.Languages {
+		cat := i18n.New(lang)
+		for _, key := range []string{
+			"races.unit.mmin", "races.unit.kmh", "races.unit.mph",
+			"races.profile.title", "races.profile.unit", "races.profile.rounding",
+			"races.profile.tie", "races.profile.tie.flight", "races.profile.tie.ring",
+			"races.profile.minimum",
+		} {
+			if got := cat.T(key); got == key {
+				t.Errorf("%s: missing translation for %q", lang, key)
+			}
+		}
+	}
+
+	db, _, _ := uiRaceFixture(t, true)
+	view := newTestView(t, db)
+	waitApplied(t, view, func() { test.Tap(view.Buttons["classify"]) })
+	rows, cols := view.tableSize()
+
+	view.Rounding.SetText("7")
+	waitApplied(t, view, func() { test.Tap(view.Buttons["classify"]) })
+	if !strings.Contains(view.Message.Text, "Casas decimais inválidas") {
+		t.Fatalf("invalid rounding message = %q", view.Message.Text)
+	}
+	view.Rounding.SetText("1")
+	view.Minimum.SetText("0")
+	waitApplied(t, view, func() { test.Tap(view.Buttons["classify"]) })
+	if !strings.Contains(view.Message.Text, "Mínimo de participantes inválido") {
+		t.Fatalf("invalid minimum message = %q", view.Message.Text)
+	}
+	if nowRows, nowCols := view.tableSize(); nowRows != rows || nowCols != cols {
+		t.Fatalf("invalid rules changed the table: %d x %d", nowRows, nowCols)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"sync/atomic"
 
@@ -19,6 +20,7 @@ import (
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/nasp2000/columgo/internal/core/classification"
 	"github.com/nasp2000/columgo/internal/doc"
 	"github.com/nasp2000/columgo/internal/i18n"
 	"github.com/nasp2000/columgo/internal/platform"
@@ -58,6 +60,10 @@ type RacesView struct {
 	Ring     *widget.Entry
 	Arrival  *widget.Entry
 	Top      *widget.Entry
+	Unit     *widget.Select
+	Rounding *widget.Entry
+	TieBreak *widget.Select
+	Minimum  *widget.Entry
 	Mapping  *widget.Entry
 	Buttons  map[string]*widget.Button
 
@@ -92,12 +98,28 @@ func NewRacesTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *RacesView {
 	v.Arrival = widget.NewEntry()
 	v.Top = widget.NewEntry()
 	v.Mapping = widget.NewEntry()
+	unitOptions := []string{
+		cat.T("races.unit.mmin"), cat.T("races.unit.kmh"), cat.T("races.unit.mph"),
+	}
+	v.Unit = widget.NewSelect(unitOptions, func(string) {})
+	v.Unit.SetSelected(unitOptions[0])
+	v.Rounding = widget.NewEntry()
+	v.Rounding.SetText(strconv.Itoa(classification.DefaultProfile().RoundingDigits))
+	tieOptions := []string{
+		cat.T("races.profile.tie.flight"), cat.T("races.profile.tie.ring"),
+	}
+	v.TieBreak = widget.NewSelect(tieOptions, func(string) {})
+	v.TieBreak.SetSelected(tieOptions[0])
+	v.Minimum = widget.NewEntry()
+	v.Minimum.SetText(strconv.Itoa(classification.DefaultProfile().MinParticipants))
 	v.Name.SetPlaceHolder(cat.T("races.name"))
 	v.Release.SetPlaceHolder(cat.T("races.release"))
 	v.Distance.SetPlaceHolder(cat.T("races.distance"))
 	v.Ring.SetPlaceHolder(cat.T("races.ring"))
 	v.Arrival.SetPlaceHolder(cat.T("races.arrival.time"))
 	v.Top.SetPlaceHolder(cat.T("races.qualify.top"))
+	v.Rounding.SetPlaceHolder(cat.T("races.profile.rounding"))
+	v.Minimum.SetPlaceHolder(cat.T("races.profile.minimum"))
 	v.Mapping.SetPlaceHolder(cat.T("races.mapping"))
 
 	v.Buttons = map[string]*widget.Button{
@@ -121,6 +143,15 @@ func NewRacesTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *RacesView {
 		container.NewGridWithColumns(3, v.Name, v.Release, v.Distance),
 		container.NewHBox(v.Buttons["create"]),
 	)
+	rules := container.NewVBox(
+		widget.NewLabelWithStyle(cat.T("races.profile.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		container.NewGridWithColumns(4,
+			container.NewVBox(widget.NewLabel(cat.T("races.profile.unit")), v.Unit),
+			container.NewVBox(widget.NewLabel(cat.T("races.profile.rounding")), v.Rounding),
+			container.NewVBox(widget.NewLabel(cat.T("races.profile.tie")), v.TieBreak),
+			container.NewVBox(widget.NewLabel(cat.T("races.profile.minimum")), v.Minimum),
+		),
+	)
 	entries := container.NewVBox(
 		widget.NewLabelWithStyle(cat.T("races.entries.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		container.NewGridWithColumns(4, v.Ring, v.Arrival, v.Top, v.Mapping),
@@ -137,7 +168,7 @@ func NewRacesTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *RacesView {
 		container.NewVBox(widget.NewLabel(cat.T("races.chart.title")), v.Chart),
 	)
 	v.Content = container.NewPadded(container.NewBorder(
-		container.NewVBox(top, create, entries), nil, nil, nil, body,
+		container.NewVBox(top, create, rules, entries), nil, nil, nil, body,
 	))
 
 	go raceWorker(v.jobs)
@@ -220,6 +251,24 @@ func (v *RacesView) selectedRaceID() string {
 	return ""
 }
 
+// profileFromForm maps the visible choices to neutral rule keys by position,
+// so a translated label never becomes a rule value, then validates every rule
+// in the service layer.
+func (v *RacesView) profileFromForm() (classification.Profile, error) {
+	units := []string{"m/min", "km/h", "mph"}
+	unit := units[0]
+	if index := v.Unit.SelectedIndex(); index >= 0 && index < len(units) {
+		unit = units[index]
+	}
+	tieBreaks := []string{"flight", "ring"}
+	tie := tieBreaks[0]
+	if index := v.TieBreak.SelectedIndex(); index >= 0 && index < len(tieBreaks) {
+		tie = tieBreaks[index]
+	}
+	return service.ParseClassificationProfile(unit, v.Rounding.Text,
+		tie, v.Minimum.Text, v.Top.Text)
+}
+
 func (v *RacesView) classify() {
 	raceID := v.selectedRaceID()
 	if raceID == "" {
@@ -227,13 +276,12 @@ func (v *RacesView) classify() {
 		v.finish()
 		return
 	}
-	top, err := service.ParseQualifyTop(v.Top.Text)
+	profile, err := v.profileFromForm()
 	if err != nil {
 		v.showError(err)
 		v.finish()
 		return
 	}
-	profile := service.ProfileForTop(top)
 	v.submit(func() raceOutcome {
 		report, err := service.RaceReportFor(v.dbPath, raceID, profile)
 		return raceOutcome{report: report, err: err}
@@ -338,7 +386,7 @@ func (v *RacesView) updateCell(id widget.TableCellID, object fyne.CanvasObject) 
 	case 1:
 		label.SetText(rank.Ring)
 	case 2:
-		label.SetText(fmt.Sprintf("%.1f %s", rank.Speed, rank.Unit))
+		label.SetText(fmt.Sprintf("%.*f %s", report.Profile.RoundingDigits, rank.Speed, rank.Unit))
 	case 3:
 		label.SetText(fmt.Sprintf("%d %s", rank.FlightS, v.cat.T("races.unit.seconds")))
 	default:
@@ -403,11 +451,17 @@ func (v *RacesView) inscribe() {
 		v.finish()
 		return
 	}
+	profile, err := v.profileFromForm()
+	if err != nil {
+		v.showError(err)
+		v.finish()
+		return
+	}
 	v.submit(func() raceOutcome {
 		if _, err := service.Inscribe(v.dbPath, raceID, ring); err != nil {
 			return raceOutcome{err: err}
 		}
-		report, err := service.RaceReportFor(v.dbPath, raceID, service.ProfileForTop(0))
+		report, err := service.RaceReportFor(v.dbPath, raceID, profile)
 		return raceOutcome{report: report, notice: ring, err: err}
 	}, func(outcome raceOutcome) {
 		if outcome.err != nil {
@@ -428,11 +482,17 @@ func (v *RacesView) recordArrival() {
 		v.finish()
 		return
 	}
+	profile, err := v.profileFromForm()
+	if err != nil {
+		v.showError(err)
+		v.finish()
+		return
+	}
 	v.submit(func() raceOutcome {
 		if _, err := service.RecordArrival(v.dbPath, raceID, ring, arrival); err != nil {
 			return raceOutcome{err: err}
 		}
-		report, err := service.RaceReportFor(v.dbPath, raceID, service.ProfileForTop(0))
+		report, err := service.RaceReportFor(v.dbPath, raceID, profile)
 		return raceOutcome{report: report, notice: ring, err: err}
 	}, func(outcome raceOutcome) {
 		if outcome.err != nil {
@@ -453,13 +513,12 @@ func (v *RacesView) generateReport() {
 		v.finish()
 		return
 	}
-	top, err := service.ParseQualifyTop(v.Top.Text)
+	profile, err := v.profileFromForm()
 	if err != nil {
 		v.showError(err)
 		v.finish()
 		return
 	}
-	profile := service.ProfileForTop(top)
 	labels := v.reportLabels()
 	short := raceID
 	if len(short) > 8 {

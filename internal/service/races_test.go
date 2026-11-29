@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/nasp2000/columgo/internal/core/classification"
+	"github.com/nasp2000/columgo/internal/core/units"
 	"github.com/nasp2000/columgo/internal/doc"
 	"github.com/nasp2000/columgo/internal/i18n"
 	"github.com/nasp2000/columgo/internal/store"
@@ -227,6 +228,8 @@ func TestRaceServiceRejectsInvalidInputs(t *testing.T) {
 			store.KeyImportFileUnreadable, store.KeyImportFileLarge,
 			store.KeyImportFileInvalid, store.KeyImportParseFailed,
 			store.KeyRaceReportQualifyInvalid, store.KeyErrorUnexpected,
+			store.KeyRaceProfileUnitInvalid, store.KeyRaceProfileRoundingInvalid,
+			store.KeyRaceProfileTieInvalid, store.KeyRaceProfileMinimumInvalid,
 		} {
 			if got := cat.T(key); got == key {
 				t.Errorf("%s: missing translation for %s", lang, key)
@@ -244,5 +247,79 @@ func TestRaceServiceRejectsInvalidInputs(t *testing.T) {
 	}
 	if _, err := ParseQualifyTop("x"); errorKey(err) != store.KeyRaceReportQualifyInvalid {
 		t.Fatalf("invalid qualify top = %v", err)
+	}
+}
+
+// Typical case: every rule is parsed into the neutral profile, and the speed
+// shown by classification follows the reference unit conversion.
+func TestParseClassificationProfile(t *testing.T) {
+	profile, err := ParseClassificationProfile("km/h", "0", "ring", "2", "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profile.Unit != "km/h" || profile.RoundingDigits != 0 || profile.TieBreak != "ring" ||
+		profile.MinParticipants != 2 || profile.QualifyTop != 1 {
+		t.Fatalf("parsed profile = %+v", profile)
+	}
+	report := classification.Classify([]classification.Entry{{
+		Ring: "A", SpeedMMin: 1500, FlightS: 100,
+	}}, profile)
+	reference := units.KMH(1500)
+	if math.Abs(reference-90) > 0.0001 || report.Ranks[0].Speed != 90 || report.Ranks[0].Unit != "km/h" {
+		t.Fatalf("km/h rank = %+v, reference = %v", report.Ranks[0], reference)
+	}
+}
+
+// Limit cases: empty fields keep the defaults, aliases and boundary values
+// are accepted, and an oversized top-N keeps every ranked bird.
+func TestParseClassificationProfileLimits(t *testing.T) {
+	empty, err := ParseClassificationProfile("", "", "", "", "")
+	if err != nil || empty != classification.DefaultProfile() {
+		t.Fatalf("default profile = %+v, %v", empty, err)
+	}
+	alias, err := ParseClassificationProfile("kmh", "6", "FLIGHT", "99", "999")
+	if err != nil || alias.Unit != "km/h" || alias.RoundingDigits != 6 ||
+		alias.TieBreak != "flight" || alias.MinParticipants != 99 || alias.QualifyTop != 999 {
+		t.Fatalf("boundary profile = %+v, %v", alias, err)
+	}
+	zero, err := ParseClassificationProfile("mph", "0", "", "1", "0")
+	if err != nil || zero.Unit != "mph" || zero.QualifyTop != 0 {
+		t.Fatalf("mph profile = %+v, %v", zero, err)
+	}
+}
+
+// Limit cases: displayed decimals follow the core's 0-6 range even when a
+// direct API caller supplies an out-of-range profile.
+func TestDisplayDigits(t *testing.T) {
+	for _, tc := range []struct {
+		digits, want int
+	}{
+		{-3, 0}, {0, 0}, {1, 1}, {6, 6}, {99, 6},
+	} {
+		if got := displayDigits(classification.Profile{RoundingDigits: tc.digits}); got != tc.want {
+			t.Errorf("digits %d = %d, want %d", tc.digits, got, tc.want)
+		}
+	}
+}
+
+// Invalid input: each rejected rule keeps its own translated error key.
+func TestParseClassificationProfileRejectsInvalidInput(t *testing.T) {
+	for _, tc := range []struct {
+		unit, rounding, tie, minimum, qualify string
+		key                                   string
+	}{
+		{"inventada", "1", "flight", "1", "0", store.KeyRaceProfileUnitInvalid},
+		{"m/min", "-1", "flight", "1", "0", store.KeyRaceProfileRoundingInvalid},
+		{"m/min", "7", "flight", "1", "0", store.KeyRaceProfileRoundingInvalid},
+		{"m/min", "x", "flight", "1", "0", store.KeyRaceProfileRoundingInvalid},
+		{"m/min", "1", "outro", "1", "0", store.KeyRaceProfileTieInvalid},
+		{"m/min", "1", "flight", "0", "0", store.KeyRaceProfileMinimumInvalid},
+		{"m/min", "1", "flight", "x", "0", store.KeyRaceProfileMinimumInvalid},
+		{"m/min", "1", "flight", "1", "-2", store.KeyRaceReportQualifyInvalid},
+	} {
+		if _, err := ParseClassificationProfile(tc.unit, tc.rounding, tc.tie,
+			tc.minimum, tc.qualify); errorKey(err) != tc.key {
+			t.Errorf("%v: error = %v, want %s", tc, err, tc.key)
+		}
 	}
 }

@@ -28,9 +28,9 @@ func TestRaceReportClassificationAndChart(t *testing.T) {
 		Labels: raceReportLabels(), Arrived: 3, Excluded: 0, Minimum: 1,
 		Valid: true, Qualified: 2,
 		Rows: []RaceReportRow{
-			{Position: 1, Ring: "POR 24 7000402", Speed: 10000, Unit: "m/min", FlightS: 3000, Qualified: true},
-			{Position: 2, Ring: "POR 24 7000403", Speed: 8333.3, Unit: "m/min", FlightS: 3600, Qualified: true},
-			{Position: 3, Ring: "POR 24 7000401", Speed: 5000, Unit: "m/min", FlightS: 6000},
+			{Position: 1, Ring: "POR 24 7000402", Speed: 10000, Unit: "m/min", Digits: 1, FlightS: 3000, Qualified: true},
+			{Position: 2, Ring: "POR 24 7000403", Speed: 8333.3, Unit: "m/min", Digits: 1, FlightS: 3600, Qualified: true},
+			{Position: 3, Ring: "POR 24 7000401", Speed: 5000, Unit: "m/min", Digits: 1, FlightS: 6000},
 		},
 	}
 	d, err := RaceReport(in)
@@ -92,7 +92,7 @@ func TestRaceReportLimits(t *testing.T) {
 	one := base
 	one.RaceName = "Um pombo"
 	one.Valid, one.Qualified, one.Arrived = true, 1, 1
-	one.Rows = []RaceReportRow{{Position: 1, Ring: "A", Speed: 900, Unit: "m/min", FlightS: 60, Qualified: true}}
+	one.Rows = []RaceReportRow{{Position: 1, Ring: "A", Speed: 900, Unit: "m/min", Digits: 1, FlightS: 60, Qualified: true}}
 	single, err := RaceReport(one)
 	if err != nil || !containsText(single, "A") {
 		t.Fatalf("single report = %+v, %v", single, err)
@@ -103,7 +103,7 @@ func TestRaceReportLimits(t *testing.T) {
 	long.Rows = make([]RaceReportRow, 20)
 	for i := range long.Rows {
 		long.Rows[i] = RaceReportRow{Position: i + 1, Ring: string(rune('A' + i)),
-			Speed: 100 + float64(i), Unit: "m/min", FlightS: i + 1}
+			Speed: 100 + float64(i), Unit: "m/min", Digits: 1, FlightS: i + 1}
 	}
 	many, err := RaceReport(long)
 	if err != nil || !containsText(many, "+8") {

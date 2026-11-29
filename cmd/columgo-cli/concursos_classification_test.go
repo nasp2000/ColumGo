@@ -139,6 +139,11 @@ func TestConcursosClassificaRejectsInvalidInputs(t *testing.T) {
 	}{
 		{[]string{"classifica", "--db", db}, "cli.concursos.race.required"},
 		{[]string{"classifica", "--db", db, "--concurso", "ausente"}, "cli.concursos.race.missing"},
+		{[]string{"classifica", "--db", db, "--concurso", "ausente", "--unidade", "inventada"}, "store.race.profile.unit.invalid"},
+		{[]string{"classifica", "--db", db, "--concurso", "ausente", "--arredondamento", "7"}, "store.race.profile.rounding.invalid"},
+		{[]string{"classifica", "--db", db, "--concurso", "ausente", "--desempate", "outro"}, "store.race.profile.tie.invalid"},
+		{[]string{"classifica", "--db", db, "--concurso", "ausente", "--minimo", "0"}, "store.race.profile.minimum.invalid"},
+		{[]string{"classifica", "--db", db, "--concurso", "ausente", "--apurados", "-1"}, "store.race.report.qualify.invalid"},
 	} {
 		out.Reset()
 		if err := concursosCommand(tc.args, cat, &out); err == nil ||
@@ -157,7 +162,9 @@ func TestConcursosClassificaKeysTranslated(t *testing.T) {
 		"cli.concursos.classification.header", "cli.concursos.classification.empty",
 		"cli.concursos.classification.excluded", "cli.concursos.classification.below.minimum",
 		"cli.concursos.classification.ranks.header", "cli.concursos.classification.row",
-		"cli.concursos.classification.count",
+		"cli.concursos.classification.count", "cli.concursos.classification.qualified",
+		"cli.flag.unidade", "cli.flag.arredondamento", "cli.flag.desempate",
+		"cli.flag.minimo", "cli.flag.apurados",
 	}
 	for _, lang := range i18n.Languages {
 		cat := i18n.New(lang)
@@ -180,5 +187,65 @@ func TestConcursosClassificaKeysTranslated(t *testing.T) {
 	if !strings.Contains(out.String(), "Classification of Clássico (m/min):") ||
 		!strings.Contains(out.String(), "(no recorded arrivals)") {
 		t.Fatalf("English classification = %q", out.String())
+	}
+}
+
+// Typical case: the rule flags change unit, rounding, tie-break, minimum and
+// apurados on the same recorded arrivals.
+func TestConcursosClassificaWithProfileFlags(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "data.sqlite")
+	birds := seedReproducaoDB(t, db)
+	raceID := addTestRace(t, db, "--nome", "Clássico",
+		"--hora-solta", "2026-05-01T08:00", "--distancia", "500000")
+	arrivals := []string{"2026-05-01T09:00", "2026-05-01T08:50", "2026-05-01T08:40"}
+	for i, bird := range birds {
+		classifyInscrever(t, db, raceID, bird.Ring)
+		classifyChegada(t, db, raceID, bird.Ring, arrivals[i])
+	}
+
+	cat := catalog()
+	var out bytes.Buffer
+	if err := concursosCommand([]string{
+		"classifica", "--db", db, "--concurso", raceID,
+		"--unidade", "km/h", "--arredondamento", "0", "--desempate", "ring",
+		"--minimo", "2", "--apurados", "1",
+	}, cat, &out); err != nil {
+		t.Fatal(err)
+	}
+	assertConcursosContains(t, out.String(),
+		fmt.Sprintf(cat.T("cli.concursos.classification.header"), "Clássico", "km/h"),
+		fmt.Sprintf(cat.T("cli.concursos.classification.row"), 1, birds[2].Ring, "750 km/h", 2400),
+		fmt.Sprintf(cat.T("cli.concursos.classification.row"), 2, birds[1].Ring, "600 km/h", 3000),
+		fmt.Sprintf(cat.T("cli.concursos.classification.row"), 3, birds[0].Ring, "500 km/h", 3600),
+		fmt.Sprintf(cat.T("cli.concursos.classification.count"), 3),
+		fmt.Sprintf(cat.T("cli.concursos.classification.qualified"), 1))
+
+	// Limit cases: a higher minimum suppresses the ranking, and mph with one
+	// decimal uses the reference conversion.
+	out.Reset()
+	if err := concursosCommand([]string{
+		"classifica", "--db", db, "--concurso", raceID, "--minimo", "4",
+	}, cat, &out); err != nil {
+		t.Fatal(err)
+	}
+	assertConcursosContains(t, out.String(),
+		fmt.Sprintf(cat.T("cli.concursos.classification.below.minimum"), 4))
+	if strings.Contains(out.String(), cat.T("cli.concursos.classification.ranks.header")) ||
+		strings.Contains(out.String(), cat.T("cli.concursos.classification.count")) {
+		t.Fatalf("classification below minimum has ranks: %q", out.String())
+	}
+
+	out.Reset()
+	if err := concursosCommand([]string{
+		"classifica", "--db", db, "--concurso", raceID,
+		"--unidade", "mph", "--arredondamento", "1",
+	}, cat, &out); err != nil {
+		t.Fatal(err)
+	}
+	assertConcursosContains(t, out.String(),
+		fmt.Sprintf(cat.T("cli.concursos.classification.header"), "Clássico", "mph"),
+		fmt.Sprintf(cat.T("cli.concursos.classification.row"), 1, birds[2].Ring, "466.0 mph", 2400))
+	if strings.Contains(out.String(), cat.T("cli.concursos.classification.qualified")) {
+		t.Fatalf("default profile printed an apurados line: %q", out.String())
 	}
 }
