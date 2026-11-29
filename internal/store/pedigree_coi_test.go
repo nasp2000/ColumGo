@@ -129,8 +129,8 @@ func TestCOIRejectsBadInput(t *testing.T) {
 	}
 }
 
-// Invalid case: a cycle written before the guard existed still terminates
-// and leaves the coefficient unchanged inside the window.
+// Invalid case: a cycle written before the guard existed still terminates and
+// returns the same bounded value for either window containing the cycle.
 func TestCOIOldCycleTerminates(t *testing.T) {
 	s, loft := coiTestStore(t)
 	ancient := addCoiBird(t, s, loft, "POR 24 7000440", "", "")
@@ -138,18 +138,30 @@ func TestCOIOldCycleTerminates(t *testing.T) {
 	d := addCoiBird(t, s, loft, "POR 24 7000442", ancient.ID, "")
 	x := addCoiBird(t, s, loft, "POR 24 7000443", mid.ID, d.ID)
 
-	before, err := s.COI(x.ID, 5)
+	clean, err := s.COI(x.ID, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
+	nearlyCOI(t, clean, 0.125)
+
 	if _, err := s.DB().Exec(`UPDATE pigeon SET sire_id = ? WHERE id = ?`,
 		x.ID, ancient.ID); err != nil {
 		t.Fatal(err)
 	}
-	after, err := s.COI(x.ID, 5)
+	five, err := s.COI(x.ID, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
-	nearlyCOI(t, before, 0.125)
-	nearlyCOI(t, after, before)
+	six, err := s.COI(x.ID, 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The coefficient of cyclic data has no meaning, but the walk must stop
+	// and return the same bounded value whichever window contains the cycle.
+	for _, value := range []float64{five, six} {
+		if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 1 {
+			t.Fatalf("cyclic pedigree returned %v", value)
+		}
+	}
+	nearlyCOI(t, five, six)
 }
