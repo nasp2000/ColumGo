@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/nasp2000/columgo/assets"
@@ -84,14 +85,32 @@ func resolveDBPath(value string) (string, error) {
 	return filepath.Join(dir, "database", "columgo.sqlite"), nil
 }
 
+// demoGenerated is fixed so the example document is byte-for-byte stable.
+var demoGenerated = time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
+
 func pdfCommand(args []string, cat *i18n.Catalog) error {
 	fs := flag.NewFlagSet("pdf", flag.ContinueOnError)
 	out := fs.String("out", "pedigree.pdf", cat.T("cli.flag.out"))
 	generations := fs.Int("generations", 4, cat.T("cli.flag.generations"))
+	demoMode := fs.Bool("demo", false, cat.T("cli.flag.demo"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *generations < 3 || *generations > 6 {
+
+	target := *out
+	generated := time.Now()
+	levels := *generations
+	message := "cli.pdf.written"
+	if *demoMode {
+		dir, err := platform.ExportsDir()
+		if err != nil {
+			return err
+		}
+		target = filepath.Join(dir, "pedigree-demo.pdf")
+		generated = demoGenerated
+		levels = 4
+		message = "cli.pdf.demo.written"
+	} else if levels < 3 || levels > 6 {
 		return errors.New(cat.T("cli.generations"))
 	}
 
@@ -103,15 +122,15 @@ func pdfCommand(args []string, cat *i18n.Catalog) error {
 	if err != nil {
 		return err
 	}
-	style.Generations = *generations
+	style.Generations = levels
 
 	d := doc.Pedigree(doc.PedigreeInput{
-		Title:        "PEDIGREE",
+		Title:        strings.ToUpper(cat.T("pedigree.title")),
 		Loft:         demo.Contacts()[0],
 		Contacts:     demo.Contacts(),
 		Tree:         demo.Tree(),
 		Style:        style,
-		Generated:    time.Now(),
+		Generated:    generated,
 		COI:          0.0625,
 		Completeness: 0.75,
 	})
@@ -119,15 +138,15 @@ func pdfCommand(args []string, cat *i18n.Catalog) error {
 	if err != nil {
 		return err
 	}
-	if dir := filepath.Dir(*out); dir != "" && dir != "." {
+	if dir := filepath.Dir(target); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(*out, pdf, 0o644); err != nil {
+	if err := os.WriteFile(target, pdf, 0o644); err != nil {
 		return err
 	}
-	fmt.Print(cat.Tf("cli.pdf.written", *out, len(pdf)))
+	fmt.Print(cat.Tf(message, target, len(pdf)))
 	return nil
 }
 

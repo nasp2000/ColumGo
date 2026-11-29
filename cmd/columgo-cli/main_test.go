@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/nasp2000/columgo/internal/i18n"
+	"github.com/nasp2000/columgo/internal/platform"
 	"github.com/nasp2000/columgo/internal/store"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
 )
 
 func catalog() *i18n.Catalog { return i18n.New(i18n.DefaultLang) }
@@ -209,5 +211,110 @@ func TestDoctorInvalidDatabase(t *testing.T) {
 	report := out.String()
 	if !strings.Contains(report, "Integridade: falhou") {
 		t.Fatalf("missing integrity failure:\n%s", report)
+	}
+}
+
+// demoDataDir keeps generated documents inside a temporary folder instead of
+// the user's data directory. Both platform variables are set so the helper
+// works in the Linux test job and in a local Windows run.
+func demoDataDir(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", dir)
+	t.Setenv("LOCALAPPDATA", dir)
+}
+
+func demoPDFPath(t *testing.T) string {
+	t.Helper()
+	dir, err := platform.ExportsDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "pedigree-demo.pdf")
+}
+
+// Typical case: the demo writes a small, single-page A4 PDF with an embedded
+// font into exports/, readable by an independent PDF parser.
+func TestPDFDemoGeneratesA4(t *testing.T) {
+	demoDataDir(t)
+	if err := pdfCommand([]string{"--demo"}, catalog()); err != nil {
+		t.Fatal(err)
+	}
+	path := demoPDFPath(t)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() == 0 || info.Size() >= 2<<20 {
+		t.Fatalf("demo PDF size = %d bytes, want 1..2 MB", info.Size())
+	}
+	pdf, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err := pdfcpu.Read(bytes.NewReader(pdf), nil)
+	if err != nil {
+		t.Fatalf("pdfcpu cannot read the demo PDF: %v", err)
+	}
+	dims, err := ctx.PageDims()
+	if err != nil {
+		t.Fatalf("page dimensions: %v", err)
+	}
+	if len(dims) != 1 {
+		t.Fatalf("pages = %d, want 1", len(dims))
+	}
+	if dims[0].Width != 595 || dims[0].Height != 842 {
+		t.Fatalf("page = %v, want 595 x 842 pt", dims[0])
+	}
+	if !bytes.Contains(pdf, []byte("/FontFile2")) {
+		t.Fatal("demo PDF has no embedded TrueType font")
+	}
+}
+
+// Boundary case: the demo ignores --out and --generations and produces the
+// same bytes in a different data directory.
+func TestPDFDemoDeterministic(t *testing.T) {
+	demoDataDir(t)
+	if err := pdfCommand([]string{"--demo"}, catalog()); err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.ReadFile(demoPDFPath(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	other := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", other)
+	t.Setenv("LOCALAPPDATA", other)
+	if err := pdfCommand([]string{"--demo", "--out=ignored.pdf", "--generations=6"}, catalog()); err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.ReadFile(demoPDFPath(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Fatal("demo PDF changed between runs")
+	}
+	if _, err := os.Stat(filepath.Join(other, "columgo", "exports", "ignored.pdf")); !os.IsNotExist(err) {
+		t.Fatalf("--out must be ignored in demo mode: %v", err)
+	}
+}
+
+// Invalid case: the generation range is still enforced in regular mode and
+// no file is written; demo mode stays valid because it owns its settings.
+func TestPDFGenerationRangeInRegularMode(t *testing.T) {
+	demoDataDir(t)
+	for _, n := range []string{"2", "7"} {
+		out := filepath.Join(t.TempDir(), "rejected.pdf")
+		if err := pdfCommand([]string{"--out", out, "--generations", n}, catalog()); err == nil {
+			t.Fatalf("generations %s must be rejected", n)
+		}
+		if _, err := os.Stat(out); !os.IsNotExist(err) {
+			t.Fatalf("rejected run wrote %s: %v", out, err)
+		}
+	}
+	if err := pdfCommand([]string{"--demo", "--generations", "9"}, catalog()); err != nil {
+		t.Fatalf("demo must ignore out-of-range generations: %v", err)
 	}
 }

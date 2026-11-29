@@ -78,3 +78,12 @@ included.
 No account, no telemetry, no network call in normal use. Integrations, when
 they exist, will be interfaces with an explicit user action and a documented
 source.
+
+## D13 — PDF reader in tests only
+
+`github.com/pdfcpu/pdfcpu` (Apache-2.0) parses the generated A4 file in test
+code to check page count, dimensions and structure with an implementation
+independent of the writer. It is imported only by `_test.go`, so it adds
+nothing to the shipped executables. Version v0.9.1 was chosen because newer
+releases force upgrades of `golang.org/x/text` and `golang.org/x/image`, which
+the window also uses; a test dependency should not move the shared graph.
