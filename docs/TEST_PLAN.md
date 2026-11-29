@@ -21,6 +21,12 @@ degenerate case. A calculation includes a reference value.
 - Insert and query of a pigeon with its loft.
 - Backup through `VACUUM INTO`, reopened and verified with
   `PRAGMA integrity_check`.
+- Clean-machine restore: a backup and its attachments move into an empty
+  folder; every table row and every file hash is compared and written to a
+  divergence report. An empty database and a damaged attachment are covered.
+- Migration from schema v1 to the current version with data preserved, the new
+  contact column and unique ring index present, and duplicate rings rejected
+  without leaving a partial migration behind.
 - CSV import with valid and invalid rows (phase 2).
 - Document generation with and without photographs (phase 3).
 
@@ -43,6 +49,7 @@ degenerate case. A calculation includes a reference value.
 | Generate the A4 pedigree | required | required |
 | Print on a real A4 printer | required | required |
 | Backup, restore, integrity check | required | required |
+| Clean-folder restore and v1 migration report | required | required |
 | Paths with accents and spaces | required | required |
 | No network available | required | required |
 

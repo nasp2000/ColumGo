@@ -15,6 +15,10 @@ Keep a Changelog and the project uses semantic versioning.
   payload and metadata, lintian check, installation test in a clean root, and
   publication as its own artefact. The graphical build uses a position-independent
   executable so the package stays free of hardening warnings.
+- Automated clean-machine restore and migration tests: backups restore into an
+  empty folder with byte-checked attachments, a v1 database migrates to the
+  current schema with its data intact, and a divergence report is published by
+  CI.
 
 ## [0.1.0] — 2026-11-28
 

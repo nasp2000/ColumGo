@@ -63,6 +63,40 @@ jobs:
           path: dist/pedigree.pdf
           if-no-files-found: error
 
+  clean-machine:
+    name: Clean machine restore and migration
+    needs: test
+    runs-on: ubuntu-24.04
+    env:
+      CGO_ENABLED: "0"
+      CLEAN_MACHINE_REPORT: ${{ runner.temp }}/clean-machine-report.txt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Fresh home
+        run: mkdir -p "$RUNNER_TEMP/clean-home" "$RUNNER_TEMP/clean-data"
+      - name: Restore and migration tests
+        env:
+          HOME: ${{ runner.temp }}/clean-home
+          XDG_DATA_HOME: ${{ runner.temp }}/clean-data
+        run: go test ./internal/store -run 'CleanMachine|MigrationV1' -count=1 -v
+      - name: Check divergence report
+        run: |
+          test -s "$CLEAN_MACHINE_REPORT"
+          if grep -E 'divergencias=[1-9]' "$CLEAN_MACHINE_REPORT"; then
+            echo 'divergências no relatório' >&2
+            exit 1
+          fi
+          cat "$CLEAN_MACHINE_REPORT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clean-machine-report
+          path: ${{ runner.temp }}/clean-machine-report.txt
+          if-no-files-found: error
+
   windows:
     name: Windows amd64 portable
     needs: test
