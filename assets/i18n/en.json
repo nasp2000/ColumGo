@@ -89,5 +89,15 @@
   "store.sex.invalid": "Invalid sex: %s",
   "store.precision.invalid": "Invalid date precision: %s",
   "store.pigeon.missing": "Pigeon not found",
-  "store.status.invalid": "Invalid status: %s"
+  "store.status.invalid": "Invalid status: %s",
+  "store.attachment.type.invalid": "Invalid attachment type: %s",
+  "store.attachment.entity.missing": "Attachment entity not found",
+  "store.attachment.name.required": "The file name is required",
+  "store.attachment.mime.invalid": "Invalid file type: %s",
+  "store.attachment.empty": "The file is empty: %s",
+  "store.attachment.too.large": "File is too large: %s",
+  "store.attachment.missing": "Attachment not found",
+  "store.attachment.in.use": "The attachment is in use as a photo",
+  "store.photo.not.image": "A photo must be an image: %s",
+  "store.photo.wrong.bird": "The photo does not belong to this pigeon"
 }

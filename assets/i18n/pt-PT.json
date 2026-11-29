@@ -89,5 +89,15 @@
   "store.sex.invalid": "Sexo inválido: %s",
   "store.precision.invalid": "Precisão da data inválida: %s",
   "store.pigeon.missing": "Pombo não encontrado",
-  "store.status.invalid": "Estado inválido: %s"
+  "store.status.invalid": "Estado inválido: %s",
+  "store.attachment.type.invalid": "Tipo de anexo inválido: %s",
+  "store.attachment.entity.missing": "Entidade do anexo não encontrada",
+  "store.attachment.name.required": "O nome do ficheiro é obrigatório",
+  "store.attachment.mime.invalid": "Tipo de ficheiro inválido: %s",
+  "store.attachment.empty": "O ficheiro está vazio: %s",
+  "store.attachment.too.large": "Ficheiro demasiado grande: %s",
+  "store.attachment.missing": "Anexo não encontrado",
+  "store.attachment.in.use": "O anexo está a ser usado como fotografia",
+  "store.photo.not.image": "A fotografia tem de ser uma imagem: %s",
+  "store.photo.wrong.bird": "A fotografia não pertence a este pombo"
 }

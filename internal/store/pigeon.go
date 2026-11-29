@@ -33,6 +33,7 @@ type Pigeon struct {
 	Status         string
 	EntryDate      string
 	ExitDate       string
+	PhotoID        string
 	Notes          string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
@@ -70,7 +71,8 @@ const pigeonColumns = `id, loft_id, COALESCE(code,''), COALESCE(ring,''),
 	COALESCE(birth_date,''), birth_precision, COALESCE(colour,''),
 	COALESCE(pattern,''), COALESCE(strain,''), COALESCE(sire_id,''),
 	COALESCE(dam_id,''), status, COALESCE(entry_date,''),
-	COALESCE(exit_date,''), COALESCE(notes,''), created_at, updated_at`
+	COALESCE(exit_date,''), COALESCE(photo_id,''), COALESCE(notes,''),
+	created_at, updated_at`
 
 var (
 	validSex       = map[string]bool{"M": true, "F": true, "?": true}
@@ -210,8 +212,8 @@ func (s *Store) scanPigeon(row interface{ Scan(...any) error }) (*Pigeon, error)
 	err := row.Scan(&p.ID, &p.LoftID, &p.Code, &p.Ring, &p.RingCountry,
 		&p.RingYear, &p.RingSeries, &p.RingNumber, &p.ERing, &p.Name, &p.Sex,
 		&p.BirthDate, &p.BirthPrecision, &p.Colour, &p.Pattern, &p.Strain,
-		&p.SireID, &p.DamID, &p.Status, &p.EntryDate, &p.ExitDate, &p.Notes,
-		&created, &updated)
+		&p.SireID, &p.DamID, &p.Status, &p.EntryDate, &p.ExitDate, &p.PhotoID,
+		&p.Notes, &created, &updated)
 	if err != nil {
 		return nil, err
 	}

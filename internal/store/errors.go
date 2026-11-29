@@ -17,6 +17,17 @@ const (
 	KeyPrecisionInvalid     = "store.precision.invalid"
 	KeyPigeonMissing        = "store.pigeon.missing"
 	KeyStatusInvalid        = "store.status.invalid"
+
+	KeyAttachmentTypeInvalid = "store.attachment.type.invalid"
+	KeyAttachmentEntity      = "store.attachment.entity.missing"
+	KeyAttachmentName        = "store.attachment.name.required"
+	KeyAttachmentMIME        = "store.attachment.mime.invalid"
+	KeyAttachmentEmpty       = "store.attachment.empty"
+	KeyAttachmentLarge       = "store.attachment.too.large"
+	KeyAttachmentMissing     = "store.attachment.missing"
+	KeyAttachmentInUse       = "store.attachment.in.use"
+	KeyPhotoNotImage         = "store.photo.not.image"
+	KeyPhotoWrongBird        = "store.photo.wrong.bird"
 )
 
 // Error is a rejected write. Callers use errors.As to read the key and show a

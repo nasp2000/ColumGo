@@ -37,6 +37,9 @@ the application; the ring number is data, never a key.
   repeated ring on every write.
 - A contact belonging to a loft has `entity='loft'` and `entity_id` set to the
   loft identifier; contacts without an entity are general address book rows.
+- Attachment bytes live in `media/` beside the database; the row keeps a
+  relative path, MIME type, size and SHA-256. A pigeon photo is one of its own
+  image attachments; the link is checked on every write.
 - Operations that touch several tables run in one transaction.
 - Unknown parents are empty links, not placeholder rows: the pedigree prints
   them as gaps and the completeness metric counts them.
