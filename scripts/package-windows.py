@@ -86,24 +86,51 @@ def dll_names(imports: str) -> list[str]:
     ]
 
 
-def pe_problems(imports: str, sections: str) -> list[str]:
-    """Pure PE checks, kept separate from the object dump invocation."""
-    problems = []
+def import_problems(imports: str) -> list[str]:
+    """Only toolchain runtime imports are rejected; system DLLs are normal."""
     bad = forbidden_dlls(dll_names(imports))
-    if bad:
-        problems.append("forbidden DLL imports: " + ", ".join(bad))
-    if ".rsrc" not in sections:
-        problems.append("ColumGo.exe has no embedded icon resources")
-    if not re.search(r"subsystem\s*:\s*windows[ _-]?gui", imports, re.IGNORECASE):
-        problems.append("ColumGo.exe is not a Windows GUI executable")
-    return problems
+    return ["forbidden DLL imports: " + ", ".join(bad)] if bad else []
+
+
+def _u16(data: bytes, offset: int) -> int:
+    if offset + 2 > len(data):
+        raise RuntimeError("truncated PE header")
+    return int.from_bytes(data[offset : offset + 2], "little")
+
+
+def pe_header_problems(data: bytes) -> list[str]:
+    """Check the GUI subsystem and the resource section in the PE bytes."""
+    try:
+        if _u16(data, 0) != 0x5A4D:
+            return ["ColumGo.exe is not a PE executable"]
+        pe = _u16(data, 0x3C)
+        if data[pe : pe + 4] != b"PE\0\0":
+            return ["ColumGo.exe is not a PE executable"]
+        count = _u16(data, pe + 6)
+        optional_size = _u16(data, pe + 20)
+        optional = pe + 24
+        magic = _u16(data, optional)
+        if magic not in (0x10B, 0x20B):
+            return ["ColumGo.exe has an unknown optional header"]
+        if _u16(data, optional + 68) != 2:
+            return ["ColumGo.exe is not a Windows GUI executable"]
+        names = []
+        for index in range(count):
+            start = optional + optional_size + index * 40
+            names.append(data[start : start + 8].rstrip(b"\0").decode("ascii", "replace"))
+        if ".rsrc" not in names:
+            return ["ColumGo.exe has no embedded icon resources"]
+    except RuntimeError as exc:
+        return [str(exc)]
+    return []
 
 
 def inspect_exe(exe: pathlib.Path, objdump: str) -> tuple[list[str], list[str]]:
     """Read the PE headers and return imported DLLs plus any rejection."""
     imports = _objdump(objdump, "-p", exe)
-    sections = _objdump(objdump, "-h", exe)
-    return dll_names(imports), pe_problems(imports, sections)
+    dlls = dll_names(imports)
+    problems = import_problems(imports) + pe_header_problems(exe.read_bytes())
+    return dlls, problems
 
 
 def make(args: argparse.Namespace) -> None:
@@ -176,6 +203,27 @@ def check_readme_file(args: argparse.Namespace) -> int:
     return 0
 
 
+def fake_pe(subsystem: int, resources: bool) -> bytes:
+    """Minimal PE image for the header checks, without a compiler."""
+    dos = bytearray(64)
+    dos[0:2] = b"MZ"
+    dos[0x3C:0x40] = (64).to_bytes(4, "little")
+    coff = bytearray(
+        b"PE\0\0"
+        + (0x8664).to_bytes(2, "little")
+        + (1).to_bytes(2, "little")
+        + bytes(12)
+        + (240).to_bytes(2, "little")
+        + (0).to_bytes(2, "little")
+    )
+    optional = bytearray(240)
+    optional[0:2] = (0x20B).to_bytes(2, "little")
+    optional[68:70] = subsystem.to_bytes(2, "little")
+    section = bytearray(40)
+    section[0:6] = b".rsrc\0" if resources else b".text\0"
+    return bytes(dos + coff + optional + section)
+
+
 def self_test() -> None:
     """Typical, boundary and invalid cases of the package contract."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -240,16 +288,16 @@ def self_test() -> None:
         if bad_dlls != ["libgcc_s_dw2-1.dll", "libstdc++-6.dll"]:
             raise SystemExit(f"self-test failed: runtime imports {bad_dlls}")
 
-        good_imports = "Subsystem: Windows GUI\nDLL Name: KERNEL32.dll\n"
-        good_sections = " 14 .rsrc RESC 00000000\n"
-        if pe_problems(good_imports, good_sections):
+        good_imports = "DLL Name: KERNEL32.dll\n"
+        if import_problems(good_imports):
+            raise SystemExit("self-test failed: system DLL rejected")
+        if pe_header_problems(fake_pe(subsystem=2, resources=True)):
             raise SystemExit("self-test failed: valid PE headers rejected")
-        poor = pe_problems("Subsystem: Windows CUI\n", good_sections)
-        if not any("not a Windows GUI" in p for p in poor):
+        poor = pe_header_problems(fake_pe(subsystem=3, resources=True))
+        if poor != ["ColumGo.exe is not a Windows GUI executable"]:
             raise SystemExit(f"self-test failed: console subsystem accepted: {poor}")
-        broken = pe_problems(
-            "Subsystem: Windows GUI\nDLL Name: libwinpthread-1.dll\n", "text only"
-        )
+        broken = import_problems("DLL Name: libwinpthread-1.dll\n")
+        broken += pe_header_problems(fake_pe(subsystem=2, resources=False))
         if len(broken) != 2 or not any("forbidden DLL" in p for p in broken):
             raise SystemExit(f"self-test failed: broken PE accepted: {broken}")
 
