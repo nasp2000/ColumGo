@@ -220,6 +220,8 @@ func TestValidationKeysAreTranslated(t *testing.T) {
 		KeyAttachmentMIME, KeyAttachmentEmpty, KeyAttachmentLarge,
 		KeyAttachmentMissing, KeyAttachmentInUse, KeyPhotoNotImage,
 		KeyPhotoWrongBird,
+		KeyImportEmpty, KeyImportMappingMissing, KeyImportLoftMissing,
+		KeyImportRowLength, KeyImportDuplicateInFile,
 	}
 	pt, en := i18n.New("pt-PT"), i18n.New("en")
 	for _, key := range keys {

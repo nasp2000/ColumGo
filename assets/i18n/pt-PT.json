@@ -99,5 +99,10 @@
   "store.attachment.missing": "Anexo não encontrado",
   "store.attachment.in.use": "O anexo está a ser usado como fotografia",
   "store.photo.not.image": "A fotografia tem de ser uma imagem: %s",
-  "store.photo.wrong.bird": "A fotografia não pertence a este pombo"
+  "store.photo.wrong.bird": "A fotografia não pertence a este pombo",
+  "store.import.empty": "O ficheiro não contém linhas para importar",
+  "store.import.mapping.missing": "A coluna da anilha não foi mapeada",
+  "store.import.loft.missing": "Pombal não encontrado: %s",
+  "store.import.row.length": "Número de colunas diferente do cabeçalho: %s",
+  "store.import.duplicate.in.file": "Anilha repetida no ficheiro (linha %s)"
 }

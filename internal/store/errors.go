@@ -28,6 +28,12 @@ const (
 	KeyAttachmentInUse       = "store.attachment.in.use"
 	KeyPhotoNotImage         = "store.photo.not.image"
 	KeyPhotoWrongBird        = "store.photo.wrong.bird"
+
+	KeyImportEmpty           = "store.import.empty"
+	KeyImportMappingMissing  = "store.import.mapping.missing"
+	KeyImportLoftMissing     = "store.import.loft.missing"
+	KeyImportRowLength       = "store.import.row.length"
+	KeyImportDuplicateInFile = "store.import.duplicate.in.file"
 )
 
 // Error is a rejected write. Callers use errors.As to read the key and show a

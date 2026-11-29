@@ -40,6 +40,10 @@ the application; the ring number is data, never a key.
 - Attachment bytes live in `media/` beside the database; the row keeps a
   relative path, MIME type, size and SHA-256. A pigeon photo is one of its own
   image attachments; the link is checked on every write.
+- CSV import maps file columns to fields before writing. The preview validates
+  every row and reports each rejection with a catalogue key; only valid rows
+  are written, and each write is checked again. A loft column accepts either
+  an internal id or a loft name.
 - Operations that touch several tables run in one transaction.
 - Unknown parents are empty links, not placeholder rows: the pedigree prints
   them as gaps and the completeness metric counts them.

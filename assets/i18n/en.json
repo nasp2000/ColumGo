@@ -99,5 +99,10 @@
   "store.attachment.missing": "Attachment not found",
   "store.attachment.in.use": "The attachment is in use as a photo",
   "store.photo.not.image": "A photo must be an image: %s",
-  "store.photo.wrong.bird": "The photo does not belong to this pigeon"
+  "store.photo.wrong.bird": "The photo does not belong to this pigeon",
+  "store.import.empty": "The file has no rows to import",
+  "store.import.mapping.missing": "The ring column is not mapped",
+  "store.import.loft.missing": "Loft not found: %s",
+  "store.import.row.length": "Column count differs from the header: %s",
+  "store.import.duplicate.in.file": "Ring repeated in the file (line %s)"
 }
