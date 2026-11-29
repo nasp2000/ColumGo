@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,5 +140,74 @@ func TestRestoreRejectsInvalidFile(t *testing.T) {
 	}
 	if got := birdName(t, source); got != "Alcance" {
 		t.Fatalf("source changed = %q", got)
+	}
+}
+
+// Typical case: a healthy database and a recent backup produce a clean
+// report with the backup path.
+func TestDoctorValidDatabaseWithBackup(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "database", "data.sqlite")
+	seedDB(t, db, "Alcance")
+	backups := filepath.Join(dir, "backups")
+	if err := os.MkdirAll(backups, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(backups, "backup.sqlite")
+	if err := os.WriteFile(file, []byte("backup"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := doctorCommand([]string{"--db", db}, catalog(), &out); err != nil {
+		t.Fatal(err)
+	}
+	report := out.String()
+	for _, want := range []string{"Integridade: ok", "backup.sqlite", "Último backup:"} {
+		if !strings.Contains(report, want) {
+			t.Fatalf("report missing %q:\n%s", want, report)
+		}
+	}
+	if strings.Contains(report, "mais de 7 dias") {
+		t.Fatalf("recent backup must not warn:\n%s", report)
+	}
+}
+
+// Boundary case: a healthy database without a backup folder reports that no
+// backup exists instead of failing.
+func TestDoctorValidDatabaseWithoutBackup(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "data.sqlite")
+	seedDB(t, db, "Alcance")
+
+	var out bytes.Buffer
+	if err := doctorCommand([]string{"--db", db}, catalog(), &out); err != nil {
+		t.Fatal(err)
+	}
+	report := out.String()
+	if !strings.Contains(report, "Último backup: nenhum") {
+		t.Fatalf("missing backup status:\n%s", report)
+	}
+	if !strings.Contains(report, db) {
+		t.Fatalf("report does not show the database path:\n%s", report)
+	}
+}
+
+// Invalid case: a file that is not a database is reported as a failed
+// integrity check and returns an error.
+func TestDoctorInvalidDatabase(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "bad.sqlite")
+	if err := os.WriteFile(db, []byte("not a database"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := doctorCommand([]string{"--db", db}, catalog(), &out); err == nil {
+		t.Fatal("an invalid database must be reported as an error")
+	}
+	report := out.String()
+	if !strings.Contains(report, "Integridade: falhou") {
+		t.Fatalf("missing integrity failure:\n%s", report)
 	}
 }

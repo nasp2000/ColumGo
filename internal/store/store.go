@@ -148,6 +148,10 @@ func (s *Store) Backup(path string) error {
 	return os.Rename(tmp, path)
 }
 
+// Check verifies that path is an intact ColumGo database without changing
+// it. The doctor command and restore use it before touching any file.
+func Check(path string) error { return validateBackup(path) }
+
 const sqliteHeader = "SQLite format 3\x00"
 
 // validateBackup checks that path is an intact ColumGo database without
@@ -155,19 +159,19 @@ const sqliteHeader = "SQLite format 3\x00"
 func validateBackup(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return fmt.Errorf("store: opening backup %s: %w", path, err)
+		return fmt.Errorf("store: opening database %s: %w", path, err)
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return fmt.Errorf("store: inspecting backup %s: %w", path, err)
+		return fmt.Errorf("store: inspecting database %s: %w", path, err)
 	}
 	if info.Size() < int64(len(sqliteHeader)) {
-		return fmt.Errorf("store: backup %s is too short", path)
+		return fmt.Errorf("store: database %s is too short", path)
 	}
 	var head [len(sqliteHeader)]byte
 	if _, err := io.ReadFull(f, head[:]); err != nil {
-		return fmt.Errorf("store: reading backup %s: %w", path, err)
+		return fmt.Errorf("store: reading database %s: %w", path, err)
 	}
 	if string(head[:]) != sqliteHeader {
 		return fmt.Errorf("store: %s is not a SQLite database", path)
@@ -191,7 +195,7 @@ func validateBackup(path string) error {
 		return fmt.Errorf("store: checking schema of %s: %w", path, err)
 	}
 	if tables != 2 {
-		return fmt.Errorf("store: %s is not a ColumGo backup", path)
+		return fmt.Errorf("store: %s is not a ColumGo database", path)
 	}
 	return nil
 }

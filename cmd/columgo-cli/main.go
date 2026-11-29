@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -47,6 +48,10 @@ func main() {
 		}
 	case "restore":
 		if err := restoreCommand(os.Args[2:], cat); err != nil {
+			fail(cat, err)
+		}
+	case "doctor":
+		if err := doctorCommand(os.Args[2:], cat, os.Stdout); err != nil {
 			fail(cat, err)
 		}
 	case "help", "-h", "--help":
@@ -183,5 +188,87 @@ func restoreCommand(args []string, cat *i18n.Catalog) error {
 		return err
 	}
 	fmt.Print(cat.Tf("cli.restore.done", dbPath, source))
+	return nil
+}
+
+// backupDir returns the backups folder beside the database. A database kept
+// in the standard "database" child folder uses its sibling "backups" folder.
+func backupDir(dbPath string) string {
+	dir := filepath.Dir(dbPath)
+	if filepath.Base(dir) == "database" {
+		return filepath.Join(filepath.Dir(dir), "backups")
+	}
+	return filepath.Join(dir, "backups")
+}
+
+// lastBackup finds the most recent regular file in a backup folder. A missing
+// folder is reported as "no backup", not as an error.
+func lastBackup(dir string) (path string, modified time.Time, size int64, err error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", time.Time{}, 0, nil
+		}
+		return "", time.Time{}, 0, err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return "", time.Time{}, 0, err
+		}
+		if path == "" || info.ModTime().After(modified) {
+			path = filepath.Join(dir, entry.Name())
+			modified = info.ModTime()
+			size = info.Size()
+		}
+	}
+	return path, modified, size, nil
+}
+
+// doctorCommand reports version, paths, database integrity and the last
+// backup without modifying the database.
+func doctorCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.doctor"))
+	}
+	dbPath, err := resolveDBPath(*dbFlag)
+	if err != nil {
+		return err
+	}
+	dataDir, err := platform.DataDir()
+	if err != nil {
+		return err
+	}
+
+	fmt.Fprint(out, cat.Tf("cli.doctor.version", Version))
+	fmt.Fprint(out, cat.Tf("cli.doctor.data", dataDir))
+	fmt.Fprint(out, cat.Tf("cli.doctor.db", dbPath))
+
+	if err := store.Check(dbPath); err != nil {
+		fmt.Fprint(out, cat.Tf("cli.doctor.integrity.bad", err))
+		return err
+	}
+	fmt.Fprint(out, cat.T("cli.doctor.integrity.ok"))
+
+	path, modified, size, err := lastBackup(backupDir(dbPath))
+	if err != nil {
+		return err
+	}
+	if path == "" {
+		fmt.Fprint(out, cat.T("cli.doctor.backup.none"))
+		return nil
+	}
+	fmt.Fprint(out, cat.Tf("cli.doctor.backup.at", path, modified.Format("2006-01-02 15:04"), size))
+	if time.Since(modified) > 7*24*time.Hour {
+		fmt.Fprint(out, cat.T("cli.doctor.backup.old"))
+	}
 	return nil
 }

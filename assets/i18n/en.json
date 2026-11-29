@@ -55,7 +55,7 @@
   "common.details": "Show details",
   "common.loading": "Loading…",
   "common.empty": "No records",
-  "cli.usage": "ColumGo - racing pigeon management\n\nUsage:\n  columgo-cli version\n  columgo-cli info\n  columgo-cli pdf --out pedigree.pdf [--generations 4]\n  columgo-cli backup [--db path] <destination>\n  columgo-cli restore [--db path] <file>\n\nThe generated PDF is A4 and prints without scaling.\n",
+  "cli.usage": "ColumGo - racing pigeon management\n\nUsage:\n  columgo-cli version\n  columgo-cli info\n  columgo-cli pdf --out pedigree.pdf [--generations 4]\n  columgo-cli backup [--db path] <destination>\n  columgo-cli restore [--db path] <file>\n  columgo-cli doctor [--db path]\n\nThe generated PDF is A4 and prints without scaling.\n",
   "cli.error": "error: %v",
   "cli.unknown": "unknown command: %s",
   "cli.args": "usage: columgo-cli %s [--db path] <%s>",
@@ -66,5 +66,14 @@
   "cli.flag.generations": "pedigree generations (3 to 6)",
   "cli.backup.written": "Backup written to %s (%d bytes)\n",
   "cli.restore.done": "Database restored at %s from %s\n",
-  "cli.pdf.written": "A4 PDF written to %s (%d bytes)\n"
+  "cli.pdf.written": "A4 PDF written to %s (%d bytes)\n",
+  "cli.args.doctor": "usage: columgo-cli doctor [--db path]",
+  "cli.doctor.version": "Version: %s\n",
+  "cli.doctor.data": "Data directory: %s\n",
+  "cli.doctor.db": "Database: %s\n",
+  "cli.doctor.integrity.ok": "Integrity: ok\n",
+  "cli.doctor.integrity.bad": "Integrity: failed: %v\n",
+  "cli.doctor.backup.none": "Last backup: none\n",
+  "cli.doctor.backup.at": "Last backup: %s (%s, %d bytes)\n",
+  "cli.doctor.backup.old": "Warning: the last backup is more than 7 days old\n"
 }
