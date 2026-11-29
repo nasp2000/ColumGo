@@ -23,6 +23,11 @@ const (
 	KeyGenerationsInvalid   = "store.generations.invalid"
 	KeyStatusInvalid        = "store.status.invalid"
 
+	KeySeasonNameRequired = "store.season.name.required"
+	KeySeasonMissing      = "store.season.missing"
+	KeyPairSamePigeon     = "store.pair.same.pigeon"
+	KeyPairCycle          = "store.pair.cycle"
+
 	KeyAttachmentTypeInvalid = "store.attachment.type.invalid"
 	KeyAttachmentEntity      = "store.attachment.entity.missing"
 	KeyAttachmentName        = "store.attachment.name.required"

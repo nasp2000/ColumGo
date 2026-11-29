@@ -68,6 +68,10 @@ func main() {
 		if err := contactosCommand(os.Args[2:], cat, os.Stdout); err != nil {
 			fail(cat, err)
 		}
+	case "reproducao":
+		if err := reproducaoCommand(os.Args[2:], cat, os.Stdout); err != nil {
+			fail(cat, err)
+		}
 	case "help", "-h", "--help":
 		usage(cat)
 	default:
