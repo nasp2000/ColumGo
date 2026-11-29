@@ -382,7 +382,7 @@
   "races.report": "Generate report",
   "races.import": "Import CSV",
   "races.create": "Create race or training",
-  "races.create.title": "New race",
+  "races.create.title": "New race or training",
   "races.entries.title": "Inscriptions and results",
   "races.inscribe": "Inscribe",
   "races.arrival": "Record arrival",
@@ -402,9 +402,9 @@
   "races.chart.title": "Speeds",
   "races.empty": "No recorded arrivals",
   "races.yes": "Yes",
-  "races.message.races": "%d race(s) loaded",
+  "races.message.races": "%d race(s)/training(s) loaded",
   "races.message.classified": "Arrived: %d; classified: %d; qualified: %d",
-  "races.message.created": "Race created: %s",
+  "races.message.created": "Race or training created: %s",
   "races.message.inscribed": "Inscribed: %s",
   "races.message.arrival": "Arrival recorded: %s",
   "races.message.report": "Report saved: %s",
@@ -448,5 +448,8 @@
   "races.kind.treino": "Training",
   "races.filter.all": "All",
   "races.filter.concurso": "Races",
-  "races.filter.treino": "Trainings"
+  "races.filter.treino": "Trainings",
+  "races.kind.solta": "Release",
+  "races.kind.one.loft": "One loft",
+  "races.kind.other": "Other"
 }

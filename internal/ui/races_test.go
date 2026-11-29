@@ -149,13 +149,15 @@ func TestRacesTabLimits(t *testing.T) {
 		t.Fatalf("empty chart objects = %d", len(view.Chart.Objects))
 	}
 
-	view.Filter.SetSelected(view.cat.T("races.filter.treino"))
-	waitApplied(t, view, func() {})
+	waitApplied(t, view, func() {
+		view.Filter.SetSelected(view.cat.T("races.filter.treino"))
+	})
 	if len(view.Select.Options) != 0 || view.Select.Selected != "" {
 		t.Fatalf("empty kind filter = %v, %q", view.Select.Options, view.Select.Selected)
 	}
-	view.Filter.SetSelected(view.cat.T("races.filter.all"))
-	waitApplied(t, view, func() {})
+	waitApplied(t, view, func() {
+		view.Filter.SetSelected(view.cat.T("races.filter.all"))
+	})
 
 	view.Name.SetText("Segundo")
 	view.Distance.SetText("300 km")
@@ -322,7 +324,8 @@ func TestRacesTabTreinoCreationAndFilter(t *testing.T) {
 	for _, lang := range i18n.Languages {
 		cat := i18n.New(lang)
 		for _, key := range []string{
-			"races.kind.concurso", "races.kind.treino",
+			"races.kind.concurso", "races.kind.treino", "races.kind.solta",
+			"races.kind.one.loft", "races.kind.other",
 			"races.filter.all", "races.filter.concurso", "races.filter.treino",
 		} {
 			if got := cat.T(key); got == key {
@@ -356,20 +359,23 @@ func TestRacesTabTreinoCreationAndFilter(t *testing.T) {
 		t.Fatalf("selector = %v, %q", view.Select.Options, view.Select.Selected)
 	}
 
-	view.Filter.SetSelected(view.cat.T("races.filter.treino"))
-	waitApplied(t, view, func() {})
+	waitApplied(t, view, func() {
+		view.Filter.SetSelected(view.cat.T("races.filter.treino"))
+	})
 	if len(view.Select.Options) != 1 ||
 		!strings.Contains(view.Select.Selected, "Treino de solta") {
 		t.Fatalf("treino filter = %v, %q", view.Select.Options, view.Select.Selected)
 	}
-	view.Filter.SetSelected(view.cat.T("races.filter.concurso"))
-	waitApplied(t, view, func() {})
+	waitApplied(t, view, func() {
+		view.Filter.SetSelected(view.cat.T("races.filter.concurso"))
+	})
 	if len(view.Select.Options) != 1 ||
 		!strings.Contains(view.Select.Selected, "Clássico") {
 		t.Fatalf("concurso filter = %v, %q", view.Select.Options, view.Select.Selected)
 	}
-	view.Filter.SetSelected(view.cat.T("races.filter.all"))
-	waitApplied(t, view, func() {})
+	waitApplied(t, view, func() {
+		view.Filter.SetSelected(view.cat.T("races.filter.all"))
+	})
 	if len(view.Select.Options) != 2 {
 		t.Fatalf("all filter = %v", view.Select.Options)
 	}
@@ -396,6 +402,18 @@ func TestRaceKindAndFilterIndices(t *testing.T) {
 		}
 		if got := raceFilterForIndex(index); got != "" {
 			t.Errorf("index %d filter = %q", index, got)
+		}
+	}
+
+	view := &RacesView{cat: i18n.New("pt-PT")}
+	for _, tc := range []struct{ kind, want string }{
+		{"treino", "races.kind.treino"},
+		{"one loft", "races.kind.one.loft"},
+		{"", "races.kind.concurso"},
+		{"inventado", "races.kind.other"},
+	} {
+		if got := view.kindLabel(tc.kind); got != view.cat.T(tc.want) {
+			t.Errorf("kind %q label = %q, want %q", tc.kind, got, view.cat.T(tc.want))
 		}
 	}
 }

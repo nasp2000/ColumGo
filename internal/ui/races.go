@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -261,13 +262,17 @@ func raceFilterForIndex(index int) string {
 }
 
 func (v *RacesView) kindLabel(kind string) string {
-	switch kind {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "treino":
 		return v.cat.T("races.kind.treino")
-	case "concurso", "":
+	case "solta":
+		return v.cat.T("races.kind.solta")
+	case "one loft":
+		return v.cat.T("races.kind.one.loft")
+	case "":
 		return v.cat.T("races.kind.concurso")
 	default:
-		return kind
+		return v.cat.T("races.kind.other")
 	}
 }
 
@@ -447,10 +452,10 @@ func (v *RacesView) createRace() {
 		return
 	}
 	release := v.Release.Text
+	kind := raceKindForIndex(v.Kind.SelectedIndex())
 	v.submit(func() raceOutcome {
 		race, err := service.CreateRace(v.dbPath, store.RaceInput{
-			Name: name, ReleaseAt: release, DistanceM: distance,
-			Kind: raceKindForIndex(v.Kind.SelectedIndex()),
+			Name: name, ReleaseAt: release, DistanceM: distance, Kind: kind,
 		})
 		if err != nil {
 			return raceOutcome{err: err}

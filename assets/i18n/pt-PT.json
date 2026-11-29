@@ -382,7 +382,7 @@
   "races.report": "Gerar relatório",
   "races.import": "Importar CSV",
   "races.create": "Criar concurso ou treino",
-  "races.create.title": "Novo concurso",
+  "races.create.title": "Nova prova",
   "races.entries.title": "Inscrições e resultados",
   "races.inscribe": "Inscrever",
   "races.arrival": "Registar chegada",
@@ -402,9 +402,9 @@
   "races.chart.title": "Velocidades",
   "races.empty": "Sem chegadas registadas",
   "races.yes": "Sim",
-  "races.message.races": "%d concurso(s) carregado(s)",
+  "races.message.races": "%d prova(s) carregada(s)",
   "races.message.classified": "Chegados: %d; classificados: %d; apurados: %d",
-  "races.message.created": "Concurso criado: %s",
+  "races.message.created": "Prova criada: %s",
   "races.message.inscribed": "Inscrita: %s",
   "races.message.arrival": "Chegada registada: %s",
   "races.message.report": "Relatório guardado: %s",
@@ -448,5 +448,8 @@
   "races.kind.treino": "Treino",
   "races.filter.all": "Todos",
   "races.filter.concurso": "Concursos",
-  "races.filter.treino": "Treinos"
+  "races.filter.treino": "Treinos",
+  "races.kind.solta": "Solta",
+  "races.kind.one.loft": "One loft",
+  "races.kind.other": "Outro"
 }
