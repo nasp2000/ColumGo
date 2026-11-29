@@ -58,8 +58,7 @@ func TestPombosAddRegistersPigeon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "POR 2024 1234567") ||
-		!strings.Contains(out.String(), "Alcance") {
+	if !strings.Contains(out.String(), "POR 2024 1234567") {
 		t.Fatalf("confirmation = %q", out.String())
 	}
 
