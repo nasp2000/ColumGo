@@ -56,13 +56,13 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	source := filepath.Join(dir, "source.sqlite")
 	seedDB(t, source, "Alcance")
 	backup := filepath.Join(dir, "backup.sqlite")
-	if err := backupCommand([]string{backup, "--db", source}, catalog()); err != nil {
+	if err := backupCommand([]string{"--db", source, backup}, catalog()); err != nil {
 		t.Fatal(err)
 	}
 
 	target := filepath.Join(dir, "target", "data.sqlite")
 	seedDB(t, target, "Errado")
-	if err := restoreCommand([]string{backup, "--db", target}, catalog()); err != nil {
+	if err := restoreCommand([]string{"--db", target, backup}, catalog()); err != nil {
 		t.Fatal(err)
 	}
 	if got := birdName(t, target); got != "Alcance" {
@@ -86,12 +86,12 @@ func TestBackupRestoreEmptyDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	backup := filepath.Join(dir, "empty-backup.sqlite")
-	if err := backupCommand([]string{backup, "--db", source}, catalog()); err != nil {
+	if err := backupCommand([]string{"--db", source, backup}, catalog()); err != nil {
 		t.Fatal(err)
 	}
 
 	target := filepath.Join(dir, "new", "empty.sqlite")
-	if err := restoreCommand([]string{backup, "--db", target}, catalog()); err != nil {
+	if err := restoreCommand([]string{"--db", target, backup}, catalog()); err != nil {
 		t.Fatal(err)
 	}
 	r, err := store.Open(target)
@@ -124,7 +124,7 @@ func TestRestoreRejectsInvalidFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := filepath.Join(dir, "target.sqlite")
-	if err := restoreCommand([]string{bad, "--db", target}, catalog()); err == nil {
+	if err := restoreCommand([]string{"--db", target, bad}, catalog()); err == nil {
 		t.Fatal("a non-SQLite file must be rejected")
 	}
 	if _, err := os.Stat(target); !os.IsNotExist(err) {
@@ -133,7 +133,7 @@ func TestRestoreRejectsInvalidFile(t *testing.T) {
 
 	source := filepath.Join(dir, "source.sqlite")
 	seedDB(t, source, "Alcance")
-	if err := restoreCommand([]string{source, "--db", source}, catalog()); err == nil {
+	if err := restoreCommand([]string{"--db", source, source}, catalog()); err == nil {
 		t.Fatal("restoring over the same file must be rejected")
 	}
 	if got := birdName(t, source); got != "Alcance" {
