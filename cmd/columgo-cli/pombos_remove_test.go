@@ -14,10 +14,12 @@ import (
 )
 
 // runRemove injects stdin and the terminal flag so the confirmation path can
-// be tested without touching the process console.
+// be tested without touching the process console. It takes the full command
+// line, including the subcommand, and strips it like pombosCommand does.
 func runRemove(args []string, cat *i18n.Catalog, answer string, terminal bool) (error, string) {
 	var out bytes.Buffer
-	err := pombosRemoveCommandWithInput(args, cat, &out, strings.NewReader(answer), terminal)
+	err := pombosRemoveCommandWithInput(args[1:], cat, &out,
+		strings.NewReader(answer), terminal)
 	return err, out.String()
 }
 
