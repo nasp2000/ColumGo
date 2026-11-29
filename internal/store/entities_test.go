@@ -189,7 +189,7 @@ func TestEntityValidationRejectsBadWrites(t *testing.T) {
 		t.Fatal("an unknown parent must be rejected")
 	}
 	missing := *good
-	missing.ID = "ausente"
+	missing.ID, missing.Ring = "ausente", "POR 24 5555555"
 	if err := s.UpdatePigeon(missing); errorKey(t, err) != KeyPigeonMissing {
 		t.Fatal("updating an unknown bird must be rejected")
 	}
