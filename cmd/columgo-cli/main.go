@@ -296,34 +296,53 @@ func doctorCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 	return nil
 }
 
-// pombosCommand lists pigeons with the same filters as the interface. Query
-// matches ring, ring number, name and code; pombal accepts an id or a name.
+// existingDB resolves --db and refuses to create a database for commands
+// that expect an existing one.
+func existingDB(value string, cat *i18n.Catalog) (string, error) {
+	dbPath, err := resolveDBPath(value)
+	if err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		if os.IsNotExist(err) {
+			return "", errors.New(cat.Tf("cli.db.missing", dbPath))
+		}
+		return "", err
+	}
+	return dbPath, nil
+}
+
+// pombosCommand dispatches the pigeon subcommands.
 func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 	if len(args) == 0 {
 		return errors.New(cat.T("cli.args.pombos"))
 	}
-	if args[0] != "list" {
+	switch args[0] {
+	case "list":
+		return pombosListCommand(args[1:], cat, out)
+	case "add":
+		return pombosAddCommand(args[1:], cat, out)
+	default:
 		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
 	}
+}
+
+// pombosListCommand lists pigeons with the same filters as the interface.
+// Query matches ring, ring number, name and code; pombal accepts an id or a name.
+func pombosListCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 	fs := flag.NewFlagSet("pombos list", flag.ContinueOnError)
 	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
 	queryFlag := fs.String("query", "", cat.T("cli.flag.query"))
 	loftFlag := fs.String("pombal", "", cat.T("cli.flag.pombal"))
 	sexFlag := fs.String("sexo", "", cat.T("cli.flag.sexo"))
-	if err := fs.Parse(args[1:]); err != nil {
+	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
 		return errors.New(cat.T("cli.args.pombos"))
 	}
-	dbPath, err := resolveDBPath(*dbFlag)
+	dbPath, err := existingDB(*dbFlag, cat)
 	if err != nil {
-		return err
-	}
-	if _, err := os.Stat(dbPath); err != nil {
-		if os.IsNotExist(err) {
-			return errors.New(cat.Tf("cli.db.missing", dbPath))
-		}
 		return err
 	}
 
@@ -362,5 +381,86 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		fmt.Fprintf(out, cat.T("cli.pombos.row"), p.Ring, p.Name, p.Sex, loft.Name, p.Status)
 	}
 	fmt.Fprintf(out, cat.T("cli.pombos.count"), len(birds))
+	return nil
+}
+
+// storeError renders a store rejection with the chosen catalogue. Validation
+// keys are data in the store, never translated messages written in the CLI.
+func storeError(cat *i18n.Catalog, err error) error {
+	var rejection *store.Error
+	if !errors.As(err, &rejection) {
+		return err
+	}
+	msg := cat.T(rejection.Key)
+	if rejection.Value != "" && strings.Contains(msg, "%s") {
+		return errors.New(fmt.Sprintf(msg, rejection.Value))
+	}
+	return errors.New(msg)
+}
+
+// pombosAddCommand registers one pigeon after checking every field. Nothing
+// is printed until the store has accepted the write.
+func pombosAddCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("pombos add", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	ringFlag := fs.String("anilha", "", cat.T("cli.flag.anilha"))
+	nameFlag := fs.String("nome", "", cat.T("cli.flag.nome"))
+	loftFlag := fs.String("pombal", "", cat.T("cli.flag.pombal"))
+	sexFlag := fs.String("sexo", "", cat.T("cli.flag.sexo"))
+	birthFlag := fs.String("nascimento", "", cat.T("cli.flag.nascimento"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombos.add"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+
+	if strings.TrimSpace(*ringFlag) == "" {
+		return errors.New(cat.T(store.KeyRingRequired))
+	}
+	sex := strings.ToUpper(strings.TrimSpace(*sexFlag))
+	if sex == "" {
+		sex = "?"
+	}
+	if sex != "M" && sex != "F" && sex != "?" {
+		return errors.New(cat.Tf(store.KeySexInvalid, *sexFlag))
+	}
+	birth := strings.TrimSpace(*birthFlag)
+	precision := ""
+	if birth != "" {
+		if _, err := time.Parse("2006-01-02", birth); err != nil {
+			return errors.New(cat.Tf("cli.pigeon.birth.invalid", birth))
+		}
+		precision = "dia"
+	}
+	loftValue := strings.TrimSpace(*loftFlag)
+	if loftValue == "" {
+		return errors.New(cat.T("cli.pombal.required"))
+	}
+
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	loftID, found, err := s.ResolveLoft(loftValue)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return errors.New(cat.Tf("cli.pombal.missing", loftValue))
+	}
+	p, err := s.CreatePigeon(store.PigeonInput{
+		LoftID: loftID, Ring: *ringFlag, Name: *nameFlag,
+		Sex: sex, BirthDate: birth, BirthPrecision: precision,
+	})
+	if err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.pombos.added"), p.Ring, p.ID)
 	return nil
 }
