@@ -56,6 +56,26 @@ func Races(dbPath string) ([]store.Race, error) {
 	return s.Races()
 }
 
+// FilterRaces keeps only the races of one kind. An empty kind means all
+// races; a legacy race with an empty kind counts as a concurso.
+func FilterRaces(races []store.Race, kind string) []store.Race {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	if kind == "" {
+		return races
+	}
+	filtered := make([]store.Race, 0, len(races))
+	for _, race := range races {
+		entryKind := strings.ToLower(strings.TrimSpace(race.Kind))
+		if kind == "concurso" && entryKind == "" {
+			entryKind = "concurso"
+		}
+		if entryKind == kind {
+			filtered = append(filtered, race)
+		}
+	}
+	return filtered
+}
+
 // RaceEntries lists the inscriptions of one race.
 func RaceEntries(dbPath, raceID string) ([]store.RaceEntry, error) {
 	s, err := store.Open(dbPath)

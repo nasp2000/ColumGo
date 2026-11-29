@@ -60,6 +60,8 @@ type RacesView struct {
 	Ring     *widget.Entry
 	Arrival  *widget.Entry
 	Top      *widget.Entry
+	Kind     *widget.Select
+	Filter   *widget.Select
 	Unit     *widget.Select
 	Rounding *widget.Entry
 	TieBreak *widget.Select
@@ -98,6 +100,15 @@ func NewRacesTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *RacesView {
 	v.Arrival = widget.NewEntry()
 	v.Top = widget.NewEntry()
 	v.Mapping = widget.NewEntry()
+	kindOptions := []string{cat.T("races.kind.concurso"), cat.T("races.kind.treino")}
+	v.Kind = widget.NewSelect(kindOptions, func(string) {})
+	v.Kind.SetSelected(kindOptions[0])
+	filterOptions := []string{
+		cat.T("races.filter.all"), cat.T("races.filter.concurso"), cat.T("races.filter.treino"),
+	}
+	v.Filter = widget.NewSelect(filterOptions, func(string) {})
+	v.Filter.SetSelected(filterOptions[0])
+	v.Filter.OnChanged = func(string) { v.refresh() }
 	unitOptions := []string{
 		cat.T("races.unit.mmin"), cat.T("races.unit.kmh"), cat.T("races.unit.mph"),
 	}
@@ -140,7 +151,7 @@ func NewRacesTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *RacesView {
 
 	create := container.NewVBox(
 		widget.NewLabelWithStyle(cat.T("races.create.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		container.NewGridWithColumns(3, v.Name, v.Release, v.Distance),
+		container.NewGridWithColumns(4, v.Name, v.Release, v.Distance, v.Kind),
 		container.NewHBox(v.Buttons["create"]),
 	)
 	rules := container.NewVBox(
@@ -159,7 +170,7 @@ func NewRacesTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *RacesView {
 	)
 	top := container.NewVBox(
 		widget.NewLabelWithStyle(cat.T("races.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		container.NewHBox(v.Select, v.Buttons["refresh"], v.Buttons["classify"],
+		container.NewHBox(v.Select, v.Filter, v.Buttons["refresh"], v.Buttons["classify"],
 			v.Buttons["report"], v.Buttons["import"]),
 		v.Message,
 	)
@@ -213,14 +224,15 @@ func (v *RacesView) refresh() {
 			v.finish()
 			return
 		}
-		options := make([]string, 0, len(outcome.races))
-		ids := make([]string, 0, len(outcome.races))
-		for _, race := range outcome.races {
-			options = append(options, raceOption(race))
+		visible := service.FilterRaces(outcome.races, raceFilterForIndex(v.Filter.SelectedIndex()))
+		options := make([]string, 0, len(visible))
+		ids := make([]string, 0, len(visible))
+		for _, race := range visible {
+			options = append(options, v.raceOption(race))
 			ids = append(ids, race.ID)
 		}
 		v.mu.Lock()
-		v.races, v.raceOptions, v.raceIDs = outcome.races, options, ids
+		v.races, v.raceOptions, v.raceIDs = visible, options, ids
 		v.mu.Unlock()
 		v.Select.SetOptions(options)
 		if len(options) > 0 && v.Select.Selected == "" {
@@ -231,12 +243,46 @@ func (v *RacesView) refresh() {
 	})
 }
 
-func raceOption(race store.Race) string {
+// raceKindForIndex maps the create form's choice to the stored kind. Only
+// concursos and treinos are exposed in the window; other kinds stay available
+// through the headless command line.
+func raceKindForIndex(index int) string {
+	if index == 1 {
+		return "treino"
+	}
+	return "concurso"
+}
+
+// raceFilterForIndex maps the filter choice to a kind key. An empty key keeps
+// every race, including kinds not offered in the window.
+func raceFilterForIndex(index int) string {
+	switch index {
+	case 1:
+		return "concurso"
+	case 2:
+		return "treino"
+	default:
+		return ""
+	}
+}
+
+func (v *RacesView) kindLabel(kind string) string {
+	switch kind {
+	case "treino":
+		return v.cat.T("races.kind.treino")
+	case "concurso", "":
+		return v.cat.T("races.kind.concurso")
+	default:
+		return kind
+	}
+}
+
+func (v *RacesView) raceOption(race store.Race) string {
 	id := race.ID
 	if len(id) > 8 {
 		id = id[:8]
 	}
-	return fmt.Sprintf("%s [%s]", race.Name, id)
+	return fmt.Sprintf("%s [%s] %s", race.Name, id, v.kindLabel(race.Kind))
 }
 
 func (v *RacesView) selectedRaceID() string {
@@ -410,6 +456,7 @@ func (v *RacesView) createRace() {
 	v.submit(func() raceOutcome {
 		race, err := service.CreateRace(v.dbPath, store.RaceInput{
 			Name: name, ReleaseAt: release, DistanceM: distance,
+			Kind: raceKindForIndex(v.Kind.SelectedIndex()),
 		})
 		if err != nil {
 			return raceOutcome{err: err}
@@ -429,14 +476,15 @@ func (v *RacesView) createRace() {
 }
 
 func (v *RacesView) applyRaces(races []store.Race) {
-	options := make([]string, 0, len(races))
-	ids := make([]string, 0, len(races))
-	for _, race := range races {
-		options = append(options, raceOption(race))
+	visible := service.FilterRaces(races, raceFilterForIndex(v.Filter.SelectedIndex()))
+	options := make([]string, 0, len(visible))
+	ids := make([]string, 0, len(visible))
+	for _, race := range visible {
+		options = append(options, v.raceOption(race))
 		ids = append(ids, race.ID)
 	}
 	v.mu.Lock()
-	v.races, v.raceOptions, v.raceIDs = races, options, ids
+	v.races, v.raceOptions, v.raceIDs = visible, options, ids
 	v.mu.Unlock()
 	v.Select.SetOptions(options)
 	if len(options) > 0 {

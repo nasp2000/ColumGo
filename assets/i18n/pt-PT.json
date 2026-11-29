@@ -312,7 +312,7 @@
   "cli.reproducao.relatorio.sem.epoca": "sem época",
   "cli.reproducao.relatorio.pairs.header": "Por casal:\n",
   "cli.reproducao.relatorio.pairs.row": "  %s + %s\t%d ninhadas\t%d ovos\t%d chocados\t%.1f%%\n",
-  "cli.args.concursos": "uso: columgo-cli concursos add --nome NOME [--db caminho]\n     columgo-cli concursos list [--db caminho]\n     columgo-cli concursos inscrever --concurso ID --anilha ANILHA [--numero N] [--db caminho]\n     columgo-cli concursos chegada --concurso ID --anilha ANILHA --hora AAAA-MM-DDTHH:MM [--db caminho]\n     columgo-cli concursos classifica --concurso ID [--unidade m/min|km/h|mph] [--arredondamento 0-6] [--desempate flight|ring] [--minimo N] [--apurados N] [--db caminho]\n     columgo-cli concursos importar --concurso ID --ficheiro resultados.csv [--mapa anilha=1,chegada=2] [--gravar] [--db caminho]",
+  "cli.args.concursos": "uso: columgo-cli concursos add --nome NOME [--tipo concurso|treino|solta|one loft] [--db caminho]\n     columgo-cli concursos list [--db caminho]\n     columgo-cli concursos inscrever --concurso ID --anilha ANILHA [--numero N] [--db caminho]\n     columgo-cli concursos chegada --concurso ID --anilha ANILHA --hora AAAA-MM-DDTHH:MM [--db caminho]\n     columgo-cli concursos classifica --concurso ID [--unidade m/min|km/h|mph] [--arredondamento 0-6] [--desempate flight|ring] [--minimo N] [--apurados N] [--db caminho]\n     columgo-cli concursos importar --concurso ID --ficheiro resultados.csv [--mapa anilha=1,chegada=2] [--gravar] [--db caminho]",
   "cli.flag.concurso": "ID do concurso",
   "cli.flag.organizacao": "organização do concurso",
   "cli.flag.categoria": "categoria do concurso",
@@ -381,7 +381,7 @@
   "races.classify": "Classificar",
   "races.report": "Gerar relatório",
   "races.import": "Importar CSV",
-  "races.create": "Criar concurso",
+  "races.create": "Criar concurso ou treino",
   "races.create.title": "Novo concurso",
   "races.entries.title": "Inscrições e resultados",
   "races.inscribe": "Inscrever",
@@ -443,5 +443,10 @@
   "store.race.profile.unit.invalid": "Unidade de velocidade inválida: %s",
   "store.race.profile.rounding.invalid": "Casas decimais inválidas: %s",
   "store.race.profile.tie.invalid": "Desempate inválido: %s",
-  "store.race.profile.minimum.invalid": "Mínimo de participantes inválido: %s"
+  "store.race.profile.minimum.invalid": "Mínimo de participantes inválido: %s",
+  "races.kind.concurso": "Concurso",
+  "races.kind.treino": "Treino",
+  "races.filter.all": "Todos",
+  "races.filter.concurso": "Concursos",
+  "races.filter.treino": "Treinos"
 }

@@ -304,3 +304,90 @@ func TestRacesTabInvalidProfileRules(t *testing.T) {
 		t.Fatalf("invalid rules changed the table: %d x %d", nowRows, nowCols)
 	}
 }
+
+// Typical case: the window creates a treino, shows its kind in the selector,
+// and the filter switches between all races, treinos and concursos.
+func TestRacesTabTreinoCreationAndFilter(t *testing.T) {
+	db, _, _ := uiRaceFixture(t, false)
+	view := newTestView(t, db)
+
+	for _, lang := range i18n.Languages {
+		cat := i18n.New(lang)
+		for _, key := range []string{
+			"races.kind.concurso", "races.kind.treino",
+			"races.filter.all", "races.filter.concurso", "races.filter.treino",
+		} {
+			if got := cat.T(key); got == key {
+				t.Errorf("%s: missing translation for %q", lang, key)
+			}
+		}
+	}
+
+	view.Kind.SetSelected(view.cat.T("races.kind.treino"))
+	view.Name.SetText("Treino de solta")
+	view.Release.SetText("2026-05-02T08:00")
+	view.Distance.SetText("300 km")
+	waitApplied(t, view, func() { test.Tap(view.Buttons["create"]) })
+
+	races, err := service.Races(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, race := range races {
+		if race.Name == "Treino de solta" && race.Kind == "treino" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("created races = %+v", races)
+	}
+	if len(view.Select.Options) != 2 ||
+		!strings.Contains(view.Select.Selected, "Treino de solta") ||
+		!strings.Contains(view.Select.Selected, view.cat.T("races.kind.treino")) {
+		t.Fatalf("selector = %v, %q", view.Select.Options, view.Select.Selected)
+	}
+
+	view.Filter.SetSelected(view.cat.T("races.filter.treino"))
+	waitApplied(t, view, func() {})
+	if len(view.Select.Options) != 1 ||
+		!strings.Contains(view.Select.Selected, "Treino de solta") {
+		t.Fatalf("treino filter = %v, %q", view.Select.Options, view.Select.Selected)
+	}
+	view.Filter.SetSelected(view.cat.T("races.filter.concurso"))
+	waitApplied(t, view, func() {})
+	if len(view.Select.Options) != 1 ||
+		!strings.Contains(view.Select.Selected, "Clássico") {
+		t.Fatalf("concurso filter = %v, %q", view.Select.Options, view.Select.Selected)
+	}
+	view.Filter.SetSelected(view.cat.T("races.filter.all"))
+	waitApplied(t, view, func() {})
+	if len(view.Select.Options) != 2 {
+		t.Fatalf("all filter = %v", view.Select.Options)
+	}
+}
+
+// Limit cases: the first choice and the default index keep the store's
+// neutral kind and the unfiltered list. Degenerate indices never hide data.
+func TestRaceKindAndFilterIndices(t *testing.T) {
+	if got := raceKindForIndex(0); got != "concurso" {
+		t.Fatalf("first kind = %q", got)
+	}
+	if got := raceKindForIndex(1); got != "treino" {
+		t.Fatalf("second kind = %q", got)
+	}
+	if got := raceFilterForIndex(0); got != "" {
+		t.Fatalf("first filter = %q", got)
+	}
+	if got := raceFilterForIndex(2); got != "treino" {
+		t.Fatalf("third filter = %q", got)
+	}
+	for _, index := range []int{-1, 99} {
+		if got := raceKindForIndex(index); got != "concurso" {
+			t.Errorf("index %d kind = %q", index, got)
+		}
+		if got := raceFilterForIndex(index); got != "" {
+			t.Errorf("index %d filter = %q", index, got)
+		}
+	}
+}

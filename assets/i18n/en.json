@@ -312,7 +312,7 @@
   "cli.reproducao.relatorio.sem.epoca": "no season",
   "cli.reproducao.relatorio.pairs.header": "By pair:\n",
   "cli.reproducao.relatorio.pairs.row": "  %s + %s\t%d clutches\t%d eggs\t%d hatched\t%.1f%%\n",
-  "cli.args.concursos": "usage: columgo-cli concursos add --nome NAME [--db path]\n       columgo-cli concursos list [--db path]\n       columgo-cli concursos inscrever --concurso ID --anilha RING [--numero N] [--db path]\n       columgo-cli concursos chegada --concurso ID --anilha RING --hora YYYY-MM-DDTHH:MM [--db path]\n       columgo-cli concursos classifica --concurso ID [--unidade m/min|km/h|mph] [--arredondamento 0-6] [--desempate flight|ring] [--minimo N] [--apurados N] [--db path]\n       columgo-cli concursos importar --concurso ID --ficheiro results.csv [--mapa anilha=1,chegada=2] [--gravar] [--db path]",
+  "cli.args.concursos": "usage: columgo-cli concursos add --nome NAME [--tipo concurso|treino|solta|one loft] [--db path]\n       columgo-cli concursos list [--db path]\n       columgo-cli concursos inscrever --concurso ID --anilha RING [--numero N] [--db path]\n       columgo-cli concursos chegada --concurso ID --anilha RING --hora YYYY-MM-DDTHH:MM [--db path]\n       columgo-cli concursos classifica --concurso ID [--unidade m/min|km/h|mph] [--arredondamento 0-6] [--desempate flight|ring] [--minimo N] [--apurados N] [--db path]\n       columgo-cli concursos importar --concurso ID --ficheiro results.csv [--mapa anilha=1,chegada=2] [--gravar] [--db path]",
   "cli.flag.concurso": "race ID",
   "cli.flag.organizacao": "race organisation",
   "cli.flag.categoria": "race category",
@@ -381,7 +381,7 @@
   "races.classify": "Classify",
   "races.report": "Generate report",
   "races.import": "Import CSV",
-  "races.create": "Create race",
+  "races.create": "Create race or training",
   "races.create.title": "New race",
   "races.entries.title": "Inscriptions and results",
   "races.inscribe": "Inscribe",
@@ -443,5 +443,10 @@
   "store.race.profile.unit.invalid": "invalid speed unit: %s",
   "store.race.profile.rounding.invalid": "invalid decimals: %s",
   "store.race.profile.tie.invalid": "invalid tie-break: %s",
-  "store.race.profile.minimum.invalid": "invalid minimum participants: %s"
+  "store.race.profile.minimum.invalid": "invalid minimum participants: %s",
+  "races.kind.concurso": "Race",
+  "races.kind.treino": "Training",
+  "races.filter.all": "All",
+  "races.filter.concurso": "Races",
+  "races.filter.treino": "Trainings"
 }

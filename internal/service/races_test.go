@@ -63,6 +63,52 @@ func errorKey(err error) string {
 	return ""
 }
 
+// Typical case: a filter keeps only the selected kind and leaves the input
+// untouched. Limit cases: an empty filter keeps everything and a legacy race
+// with no kind belongs to concursos. Degenerate input hides everything.
+func TestFilterRaces(t *testing.T) {
+	races := []store.Race{
+		{ID: "a", Name: "Clássico", Kind: "concurso"},
+		{ID: "b", Name: "Treino", Kind: "treino"},
+		{ID: "c", Name: "Antigo", Kind: ""},
+		{ID: "d", Name: "Solta", Kind: "solta"},
+	}
+	ids := func(list []store.Race) []string {
+		result := make([]string, 0, len(list))
+		for _, race := range list {
+			result = append(result, race.ID)
+		}
+		return result
+	}
+	equal := func(got, want []string) bool {
+		if len(got) != len(want) {
+			return false
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				return false
+			}
+		}
+		return true
+	}
+
+	if got := ids(FilterRaces(races, "treino")); !equal(got, []string{"b"}) {
+		t.Fatalf("treino filter = %v", got)
+	}
+	if got := ids(FilterRaces(races, "CONCURSO")); !equal(got, []string{"a", "c"}) {
+		t.Fatalf("concurso filter = %v", got)
+	}
+	if got := ids(FilterRaces(races, "")); !equal(got, []string{"a", "b", "c", "d"}) {
+		t.Fatalf("empty filter = %v", got)
+	}
+	if got := ids(FilterRaces(races, "inventado")); len(got) != 0 {
+		t.Fatalf("unknown filter = %v", got)
+	}
+	if len(races) != 4 || races[0].Kind != "concurso" {
+		t.Fatalf("input changed: %+v", races)
+	}
+}
+
 func writeCSV(t *testing.T, path string, rows ...string) string {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(strings.Join(rows, "\n")+"\n"), 0o600); err != nil {
