@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-//go:embed fonts/*.ttf templates/*.json i18n/*.json icons/*.png
+//go:embed fonts/*.ttf templates/*.json i18n/*.json icons/*.png icons/*.svg
 var content embed.FS
 
 // FS exposes the embedded tree for callers that need to walk it.

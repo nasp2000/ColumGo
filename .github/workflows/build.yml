@@ -183,6 +183,7 @@ jobs:
             --gui dist/columgo \
             --cli dist/columgo-cli \
             --licence LICENSE \
+            --icons assets/icons \
             --sha "$GITHUB_SHA" \
             --epoch "$(git log -1 --format=%ct)" \
             --out "dist/deb/columgo_${version}_arm64.deb"
@@ -190,7 +191,8 @@ jobs:
             --deb "dist/deb/columgo_${version}_arm64.deb" \
             --sha "$GITHUB_SHA" \
             --gui dist/columgo \
-            --cli dist/columgo-cli
+            --cli dist/columgo-cli \
+            --icons assets/icons
       - name: Lintian
         run: lintian --fail-on warning,error dist/deb/*.deb
       - name: Install in a clean root
@@ -198,7 +200,11 @@ jobs:
           root="$(mktemp -d)"
           dpkg-deb -x dist/deb/*.deb "$root"
           python3 scripts/package-deb.py check-root \
-            --root "$root" --gui dist/columgo --cli dist/columgo-cli
+            --root "$root" --gui dist/columgo --cli dist/columgo-cli \
+            --icons assets/icons
+          grep -qx 'Icon=columgo' "$root/usr/share/applications/columgo.desktop"
+          test -s "$root/usr/share/icons/hicolor/256x256/apps/columgo.png"
+          test -s "$root/usr/share/icons/hicolor/scalable/apps/columgo.svg"
           test -x "$root/usr/bin/columgo"
           "$root/usr/bin/columgo-cli" version
           "$root/usr/bin/columgo-cli" pdf --out "$root/pedigree.pdf"

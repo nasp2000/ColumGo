@@ -108,4 +108,6 @@ unpacks the package into an empty root to check the installed files and run the
 headless tool. Rejected: building on the board (slow and not repeatable) and
 adding a mandatory installer (the portable binaries stay the default). The
 static headless binary keeps `CGO_ENABLED=0`; one narrow lintian override
-records that deliberate choice.
+records that deliberate choice. The desktop entry names `Icon=columgo` and the
+committed hicolor icons are installed from `assets/icons`, so the menu icon
+resolves on a fresh system without downloads or icon generation at build time.

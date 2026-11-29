@@ -5,8 +5,8 @@
 ColumGo keeps a pigeon loft: the birds, their ancestry, the breeding seasons
 and the race results, and turns them into A4 documents ready to print.
 
-Everything runs on your computer. There is no account and no internet
-connection is used.
+Everything runs on your computer. There is no account, no internet connection
+and no background service.
 
 ## Where the data lives
 
@@ -16,31 +16,58 @@ By default the data directory is created by the operating system:
 - Linux / Raspberry Pi: `~/.local/share/columgo`
 
 Inside it you find `database/`, `media/`, `exports/`, `backups/` and `logs/`.
+The SQLite database is `database/columgo.sqlite`; photographs and other files
+are stored under `media/` and referenced from the database.
 
 To carry the application and its data on a USB stick, copy the executable and
 create an empty file named `columgo.portable` next to it. The data then lives
-in `ColumGoData/` beside the executable.
+in `ColumGoData/` beside the executable, and the whole folder travels together.
 
-## Windows package
+## Install on Windows
 
-The Windows download is a zip with `ColumGo.exe`, `columgo-cli.exe` and a
-Portuguese [LEIA-ME.md](../LEIA-ME.md). Extract it to a folder and start
-`ColumGo.exe`; no administrator rights are needed. The readme explains the
-data directory, portable mode, backup and restore, and A4 printing.
+1. Download the `ColumGo-windows-amd64` artefact and extract the zip into a
+   folder of your choice.
+2. Double-click `ColumGo.exe`. No administrator rights are needed and no
+   console window opens. The application icon is embedded in the executable and
+   appears in Windows Explorer and on the taskbar.
+3. `columgo-cli.exe` is the same program without a window. Run
+   `columgo-cli.exe help` in a console to see its commands.
 
-## Raspberry Pi package
+The zip also contains the Portuguese [LEIA-ME.md](../LEIA-ME.md), which covers
+portable mode, backup, restore and A4 printing. Nothing is written outside the
+data directory and no registry entries or services are created.
 
-The 64-bit Raspberry Pi download is a `.deb` package. Install it with
-`sudo apt install ./columgo_0.1.0+<sha8>_arm64.deb`. It places `columgo` and
-`columgo-cli` in `/usr/bin` and adds a desktop entry and manual pages. To run
-without installing, use the separate `ColumGo-linux-arm64` artefact and start
-the executables from the extracted folder.
+## Install on Raspberry Pi (arm64)
 
-## Language
+Use a 64-bit Raspberry Pi OS on a Pi 4 or Pi 5. The `ColumGo-linux-arm64-deb`
+artefact contains `columgo_0.1.0+<sha8>_arm64.deb`:
 
-Portuguese (Portugal) is the default. Open **Definições → Idioma** and choose
-*English* to switch the whole interface, including the documents. The choice
-is remembered.
+```sh
+sudo apt install ./columgo_0.1.0+<sha8>_arm64.deb
+```
+
+`apt` resolves the small set of graphics libraries the window needs. The
+package installs:
+
+- `/usr/bin/columgo` — the graphical application;
+- `/usr/bin/columgo-cli` — the headless command line;
+- the `columgo` desktop entry and its hicolor icons, so the application and its
+  pigeon icon appear in the desktop menu;
+- manual pages, readable with `man columgo` and `man columgo-cli`.
+
+Start it from the desktop menu or with `columgo`. Remove it with
+`sudo apt remove columgo`; the data directory is left untouched.
+
+The separate `ColumGo-linux-arm64` artefact holds the two executables and a
+sample PDF without an installer: extract it and run `./columgo` from that
+folder if you prefer a portable copy.
+
+## First run and language
+
+The window opens with five tabs: dashboard, pigeons, pedigree, races and
+settings. Portuguese (Portugal) is the default. In **Definições**, choose
+*English* to switch the whole interface, including the documents; the choice is
+remembered. The same screen shows the data directory and the light/dark theme.
 
 ## Generate a pedigree
 
@@ -52,14 +79,73 @@ The PDF is written to the `exports` folder of the data directory and is
 already A4: 210 × 297 mm, white background, embedded fonts. Print it at 100 %
 without "fit to page" scaling; the margins are part of the design.
 
-## Backups
+The same document is available without a window:
 
-The **Definições → Backup** screen writes a consistent copy of the database
-and the media into a single archive. Restore always writes to a new folder
-first; existing data is never overwritten without confirmation.
+```sh
+columgo-cli pdf --out exports/pedigree.pdf --template pedigree-4 --generations 4
+```
 
-Keep a copy outside the computer (USB disk or network drive). The automatic
-backup warns when the last copy is more than a week old.
+## Backup and restore
+
+A backup is a consistent copy of the SQLite database, made with SQLite's
+`VACUUM INTO`. It is safe to take while the window is open:
+
+```sh
+columgo-cli backup --db ~/.local/share/columgo/database/columgo.sqlite backups/backup.sqlite
+```
+
+Omit `--db` to use the default database of the current platform. Attachments
+are ordinary files under `media/`, not part of the database file: copy that
+folder as well when you want the photographs and documents to travel with the
+backup. Close the application before copying `media/`.
+
+Restore validates the backup before writing anything, then replaces the
+database. If a database already exists, its previous state is kept beside it
+as `<database>.before-restore`; an invalid file leaves the target untouched.
+
+```sh
+columgo-cli restore --db ~/.local/share/columgo/database/columgo.sqlite backups/backup.sqlite
+```
+
+To move to a clean machine, create its data directory, restore the database
+there and copy `media/` from the source into the same directory. `doctor`
+reports the data paths, checks integrity and shows the age of the latest
+backup, warning when it is more than a week old:
+
+```sh
+columgo-cli doctor
+```
+
+Keep a copy outside the computer, for example on a USB disk. The application
+never uploads anything.
+
+## Upgrades and migration
+
+Schema changes travel with the executable as numbered SQL migrations. They are
+applied automatically, one transaction at a time, the first time a newer
+version opens an older database. `PRAGMA user_version` records the result, so
+opening the same database again does not repeat them.
+
+The v1 → v2 migration, for example, adds the loft link on contacts and a unique
+index on the written ring number while keeping the existing rows. A v1 database
+with duplicate rings cannot be migrated: the transaction is rolled back, the
+database stays at v1 with its data intact, and you must correct the duplicates
+before upgrading. Take a backup before installing a new version. Downgrading a
+database is not supported.
+
+CI covers these cases in an empty folder: restore with byte-checked
+attachments, an empty database, a damaged attachment, migration with preserved
+data, an empty v1 database and a rejected v1 database. The resulting
+divergence report is published with each build.
+
+## Offline use
+
+ColumGo makes no network requests: no sign-in, telemetry, update check or
+cloud sync. Fonts, document templates, translations and icons are embedded in
+the executables, so a fresh machine works with Wi-Fi switched off. PDF
+generation and printing use only local files and the local printer. The only
+time data leaves the computer is when you deliberately copy a backup to a USB
+disk or a network share.
 
 ## Printing tips
 

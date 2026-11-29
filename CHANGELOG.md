@@ -19,6 +19,10 @@ Keep a Changelog and the project uses semantic versioning.
   empty folder with byte-checked attachments, a v1 database migrates to the
   current schema with its data intact, and a divergence report is published by
   CI.
+- Desktop entry icons installed with the Debian package: `Icon=columgo` resolves
+  to committed hicolor PNG sizes and an SVG, verified against the source icons
+  in the package and in the installed tree. Complete user guide covering both
+  installers, backup and restore on a clean machine, migrations and offline use.
 
 ## [0.1.0] — 2026-11-28
 

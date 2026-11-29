@@ -19,6 +19,7 @@ import io
 import lzma
 import pathlib
 import re
+import struct
 import sys
 import tarfile
 import tempfile
@@ -35,6 +36,23 @@ DEPENDS = (
 )
 VERSION_RE = re.compile(r"^[0-9][0-9A-Za-z.+:~-]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{8,40}$")
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+DEFAULT_ICONS = REPO_ROOT / "assets" / "icons"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+
+# The desktop entry points at the hicolor theme name "columgo". Every installed
+# size comes from the committed source; nothing is generated at build time.
+ICON_SIZES = (16, 32, 48, 64, 128, 256, 512)
+ICON_PAYLOAD: dict[str, tuple[int, str]] = {
+    **{
+        f"usr/share/icons/hicolor/{size}x{size}/apps/columgo.png": (
+            0o644,
+            f"icon-{size}.png",
+        )
+        for size in ICON_SIZES
+    },
+    "usr/share/icons/hicolor/scalable/apps/columgo.svg": (0o644, "icon.svg"),
+}
 
 # path -> mode; the two binaries are the only executable files in the package
 PAYLOAD: dict[str, int] = {
@@ -46,6 +64,7 @@ PAYLOAD: dict[str, int] = {
     "usr/share/lintian/overrides/columgo": 0o644,
     "usr/share/man/man1/columgo.1.gz": 0o644,
     "usr/share/man/man1/columgo-cli.1.gz": 0o644,
+    **{name: mode for name, (mode, _) in ICON_PAYLOAD.items()},
 }
 AR_MEMBERS = ("debian-binary", "control.tar.xz", "data.tar.xz")
 CONTROL_FIELDS = (
@@ -62,6 +81,7 @@ Type=Application
 Name=ColumGo
 Comment=Racing pigeon management for the desktop
 Exec=/usr/bin/columgo
+Icon=columgo
 Terminal=false
 Categories=Utility;
 """
@@ -182,6 +202,44 @@ def md5sums(files: dict[str, tuple[int, bytes]]) -> bytes:
     return "".join(lines).encode("ascii")
 
 
+def load_icons(directory: pathlib.Path) -> dict[str, tuple[int, bytes]]:
+    """Read the committed icons under their installed hicolor paths."""
+    data: dict[str, tuple[int, bytes]] = {}
+    for installed, (mode, source) in ICON_PAYLOAD.items():
+        path = directory / source
+        if not path.is_file():
+            raise RuntimeError(f"missing icon source {path}")
+        content = path.read_bytes()
+        if not content:
+            raise RuntimeError(f"empty icon source {path}")
+        data[installed] = (mode, content)
+    return data
+
+
+def icon_problems(files: dict[str, tuple[int, bytes]]) -> list[str]:
+    """Check that the installed icons are real images at their declared size."""
+    problems: list[str] = []
+    for installed, (_, source) in ICON_PAYLOAD.items():
+        if installed not in files:
+            problems.append(f"missing {installed}")
+            continue
+        content = files[installed][1]
+        if source.endswith(".svg"):
+            if b"<svg" not in content or b"</svg>" not in content:
+                problems.append(f"{installed} is not an SVG icon")
+            continue
+        if not content.startswith(PNG_MAGIC) or len(content) < 24:
+            problems.append(f"{installed} is not a PNG icon")
+            continue
+        width, height = struct.unpack(">II", content[16:24])
+        size = int(source.removeprefix("icon-").removesuffix(".png"))
+        if (width, height) != (size, size):
+            problems.append(
+                f"{installed} is {width}x{height}, want {size}x{size}"
+            )
+    return problems
+
+
 def tar_xz(files: dict[str, tuple[int, bytes]], epoch: int) -> bytes:
     """Write a deterministic tar with root-owned files and xz/CRC32."""
     raw = io.BytesIO()
@@ -275,7 +333,12 @@ def read_inputs(args: argparse.Namespace) -> tuple[str, dict[str, bytes]]:
         raise RuntimeError("; ".join(problems))
     if "MIT" not in licence:
         raise RuntimeError("licence file does not contain the MIT licence")
-    return version, {"gui": gui, "cli": cli, "licence": licence.encode("utf-8")}
+    return version, {
+        "gui": gui,
+        "cli": cli,
+        "licence": licence.encode("utf-8"),
+        "icons": load_icons(pathlib.Path(args.icons)),
+    }
 
 
 def make(args: argparse.Namespace) -> None:
@@ -295,6 +358,7 @@ def make(args: argparse.Namespace) -> None:
         "usr/share/man/man1/columgo.1.gz": (0o644, gzip_text(MAN_GUI)),
         "usr/share/man/man1/columgo-cli.1.gz": (0o644, gzip_text(MAN_CLI)),
     }
+    data.update(inputs["icons"])
     control: dict[str, tuple[int, bytes]] = {
         "control": (0o644, control_text(version).encode("utf-8")),
         "md5sums": (0o644, md5sums(data)),
@@ -422,7 +486,12 @@ def text_problems(files: dict[str, tuple[int, bytes]], version: str) -> list[str
     desktop = files.get("usr/share/applications/columgo.desktop", (0, b""))[1].decode(
         "utf-8", errors="replace"
     )
-    for key in ("Type=Application", "Exec=/usr/bin/columgo", "Terminal=false"):
+    for key in (
+        "Type=Application",
+        "Exec=/usr/bin/columgo",
+        "Icon=columgo",
+        "Terminal=false",
+    ):
         if key not in desktop:
             problems.append(f"desktop entry is missing {key!r}")
     for name in ("usr/share/man/man1/columgo.1.gz", "usr/share/man/man1/columgo-cli.1.gz"):
@@ -463,6 +532,10 @@ def check(args: argparse.Namespace) -> int:
     problems += manifest_problems(data_tar)
     problems += md5_problems(control_tar["md5sums"][1], data_tar)
     problems += text_problems(data_tar, version)
+    problems += icon_problems(data_tar)
+    for installed, (_, content) in load_icons(pathlib.Path(args.icons)).items():
+        if installed in data_tar and data_tar[installed][1] != content:
+            problems.append(f"{installed} differs from the source icon")
     problems += elf_problems(data_tar["usr/bin/columgo"][1], dynamic=True)
     problems += [
         p.replace("executable", "command line executable")
@@ -493,6 +566,9 @@ def check_root(args: argparse.Namespace) -> int:
             continue
         files[name] = (path.stat().st_mode, path.read_bytes())
     problems = manifest_problems(files)
+    for installed, (_, content) in load_icons(pathlib.Path(args.icons)).items():
+        if installed in files and files[installed][1] != content:
+            problems.append(f"installed {installed} differs from the source icon")
     if args.gui and "usr/bin/columgo" in files:
         if files["usr/bin/columgo"][1] != pathlib.Path(args.gui).read_bytes():
             problems.append("installed graphical executable differs from CI build")
@@ -544,6 +620,7 @@ def self_test() -> None:
                 gui=str(root / "gui"),
                 cli=str(root / "cli"),
                 licence=str(licence),
+                icons=str(DEFAULT_ICONS),
                 epoch=int(datetime(2026, 11, 29, tzinfo=timezone.utc).timestamp()),
                 out=str(out),
             )
@@ -562,10 +639,13 @@ def self_test() -> None:
                 deb=str(out),
                 gui=str(root / "gui"),
                 cli=str(root / "cli"),
+                icons=str(DEFAULT_ICONS),
             )
         )
         if check_result != 0:
             raise SystemExit("self-test failed: check rejected valid package")
+        if icon_problems(data_tar):
+            raise SystemExit("self-test failed: installed icons rejected")
 
         installed = root / "installed"
         for name, (mode, content) in data_tar.items():
@@ -575,7 +655,10 @@ def self_test() -> None:
             path.chmod(mode)
         if check_root(
             argparse.Namespace(
-                root=str(installed), gui=str(root / "gui"), cli=str(root / "cli")
+                root=str(installed),
+                gui=str(root / "gui"),
+                cli=str(root / "cli"),
+                icons=str(DEFAULT_ICONS),
             )
         ) != 0:
             raise SystemExit("self-test failed: installed tree rejected")
@@ -608,6 +691,26 @@ def self_test() -> None:
         wrong_mode["usr/bin/columgo"] = (0o644, gui)
         if not any("bad mode" in p for p in manifest_problems(wrong_mode)):
             raise SystemExit("self-test failed: wrong mode accepted")
+        bad_icon = dict(data_tar)
+        bad_icon["usr/share/icons/hicolor/256x256/apps/columgo.png"] = (
+            0o644,
+            b"not a png",
+        )
+        if not icon_problems(bad_icon):
+            raise SystemExit("self-test failed: broken icon accepted")
+        wrong_size = dict(data_tar)
+        png = bytearray(data_tar["usr/share/icons/hicolor/16x16/apps/columgo.png"][1])
+        struct.pack_into(">II", png, 16, 32, 32)
+        wrong_size["usr/share/icons/hicolor/16x16/apps/columgo.png"] = (0o644, bytes(png))
+        if not any("32x32" in p for p in icon_problems(wrong_size)):
+            raise SystemExit("self-test failed: wrong icon size accepted")
+        no_icon = dict(data_tar)
+        no_icon["usr/share/applications/columgo.desktop"] = (
+            0o644,
+            DESKTOP.replace("Icon=columgo\n", "").encode("utf-8"),
+        )
+        if not any("Icon=columgo" in p for p in text_problems(no_icon, version)):
+            raise SystemExit("self-test failed: desktop entry without icon accepted")
         bad_fields = dict(fields)
         bad_fields["Architecture"] = "amd64"
         if not any("architecture" in p for p in control_problems(bad_fields, version)):
@@ -625,6 +728,7 @@ def parser() -> argparse.ArgumentParser:
     pack.add_argument("--gui", required=True)
     pack.add_argument("--cli", required=True)
     pack.add_argument("--licence", required=True)
+    pack.add_argument("--icons", default=str(DEFAULT_ICONS))
     pack.add_argument("--sha", required=True)
     pack.add_argument("--out", required=True)
     pack.add_argument("--epoch", type=int, default=None)
@@ -634,11 +738,13 @@ def parser() -> argparse.ArgumentParser:
     verify.add_argument("--sha", required=True)
     verify.add_argument("--gui")
     verify.add_argument("--cli")
+    verify.add_argument("--icons", default=str(DEFAULT_ICONS))
 
     root = commands.add_parser("check-root", help="verify an installed tree")
     root.add_argument("--root", required=True)
     root.add_argument("--gui")
     root.add_argument("--cli")
+    root.add_argument("--icons", default=str(DEFAULT_ICONS))
 
     return p
 

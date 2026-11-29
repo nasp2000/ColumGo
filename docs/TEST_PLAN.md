@@ -50,6 +50,7 @@ degenerate case. A calculation includes a reference value.
 | Print on a real A4 printer | required | required |
 | Backup, restore, integrity check | required | required |
 | Clean-folder restore and v1 migration report | required | required |
+| Application icon in the window, menu and package | required | required |
 | Paths with accents and spaces | required | required |
 | No network available | required | required |
 
