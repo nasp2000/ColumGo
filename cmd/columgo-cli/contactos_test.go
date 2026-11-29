@@ -102,6 +102,7 @@ func TestContactosAddListAndLoftFilter(t *testing.T) {
 func TestContactosDefaultsAndEmptyLists(t *testing.T) {
 	dir := t.TempDir()
 	db := filepath.Join(dir, "data.sqlite")
+	createDB(t, db)
 
 	var empty bytes.Buffer
 	if err := contactosCommand([]string{"list", "--db", db}, catalog(), &empty); err != nil {

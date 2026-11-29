@@ -12,6 +12,18 @@ import (
 	"github.com/nasp2000/columgo/internal/store"
 )
 
+// createDB makes an empty database for commands that require an existing one.
+func createDB(t *testing.T, path string) {
+	t.Helper()
+	s, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // rowCount counts rows without going through the command being tested.
 func rowCount(t *testing.T, path, table string) int {
 	t.Helper()
@@ -46,6 +58,7 @@ func addLoft(t *testing.T, db, name string) string {
 func TestPombaisAddEditListDelete(t *testing.T) {
 	dir := t.TempDir()
 	db := filepath.Join(dir, "data.sqlite")
+	createDB(t, db)
 
 	var created bytes.Buffer
 	err := pombaisCommand([]string{
@@ -146,6 +159,7 @@ func TestPombaisAddEditListDelete(t *testing.T) {
 func TestPombaisDefaultsOrderAndNonEmptyGuard(t *testing.T) {
 	dir := t.TempDir()
 	db := filepath.Join(dir, "data.sqlite")
+	createDB(t, db)
 
 	var empty bytes.Buffer
 	if err := pombaisCommand([]string{"list", "--db", db}, catalog(), &empty); err != nil {
