@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -145,6 +146,142 @@ func (s *Store) Backup(path string) error {
 		return fmt.Errorf("store: backup to %s: %w", tmp, err)
 	}
 	return os.Rename(tmp, path)
+}
+
+const sqliteHeader = "SQLite format 3\x00"
+
+// validateBackup checks that path is an intact ColumGo database without
+// changing it. A plain SQLite file from another application is rejected.
+func validateBackup(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("store: opening backup %s: %w", path, err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return fmt.Errorf("store: inspecting backup %s: %w", path, err)
+	}
+	if info.Size() < int64(len(sqliteHeader)) {
+		return fmt.Errorf("store: backup %s is too short", path)
+	}
+	var head [len(sqliteHeader)]byte
+	if _, err := io.ReadFull(f, head[:]); err != nil {
+		return fmt.Errorf("store: reading backup %s: %w", path, err)
+	}
+	if string(head[:]) != sqliteHeader {
+		return fmt.Errorf("store: %s is not a SQLite database", path)
+	}
+
+	db, err := sql.Open("sqlite", "file:"+url.PathEscape(path)+"?mode=ro")
+	if err != nil {
+		return fmt.Errorf("store: opening backup read-only: %w", err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	var result string
+	if err := db.QueryRow("PRAGMA integrity_check").Scan(&result); err != nil {
+		return fmt.Errorf("store: integrity check of %s: %w", path, err)
+	}
+	if result != "ok" {
+		return fmt.Errorf("store: integrity check of %s failed: %s", path, result)
+	}
+	var tables int
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('loft','pigeon')").Scan(&tables); err != nil {
+		return fmt.Errorf("store: checking schema of %s: %w", path, err)
+	}
+	if tables != 2 {
+		return fmt.Errorf("store: %s is not a ColumGo backup", path)
+	}
+	return nil
+}
+
+// Restore replaces target with a validated backup. When target exists it is
+// checkpointed and copied to target+".before-restore" first. Validation
+// happens before anything is written, so a bad file leaves the target alone.
+func Restore(backupPath, target string) error {
+	backup, err := filepath.Abs(backupPath)
+	if err != nil {
+		return fmt.Errorf("store: resolving %s: %w", backupPath, err)
+	}
+	dest, err := filepath.Abs(target)
+	if err != nil {
+		return fmt.Errorf("store: resolving %s: %w", target, err)
+	}
+	if backup == dest {
+		return fmt.Errorf("store: backup and target are the same file: %s", dest)
+	}
+	if err := validateBackup(backup); err != nil {
+		return err
+	}
+	if dir := filepath.Dir(dest); dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("store: creating %s: %w", dir, err)
+		}
+	}
+
+	tmp := dest + ".restore.tmp"
+	os.Remove(tmp)
+	src, err := os.Open(backup)
+	if err != nil {
+		return fmt.Errorf("store: opening %s: %w", backup, err)
+	}
+	defer src.Close()
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return fmt.Errorf("store: creating %s: %w", tmp, err)
+	}
+	if _, err := io.Copy(out, src); err != nil {
+		out.Close()
+		os.Remove(tmp)
+		return fmt.Errorf("store: copying backup to %s: %w", tmp, err)
+	}
+	if err := out.Close(); err != nil {
+		os.Remove(tmp)
+		return fmt.Errorf("store: closing %s: %w", tmp, err)
+	}
+
+	if _, err := os.Stat(dest); err == nil {
+		s, err := Open(dest)
+		if err != nil {
+			os.Remove(tmp)
+			return err
+		}
+		var busy, logged, checkpointed int
+		if err := s.DB().QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logged, &checkpointed); err != nil {
+			s.Close()
+			os.Remove(tmp)
+			return fmt.Errorf("store: checkpointing %s: %w", dest, err)
+		}
+		if busy != 0 {
+			s.Close()
+			os.Remove(tmp)
+			return fmt.Errorf("store: %s is in use", dest)
+		}
+		safety := dest + ".before-restore"
+		os.Remove(safety)
+		if err := s.Backup(safety); err != nil {
+			s.Close()
+			os.Remove(tmp)
+			return err
+		}
+		if err := s.Close(); err != nil {
+			os.Remove(tmp)
+			return err
+		}
+		for _, suffix := range []string{"-wal", "-shm"} {
+			os.Remove(dest + suffix)
+		}
+	} else if !os.IsNotExist(err) {
+		os.Remove(tmp)
+		return fmt.Errorf("store: inspecting %s: %w", dest, err)
+	}
+
+	if err := os.Rename(tmp, dest); err != nil {
+		os.Remove(tmp)
+		return fmt.Errorf("store: replacing %s: %w", dest, err)
+	}
+	return nil
 }
 
 // Timestamp is the canonical textual form of an instant, stored in UTC.

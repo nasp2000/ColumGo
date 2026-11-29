@@ -54,5 +54,17 @@
   "common.error": "Erro",
   "common.details": "Ver detalhes",
   "common.loading": "A carregar…",
-  "common.empty": "Sem registos"
+  "common.empty": "Sem registos",
+  "cli.usage": "ColumGo - gestão de pombos-correio\n\nUso:\n  columgo-cli version\n  columgo-cli info\n  columgo-cli pdf --out pedigree.pdf [--generations 4]\n  columgo-cli backup <destino> [--db caminho]\n  columgo-cli restore <ficheiro> [--db caminho]\n\nO PDF gerado é A4 e imprime-se sem ajustes.\n",
+  "cli.error": "erro: %v",
+  "cli.unknown": "comando desconhecido: %s",
+  "cli.args": "uso: columgo-cli %s <%s> [--db caminho]",
+  "cli.db.missing": "base de dados não encontrada: %s",
+  "cli.generations": "gerações fora do intervalo 3..6",
+  "cli.flag.db": "caminho da base de dados (por omissão: diretório de dados)",
+  "cli.flag.out": "ficheiro PDF de saída",
+  "cli.flag.generations": "gerações do pedigree (3 a 6)",
+  "cli.backup.written": "Backup escrito em %s (%d bytes)\n",
+  "cli.restore.done": "Base de dados restaurada em %s a partir de %s\n",
+  "cli.pdf.written": "PDF A4 escrito em %s (%d bytes)\n"
 }

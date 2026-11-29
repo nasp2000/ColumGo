@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 
 // Command columgo-cli runs ColumGo without a window: it prints information,
-// generates documents and will host the import/export commands.
+// generates documents and manages local backups.
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -15,14 +16,18 @@ import (
 	"github.com/nasp2000/columgo/assets"
 	"github.com/nasp2000/columgo/internal/demo"
 	"github.com/nasp2000/columgo/internal/doc"
+	"github.com/nasp2000/columgo/internal/i18n"
+	"github.com/nasp2000/columgo/internal/platform"
+	"github.com/nasp2000/columgo/internal/store"
 )
 
 // Version is replaced by the build with -ldflags.
 var Version = "0.1.0-dev"
 
 func main() {
+	cat := i18n.New(i18n.DefaultLang)
 	if len(os.Args) < 2 {
-		usage()
+		usage(cat)
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -33,40 +38,56 @@ func main() {
 		fmt.Printf("go      %s\n", runtime.Version())
 		fmt.Printf("os/arch %s/%s\n", runtime.GOOS, runtime.GOARCH)
 	case "pdf":
-		if err := pdfCommand(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "erro:", err)
-			os.Exit(1)
+		if err := pdfCommand(os.Args[2:], cat); err != nil {
+			fail(cat, err)
+		}
+	case "backup":
+		if err := backupCommand(os.Args[2:], cat); err != nil {
+			fail(cat, err)
+		}
+	case "restore":
+		if err := restoreCommand(os.Args[2:], cat); err != nil {
+			fail(cat, err)
 		}
 	case "help", "-h", "--help":
-		usage()
+		usage(cat)
 	default:
-		fmt.Fprintf(os.Stderr, "comando desconhecido: %s\n", os.Args[1])
-		usage()
+		fmt.Fprintln(os.Stderr, cat.Tf("cli.unknown", os.Args[1]))
+		usage(cat)
 		os.Exit(2)
 	}
 }
 
-func usage() {
-	fmt.Fprint(os.Stderr, `ColumGo - gestão de pombos-correio
-
-Uso:
-  columgo-cli version
-  columgo-cli info
-  columgo-cli pdf --out pedigree.pdf [--generations 4]
-
-O PDF gerado é A4 e imprime-se sem ajustes.
-`)
+func fail(cat *i18n.Catalog, err error) {
+	fmt.Fprintln(os.Stderr, cat.Tf("cli.error", err))
+	os.Exit(1)
 }
 
-func pdfCommand(args []string) error {
-	fs := flag.NewFlagSet("pdf", flag.ExitOnError)
-	out := fs.String("out", "pedigree.pdf", "ficheiro PDF de saída")
-	generations := fs.Int("generations", 4, "gerações do pedigree (3 a 6)")
+func usage(cat *i18n.Catalog) {
+	fmt.Fprint(os.Stderr, cat.T("cli.usage"))
+}
+
+// resolveDBPath uses the explicit --db value or the system data directory.
+func resolveDBPath(value string) (string, error) {
+	if value != "" {
+		return value, nil
+	}
+	dir, err := platform.DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "database", "columgo.sqlite"), nil
+}
+
+func pdfCommand(args []string, cat *i18n.Catalog) error {
+	fs := flag.NewFlagSet("pdf", flag.ContinueOnError)
+	out := fs.String("out", "pedigree.pdf", cat.T("cli.flag.out"))
+	generations := fs.Int("generations", 4, cat.T("cli.flag.generations"))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *generations < 3 || *generations > 6 {
-		return fmt.Errorf("gerações fora do intervalo 3..6")
+		return errors.New(cat.T("cli.generations"))
 	}
 
 	raw, err := assets.Template("pedigree-4.json")
@@ -101,6 +122,66 @@ func pdfCommand(args []string) error {
 	if err := os.WriteFile(*out, pdf, 0o644); err != nil {
 		return err
 	}
-	fmt.Printf("PDF A4 escrito em %s (%d bytes)\n", *out, len(pdf))
+	fmt.Print(cat.Tf("cli.pdf.written", *out, len(pdf)))
+	return nil
+}
+
+// backupCommand writes a consistent copy of the database to the given path.
+func backupCommand(args []string, cat *i18n.Catalog) error {
+	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New(cat.Tf("cli.args", "backup", "destino"))
+	}
+	dbPath, err := resolveDBPath(*dbFlag)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		if os.IsNotExist(err) {
+			return errors.New(cat.Tf("cli.db.missing", dbPath))
+		}
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+
+	dest := fs.Arg(0)
+	if err := s.Backup(dest); err != nil {
+		return err
+	}
+	info, err := os.Stat(dest)
+	if err != nil {
+		return err
+	}
+	fmt.Print(cat.Tf("cli.backup.written", dest, info.Size()))
+	return nil
+}
+
+// restoreCommand validates a backup file and replaces the database with it.
+func restoreCommand(args []string, cat *i18n.Catalog) error {
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New(cat.Tf("cli.args", "restore", "ficheiro"))
+	}
+	dbPath, err := resolveDBPath(*dbFlag)
+	if err != nil {
+		return err
+	}
+	source := fs.Arg(0)
+	if err := store.Restore(source, dbPath); err != nil {
+		return err
+	}
+	fmt.Print(cat.Tf("cli.restore.done", dbPath, source))
 	return nil
 }
