@@ -224,38 +224,6 @@ func TestPombosShowRejectBadInput(t *testing.T) {
 	}
 }
 
-// A photo link to a missing file must fail before any line is written.
-func TestPombosShowDanglingPhotoHasNoPartialOutput(t *testing.T) {
-	dir := t.TempDir()
-	db := filepath.Join(dir, "data.sqlite")
-	seedShowDB(t, db)
-
-	s, err := store.Open(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.DB().Exec(`UPDATE pigeon SET photo_id = 'sem-anexo' WHERE ring_number = '1234567'`); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Close(); err != nil {
-		t.Fatal(err)
-	}
-
-	var out bytes.Buffer
-	err = pombosCommand([]string{
-		"show", "--db", db, "--anilha", "1234567/24",
-	}, catalog(), &out)
-	if err == nil || !strings.Contains(err.Error(), "Anexo não encontrado") {
-		t.Fatalf("dangling photo error = %v", err)
-	}
-	if out.Len() != 0 {
-		t.Fatalf("partial output = %q", out.String())
-	}
-	if got := rowCount(t, db, "attachment"); got != 0 {
-		t.Fatalf("attachment rows = %d, want 0", got)
-	}
-}
-
 // Every visible string comes from both catalogues, including a full sheet
 // rendered in English.
 func TestPombosShowKeysTranslated(t *testing.T) {

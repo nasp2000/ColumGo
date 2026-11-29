@@ -202,6 +202,9 @@ func TestAttachmentAndPhotoValidation(t *testing.T) {
 	if err := s.SetPigeonPhoto("ausente", photo.ID); errorKey(t, err) != KeyPigeonMissing {
 		t.Fatal("an unknown pigeon must be rejected")
 	}
+	if _, err := s.GetAttachment("ausente"); errorKey(t, err) != KeyAttachmentMissing {
+		t.Fatal("an unknown attachment lookup must carry the catalogue key")
+	}
 	if err := s.SetPigeonPhoto(one.ID, photo.ID); err != nil {
 		t.Fatal(err)
 	}
