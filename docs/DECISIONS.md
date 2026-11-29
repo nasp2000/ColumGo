@@ -41,8 +41,11 @@ the preview cannot drift from the printed sheet.
 ## D6 — Declarative templates
 
 Templates are JSON with geometry, fonts, colours and feature switches. The
-composition code owns the pedigree logic. A visual template editor is a later
-product; the file format is stable enough to support one.
+composition code owns the pedigree logic. V1 ships two fixed, embedded pedigree
+templates (`pedigree-3` and `pedigree-4`); both are parsed and validated before
+use, and the generation count comes from the template unless a caller overrides
+it. A visual template editor is a later product; the file format is stable
+enough to support one.
 
 ## D7 — cgo only in the window
 

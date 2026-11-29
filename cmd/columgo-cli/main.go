@@ -104,16 +104,22 @@ var demoGenerated = time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
 func pdfCommand(args []string, cat *i18n.Catalog) error {
 	fs := flag.NewFlagSet("pdf", flag.ContinueOnError)
 	out := fs.String("out", "pedigree.pdf", cat.T("cli.flag.out"))
-	generations := fs.Int("generations", 4, cat.T("cli.flag.generations"))
+	generations := fs.Int("generations", 0, cat.T("cli.flag.generations"))
 	demoMode := fs.Bool("demo", false, cat.T("cli.flag.demo"))
+	templateID := fs.String("template", "pedigree-4", cat.T("cli.flag.template"))
+	list := fs.Bool("list", false, cat.T("cli.flag.templates"))
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *list {
+		return listTemplates(cat, os.Stdout)
 	}
 
 	target := *out
 	generated := time.Now()
 	levels := *generations
 	message := "cli.pdf.written"
+	name := *templateID
 	if *demoMode {
 		dir, err := platform.ExportsDir()
 		if err != nil {
@@ -122,20 +128,24 @@ func pdfCommand(args []string, cat *i18n.Catalog) error {
 		target = filepath.Join(dir, "pedigree-demo.pdf")
 		generated = demoGenerated
 		levels = 4
+		name = "pedigree-4"
 		message = "cli.pdf.demo.written"
-	} else if levels < 3 || levels > 6 {
+	} else if levels != 0 && (levels < 3 || levels > 6) {
 		return errors.New(cat.T("cli.generations"))
 	}
 
-	raw, err := assets.Template("pedigree-4.json")
+	raw, err := assets.Template(name + ".json")
+	if err != nil {
+		return errors.New(cat.Tf("cli.pdf.template.unknown", name))
+	}
+	tpl, err := doc.ParseTemplate(raw)
 	if err != nil {
 		return err
 	}
-	style, err := doc.LoadStyle(raw)
-	if err != nil {
-		return err
+	style := tpl.Style
+	if levels > 0 {
+		style.Generations = levels
 	}
-	style.Generations = levels
 
 	d := doc.Pedigree(doc.PedigreeInput{
 		Title:        strings.ToUpper(cat.T("pedigree.title")),
@@ -160,6 +170,25 @@ func pdfCommand(args []string, cat *i18n.Catalog) error {
 		return err
 	}
 	fmt.Print(cat.Tf(message, target, len(pdf)))
+	return nil
+}
+
+// listTemplates prints the embedded pedigree templates with their localised
+// names. Every template is parsed, so a broken embedded file is reported
+// instead of being listed as usable.
+func listTemplates(cat *i18n.Catalog, out io.Writer) error {
+	fmt.Fprint(out, cat.T("cli.pdf.templates"))
+	for _, id := range assets.TemplateNames() {
+		raw, err := assets.Template(id + ".json")
+		if err != nil {
+			return err
+		}
+		tpl, err := doc.ParseTemplate(raw)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, cat.T("cli.pdf.template.entry"), id, cat.T("doc.template."+tpl.ID), tpl.Generations)
+	}
 	return nil
 }
 

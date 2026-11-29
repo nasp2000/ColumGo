@@ -23,7 +23,7 @@ only in the graphical packages; the headless command line builds with
 
 ```text
 cmd/columgo/            window (Fyne)
-cmd/columgo-cli/        headless: info, pdf, backup, restore, doctor, pigeon/loft/contact CRUD, pigeon sheet, safe removal, parent links, family tree, common ancestors and inbreeding
+cmd/columgo-cli/        headless: info, pdf, backup, restore, doctor, pigeon/loft/contact CRUD, pigeon sheet, safe removal, parent links, family tree, common ancestors, inbreeding and pedigree templates
 internal/core/          ring numbers, units, dates, inbreeding, pedigree
 internal/doc/           layout model, PDF renderer, pedigree composition
 internal/store/         SQLite, numbered migrations, backup
@@ -47,7 +47,9 @@ are millimetres from the top-left corner of the page. A4 is 210 × 297 mm
 
 Templates are JSON: generation count, box size, gaps, fonts, colours and
 options. They carry no logic; the composition code turns a family tree into
-the model.
+the model. `doc.ParseTemplate` checks the schema, id, page and generation count
+before a style reaches the renderer; `assets.TemplateNames` lists the embedded
+set (`pedigree-3` and `pedigree-4`), which the CLI selects with `pdf --template`.
 
 ## Storage
 

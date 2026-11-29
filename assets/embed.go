@@ -11,6 +11,8 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"sort"
+	"strings"
 )
 
 //go:embed fonts/*.ttf templates/*.json i18n/*.json icons/*.png
@@ -24,9 +26,32 @@ func Font(name string) ([]byte, error) {
 	return content.ReadFile("fonts/" + name)
 }
 
-// Template returns the bytes of an embedded document template.
+// Template returns the bytes of an embedded document template. Name is the
+// file name with its .json suffix; ids from TemplateNames need that suffix.
 func Template(name string) ([]byte, error) {
+	if name == "" || !strings.HasSuffix(name, ".json") ||
+		strings.ContainsAny(name, `/\`) || strings.Contains(name, "..") {
+		return nil, fmt.Errorf("assets: invalid template %q", name)
+	}
 	return content.ReadFile("templates/" + name)
+}
+
+// TemplateNames returns the ids of the embedded templates, sorted. An id is
+// the file name without .json and is what document code and the CLI select.
+func TemplateNames() []string {
+	entries, err := fs.ReadDir(content, "templates")
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		names = append(names, strings.TrimSuffix(entry.Name(), ".json"))
+	}
+	sort.Strings(names)
+	return names
 }
 
 // Catalog returns the bytes of a translation catalogue.
