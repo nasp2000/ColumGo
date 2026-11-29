@@ -52,6 +52,11 @@ func reproducaoCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		case "list":
 			return reproducaoOffspringListCommand(args[2:], cat, out)
 		}
+	case "relatorio":
+		switch args[1] {
+		case "fertilidade":
+			return reproducaoFertilityReportCommand(args[2:], cat, out)
+		}
 	}
 	return errors.New(cat.T("cli.args.reproducao"))
 }
@@ -480,6 +485,90 @@ func reproducaoOffspringListCommand(args []string, cat *i18n.Catalog, out io.Wri
 		fmt.Fprint(out, cat.T("cli.reproducao.offspring.empty"))
 	}
 	fmt.Fprintf(out, cat.T("cli.reproducao.offspring.count"), len(birds))
+	return nil
+}
+
+// reproducaoFertilityReportCommand prints a fertility summary built only from
+// recorded clutches and hatched birds. Without --epoca it covers all seasons.
+func reproducaoFertilityReportCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("reproducao relatorio fertilidade", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	seasonFlag := fs.String("epoca", "", cat.T("cli.flag.epoca"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.reproducao"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+
+	seasonID := ""
+	label := cat.T("cli.reproducao.relatorio.todas")
+	if strings.TrimSpace(*seasonFlag) != "" {
+		season, err := findSeason(s, *seasonFlag, cat)
+		if err != nil {
+			return err
+		}
+		seasonID, label = season.ID, season.Name
+	}
+	report, err := s.FertilityReport(seasonID)
+	if err != nil {
+		return storeError(cat, err)
+	}
+
+	fmt.Fprintf(out, cat.T("cli.reproducao.relatorio.header"), label)
+	fmt.Fprintf(out, cat.T("cli.reproducao.relatorio.pairs"), report.Total.Pairs)
+	fmt.Fprintf(out, cat.T("cli.reproducao.relatorio.clutches"), report.Total.Clutches)
+	fmt.Fprintf(out, cat.T("cli.reproducao.relatorio.eggs"), report.Total.Eggs)
+	fmt.Fprintf(out, cat.T("cli.reproducao.relatorio.hatched"), report.Total.Hatched)
+	fmt.Fprintf(out, cat.T("cli.reproducao.relatorio.unhatched"), report.Total.Unhatched)
+	fmt.Fprintf(out, cat.T("cli.reproducao.relatorio.rate"), report.Total.HatchRate)
+
+	if seasonID == "" && len(report.Seasons) > 0 {
+		fmt.Fprint(out, cat.T("cli.reproducao.relatorio.seasons.header"))
+		for _, season := range report.Seasons {
+			name := season.Name
+			if name == "" {
+				name = cat.T("cli.reproducao.relatorio.sem.epoca")
+			}
+			fmt.Fprintf(out, cat.T("cli.reproducao.relatorio.seasons.row"),
+				name, season.Pairs, season.Clutches, season.Eggs, season.Hatched,
+				season.HatchRate)
+		}
+	}
+	if len(report.Pairs) == 0 {
+		fmt.Fprint(out, cat.T("cli.reproducao.relatorio.empty"))
+		return nil
+	}
+	fmt.Fprint(out, cat.T("cli.reproducao.relatorio.pairs.header"))
+	for _, entry := range report.Pairs {
+		pair, found, err := s.FindBreedingPair(entry.ID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			continue
+		}
+		cock, err := s.GetPigeon(pair.CockID)
+		if err != nil {
+			return err
+		}
+		hen, err := s.GetPigeon(pair.HenID)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, cat.T("cli.reproducao.relatorio.pairs.row"),
+			cock.Ring, hen.Ring, entry.Clutches, entry.Eggs, entry.Hatched,
+			entry.HatchRate)
+	}
 	return nil
 }
 
