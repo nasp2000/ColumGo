@@ -149,11 +149,11 @@ func TestReproducaoClutchAndOffspring(t *testing.T) {
 		t.Fatalf("clutch list output = %q", out.String())
 	}
 
-	rings := "POR 24 7000501,POR 24 7000502"
+	rings := []string{"POR 2024 7000501", "POR 2024 7000502"}
 	out.Reset()
 	if err := reproducaoCommand([]string{
 		"descendencia", "registar", "--db", db, "--ninhada", clutchID,
-		"--anilhas", rings, "--nascimento", "2026-04-10", "--sexo", "M",
+		"--anilhas", strings.Join(rings, ","), "--nascimento", "2026-04-10", "--sexo", "M",
 	}, cat, &out); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestReproducaoClutchAndOffspring(t *testing.T) {
 	}
 	got := out.String()
 	for _, want := range []string{
-		"POR 24 7000501", "POR 24 7000502", "2026-04-10",
+		rings[0], rings[1], "2026-04-10",
 		fmt.Sprintf(cat.T("cli.reproducao.offspring.count"), 2),
 	} {
 		if !strings.Contains(got, want) {
