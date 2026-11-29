@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"flag"
 	"fmt"
@@ -336,6 +337,8 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosArchiveCommand(args[1:], cat, out)
 	case "show":
 		return pombosShowCommand(args[1:], cat, out)
+	case "remove":
+		return pombosRemoveCommand(args[1:], cat, out)
 	default:
 		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
 	}
@@ -720,6 +723,89 @@ func pombosShowCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 	}
 	_, err = io.WriteString(out, sheet.String())
 	return err
+}
+
+// stdinIsTerminal reports whether interactive confirmation can be offered.
+// Pipes and redirected files are not terminals, so they must pass --yes.
+func stdinIsTerminal(r io.Reader) bool {
+	f, ok := r.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+// pombosRemoveCommand uses the real terminal for confirmation. Tests inject a
+// reader and a terminal flag instead of depending on the process stdin.
+func pombosRemoveCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	return pombosRemoveCommandWithInput(args, cat, out, os.Stdin, stdinIsTerminal(os.Stdin))
+}
+
+// pombosRemoveCommandWithInput removes a bird for good. Every check, including
+// the descendant and reference guards, runs before the confirmation prompt so
+// a refused removal writes nothing.
+func pombosRemoveCommandWithInput(args []string, cat *i18n.Catalog, out io.Writer,
+	in io.Reader, terminal bool) error {
+	fs := flag.NewFlagSet("pombos remove", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	ringFlag := fs.String("anilha", "", cat.T("cli.flag.anilha"))
+	yesFlag := fs.Bool("yes", false, cat.T("cli.flag.yes"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombos.remove"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*ringFlag) == "" {
+		return errors.New(cat.T(store.KeyRingRequired))
+	}
+
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	p, err := s.GetPigeonByRing(*ringFlag)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	children, references, err := s.PigeonDeleteBlockers(p.ID)
+	if err != nil {
+		return err
+	}
+	if children > 0 {
+		return errors.New(cat.Tf(store.KeyPigeonHasOffspring, fmt.Sprintf("%d", children)))
+	}
+	if references > 0 {
+		return errors.New(cat.Tf(store.KeyPigeonInUse, fmt.Sprintf("%d", references)))
+	}
+
+	if !*yesFlag {
+		if !terminal {
+			return errors.New(cat.T("cli.pombos.remove.no.tty"))
+		}
+		short := strings.ToLower(cat.T("cli.pombos.remove.confirm.short"))
+		long := strings.ToLower(cat.T("cli.pombos.remove.confirm.long"))
+		fmt.Fprintf(out, cat.T("cli.pombos.remove.prompt"), p.Ring, short)
+		line, err := bufio.NewReader(in).ReadString('\n')
+		if err != nil && err != io.EOF {
+			return err
+		}
+		answer := strings.ToLower(strings.TrimSpace(line))
+		if answer != short && answer != long {
+			return errors.New(cat.T("cli.pombos.remove.cancelled"))
+		}
+	}
+	if err := s.DeletePigeon(p.ID); err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.pombos.removed"), p.Ring, p.ID)
+	return nil
 }
 
 // loftByValue resolves --pombal by id or name with a translated rejection.

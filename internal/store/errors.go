@@ -16,6 +16,8 @@ const (
 	KeySexInvalid           = "store.sex.invalid"
 	KeyPrecisionInvalid     = "store.precision.invalid"
 	KeyPigeonMissing        = "store.pigeon.missing"
+	KeyPigeonHasOffspring   = "store.pigeon.has.offspring"
+	KeyPigeonInUse          = "store.pigeon.in.use"
 	KeyStatusInvalid        = "store.status.invalid"
 
 	KeyAttachmentTypeInvalid = "store.attachment.type.invalid"
