@@ -180,7 +180,11 @@ func TestPombaisDefaultsOrderAndNonEmptyGuard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := s.GetLoft(id)
+	meioID, found, err := s.ResolveLoft("Meio")
+	if err != nil || !found {
+		t.Fatalf("resolve Meio = %q, %v", meioID, err)
+	}
+	l, err := s.GetLoft(meioID)
 	if err != nil {
 		t.Fatal(err)
 	}
