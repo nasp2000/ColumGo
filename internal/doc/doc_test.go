@@ -31,18 +31,12 @@ func demoTree() *Tree {
 	}
 }
 
+func demoGenerated() time.Time {
+	return time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
+}
+
 func TestPedigreeRendersA4(t *testing.T) {
-	in := PedigreeInput{
-		Title:        "Pedigree",
-		Loft:         "Pombal Demo",
-		Contacts:     []string{"Pombal Demo", "demo@example.pt"},
-		Tree:         demoTree(),
-		Style:        DefaultStyle(),
-		Generated:    time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC),
-		COI:          0.0625,
-		Completeness: 0.5,
-	}
-	d := Pedigree(in)
+	d := Pedigree(demoPedigreeInput())
 	if len(d.Elements) == 0 {
 		t.Fatal("no elements produced")
 	}

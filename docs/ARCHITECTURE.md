@@ -25,7 +25,7 @@ only in the graphical packages; the headless command line builds with
 cmd/columgo/            window (Fyne)
 cmd/columgo-cli/        headless: info, pdf, backup, restore, doctor, pigeon/loft/contact CRUD, pigeon sheet, safe removal, parent links, family tree, ancestors, descendants, common ancestors, inbreeding, pedigree templates, preview, print and document records
 internal/core/          ring numbers, units, dates, inbreeding, pedigree
-internal/doc/           layout model, PDF renderer, pedigree composition
+internal/doc/           layout model, PDF renderer, pedigree composition, golden IR fixture
 internal/store/         SQLite, numbered migrations, backup
 internal/platform/      data directory, open, print
 internal/i18n/          catalogue loader
