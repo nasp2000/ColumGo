@@ -118,8 +118,9 @@ func TestTreeGenerationLimit(t *testing.T) {
 	}
 }
 
-// Boundary case: a bird with no parents has an empty ancestry, an unrelated
-// bird has no descendants, and an unknown id is rejected.
+// Boundary case: a bird with no parents has an empty ancestry, a dam is
+// followed just like a sire, an isolated bird has no relatives, and an unknown
+// id is rejected.
 func TestTreeWithoutRelatives(t *testing.T) {
 	s, f := treeFixture(t)
 
@@ -128,8 +129,23 @@ func TestTreeWithoutRelatives(t *testing.T) {
 		t.Fatalf("ancestors of a bird without parents = %+v, %v", ancestors, err)
 	}
 	descendants, err := s.Descendants(f.other.ID, 4)
+	if err != nil || len(descendants) != 1 || descendants[0].ID != f.fourth.ID {
+		t.Fatalf("descendants through the dam = %+v, %v", descendants, err)
+	}
+
+	isolated, err := s.CreatePigeon(PigeonInput{
+		LoftID: f.oldest.LoftID, Ring: "POR 24 7000209",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ancestors, err = s.Ancestors(isolated.ID, 4)
+	if err != nil || len(ancestors) != 0 {
+		t.Fatalf("ancestors of an isolated bird = %+v, %v", ancestors, err)
+	}
+	descendants, err = s.Descendants(isolated.ID, 4)
 	if err != nil || len(descendants) != 0 {
-		t.Fatalf("descendants of an unrelated bird = %+v, %v", descendants, err)
+		t.Fatalf("descendants of an isolated bird = %+v, %v", descendants, err)
 	}
 	if _, err := s.Ancestors("ausente", 4); errorKey(t, err) != KeyPigeonMissing {
 		t.Fatal("an unknown pigeon must be rejected")
