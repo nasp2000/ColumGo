@@ -38,8 +38,8 @@ func seedPedigreeDB(t *testing.T, db string) {
 	grandSire := create("POR 24 7000701", "Avô", "", "")
 	grandDam := create("POR 24 7000702", "Avó", "", "")
 	sire := create("POR 24 7000703", "Pai", grandSire.ID, grandDam.ID)
-	create("POR 24 7000704", "Mãe", "", "")
-	create("POR 24 7000705", "Sujeito", sire.ID, "")
+	dam := create("POR 24 7000704", "Mãe", "", "")
+	create("POR 24 7000705", "Sujeito", sire.ID, dam.ID)
 }
 
 func runPedigree(db string, args []string, cat *i18n.Catalog) (error, string) {
@@ -84,7 +84,7 @@ func TestPombosPedigreeWritesRecordsAndPrints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "gravado em ") || !strings.Contains(out, "(documento ") {
+	if !strings.Contains(out, "gravado em ") || !strings.Contains(out, ", documento ") {
 		t.Fatalf("output = %q", out)
 	}
 	path := strings.TrimSpace(strings.Split(strings.Split(out, " gravado em ")[1], " (")[0])
