@@ -20,6 +20,7 @@ const (
 	KeyPigeonInUse          = "store.pigeon.in.use"
 	KeyPigeonParentSelf     = "store.pigeon.parent.self"
 	KeyPigeonParentCycle    = "store.pigeon.parent.cycle"
+	KeyGenerationsInvalid   = "store.generations.invalid"
 	KeyStatusInvalid        = "store.status.invalid"
 
 	KeyAttachmentTypeInvalid = "store.attachment.type.invalid"

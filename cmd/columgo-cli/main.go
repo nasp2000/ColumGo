@@ -341,6 +341,8 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosRemoveCommand(args[1:], cat, out)
 	case "parents":
 		return pombosParentsCommand(args[1:], cat, out)
+	case "arvore":
+		return pombosArvoreCommand(args[1:], cat, out)
 	default:
 		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
 	}
@@ -873,6 +875,93 @@ func pombosParentsCommand(args []string, cat *i18n.Catalog, out io.Writer) error
 	}
 	fmt.Fprintf(out, cat.T("cli.pombos.parents.updated"), p.Ring, p.ID)
 	return nil
+}
+
+// pombosArvoreCommand prints the family tree of a bird. Every section is
+// gathered before anything is written, so a failure leaves no partial output.
+func pombosArvoreCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("pombos arvore", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	ringFlag := fs.String("anilha", "", cat.T("cli.flag.anilha"))
+	generationsFlag := fs.Int("geracoes", store.DefaultTreeGenerations, cat.T("cli.flag.geracoes"))
+	directionFlag := fs.String("direcao", "ambas", cat.T("cli.flag.direcao"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombos.arvore"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*ringFlag) == "" {
+		return errors.New(cat.T(store.KeyRingRequired))
+	}
+	generations := *generationsFlag
+	if generations < 3 || generations > 6 {
+		return errors.New(cat.T(store.KeyGenerationsInvalid))
+	}
+	direction := strings.ToLower(strings.TrimSpace(*directionFlag))
+	if direction != "asc" && direction != "desc" && direction != "ambas" {
+		return errors.New(cat.Tf("cli.pombos.arvore.direction.invalid", *directionFlag))
+	}
+
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	p, err := s.GetPigeonByRing(*ringFlag)
+	if err != nil {
+		return storeError(cat, err)
+	}
+
+	type treeSection struct {
+		title   string
+		entries []store.PedigreeEntry
+	}
+	sections := []treeSection{}
+	if direction == "asc" || direction == "ambas" {
+		entries, err := s.Ancestors(p.ID, generations)
+		if err != nil {
+			return storeError(cat, err)
+		}
+		sections = append(sections, treeSection{
+			cat.Tf("cli.pombos.arvore.ancestors", generations), entries,
+		})
+	}
+	if direction == "desc" || direction == "ambas" {
+		entries, err := s.Descendants(p.ID, generations)
+		if err != nil {
+			return storeError(cat, err)
+		}
+		sections = append(sections, treeSection{
+			cat.Tf("cli.pombos.arvore.descendants", generations), entries,
+		})
+	}
+
+	var text strings.Builder
+	fmt.Fprintf(&text, cat.T("cli.pombos.arvore.subject"), p.Ring, p.ID)
+	for _, section := range sections {
+		text.WriteString(section.title)
+		if len(section.entries) == 0 {
+			fmt.Fprintf(&text, cat.T("cli.pombos.arvore.empty"),
+				cat.T("cli.pombos.arvore.indent"))
+			continue
+		}
+		for _, entry := range section.entries {
+			indent := strings.Repeat(cat.T("cli.pombos.arvore.indent"), entry.Generation-1)
+			name := ""
+			if entry.Name != "" {
+				name = fmt.Sprintf(cat.T("cli.pombos.arvore.name"), entry.Name)
+			}
+			fmt.Fprintf(&text, cat.T("cli.pombos.arvore.entry"),
+				indent, entry.Generation, entry.Ring, name)
+		}
+	}
+	_, err = io.WriteString(out, text.String())
+	return err
 }
 
 // loftByValue resolves --pombal by id or name with a translated rejection.
