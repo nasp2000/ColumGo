@@ -16,6 +16,14 @@ import (
 	"github.com/nasp2000/columgo/internal/i18n"
 )
 
+// CSVColumns is the canonical header for pigeon files. Export writes exactly
+// these columns, and SuggestMapping recognises every one of them, so an
+// exported file can be imported again without changing the mapping.
+var CSVColumns = []string{
+	"Anilha", "Nome", "Sexo", "Linhagem", "Pombal",
+	"Data Nascimento", "Cor", "Notas",
+}
+
 // CSVSheet is a parsed file: the first record is the header, the rest are
 // data rows. Delimiters and a UTF-8 BOM are handled by ParseCSV.
 type CSVSheet struct {

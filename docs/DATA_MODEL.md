@@ -44,6 +44,9 @@ the application; the ring number is data, never a key.
   every row and reports each rejection with a catalogue key; only valid rows
   are written, and each write is checked again. A loft column accepts either
   an internal id or a loft name.
+- CSV export writes the same eight columns in the same order, with the loft by
+  name and the ring in canonical form. An exported file imports unchanged, so
+  export followed by import followed by export produces the same file.
 - Operations that touch several tables run in one transaction.
 - Unknown parents are empty links, not placeholder rows: the pedigree prints
   them as gaps and the completeness metric counts them.
