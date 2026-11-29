@@ -59,6 +59,14 @@ func main() {
 		if err := pombosCommand(os.Args[2:], cat, os.Stdout); err != nil {
 			fail(cat, err)
 		}
+	case "pombais":
+		if err := pombaisCommand(os.Args[2:], cat, os.Stdout); err != nil {
+			fail(cat, err)
+		}
+	case "contactos":
+		if err := contactosCommand(os.Args[2:], cat, os.Stdout); err != nil {
+			fail(cat, err)
+		}
 	case "help", "-h", "--help":
 		usage(cat)
 	default:
@@ -619,5 +627,351 @@ func pombosArchiveCommand(args []string, cat *i18n.Catalog, out io.Writer) error
 		return storeError(cat, err)
 	}
 	fmt.Fprintf(out, cat.T("cli.pombos.archived"), p.Ring, p.ID)
+	return nil
+}
+
+// loftByValue resolves --pombal by id or name with a translated rejection.
+func loftByValue(s *store.Store, value string, cat *i18n.Catalog) (string, error) {
+	id, found, err := s.ResolveLoft(value)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", errors.New(cat.Tf("cli.pombal.missing", value))
+	}
+	return id, nil
+}
+
+// loftFields are the flags shared by creating and editing a loft.
+type loftFields struct {
+	db      *string
+	name    *string
+	owner   *string
+	address *string
+	country *string
+	phone   *string
+	email   *string
+	notes   *string
+}
+
+func newLoftFlagSet(name string, cat *i18n.Catalog) (*flag.FlagSet, loftFields) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	return fs, loftFields{
+		db:      fs.String("db", "", cat.T("cli.flag.db")),
+		name:    fs.String("nome", "", cat.T("cli.flag.nome.pombal")),
+		owner:   fs.String("responsavel", "", cat.T("cli.flag.responsavel")),
+		address: fs.String("morada", "", cat.T("cli.flag.morada")),
+		country: fs.String("pais", "", cat.T("cli.flag.pais")),
+		phone:   fs.String("telefone", "", cat.T("cli.flag.telefone")),
+		email:   fs.String("email", "", cat.T("cli.flag.email")),
+		notes:   fs.String("notas", "", cat.T("cli.flag.notas")),
+	}
+}
+
+func (f loftFields) input() store.LoftInput {
+	return store.LoftInput{
+		Name: *f.name, Owner: *f.owner, Address: *f.address,
+		Country: *f.country, Phone: *f.phone, Email: *f.email, Notes: *f.notes,
+	}
+}
+
+// applyNamed overwrites only the fields the caller actually passed.
+func (f loftFields) applyNamed(set map[string]bool, in *store.LoftInput) {
+	if set["nome"] {
+		in.Name = *f.name
+	}
+	if set["responsavel"] {
+		in.Owner = *f.owner
+	}
+	if set["morada"] {
+		in.Address = *f.address
+	}
+	if set["pais"] {
+		in.Country = *f.country
+	}
+	if set["telefone"] {
+		in.Phone = *f.phone
+	}
+	if set["email"] {
+		in.Email = *f.email
+	}
+	if set["notas"] {
+		in.Notes = *f.notes
+	}
+}
+
+// pombaisCommand dispatches the loft subcommands.
+func pombaisCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	if len(args) == 0 {
+		return errors.New(cat.T("cli.args.pombais"))
+	}
+	switch args[0] {
+	case "list":
+		return pombaisListCommand(args[1:], cat, out)
+	case "add":
+		return pombaisAddCommand(args[1:], cat, out)
+	case "edit":
+		return pombaisEditCommand(args[1:], cat, out)
+	case "delete":
+		return pombaisDeleteCommand(args[1:], cat, out)
+	default:
+		return errors.New(cat.Tf("cli.pombais.subcommand", args[0]))
+	}
+}
+
+func pombaisListCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("pombais list", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombais"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	lofts, err := s.ListLofts()
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(out, cat.T("cli.pombais.header"))
+	for _, l := range lofts {
+		fmt.Fprintf(out, cat.T("cli.pombais.row"), l.ID, l.Name, l.Owner, l.Country)
+	}
+	fmt.Fprintf(out, cat.T("cli.pombais.count"), len(lofts))
+	return nil
+}
+
+func pombaisAddCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs, f := newLoftFlagSet("pombais add", cat)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombais.add"))
+	}
+	dbPath, err := existingDB(*f.db, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*f.name) == "" {
+		return errors.New(cat.T(store.KeyLoftNameRequired))
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	l, err := s.CreateLoft(f.input())
+	if err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.pombais.added"), l.Name, l.ID)
+	return nil
+}
+
+func pombaisEditCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs, f := newLoftFlagSet("pombais edit", cat)
+	targetFlag := fs.String("pombal", "", cat.T("cli.flag.pombal"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombais.edit"))
+	}
+	set := make(map[string]bool)
+	fs.Visit(func(flag *flag.Flag) { set[flag.Name] = true })
+	dbPath, err := existingDB(*f.db, cat)
+	if err != nil {
+		return err
+	}
+	value := strings.TrimSpace(*targetFlag)
+	if value == "" {
+		return errors.New(cat.T("cli.pombal.required"))
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	id, err := loftByValue(s, value, cat)
+	if err != nil {
+		return err
+	}
+	l, err := s.GetLoft(id)
+	if err != nil {
+		return err
+	}
+	in := store.LoftInput{
+		Name: l.Name, Owner: l.Owner, Address: l.Address, Country: l.Country,
+		Phone: l.Phone, Email: l.Email, Notes: l.Notes,
+	}
+	f.applyNamed(set, &in)
+	if strings.TrimSpace(in.Name) == "" {
+		return errors.New(cat.T(store.KeyLoftNameRequired))
+	}
+	if err := s.UpdateLoft(id, in); err != nil {
+		return storeError(cat, err)
+	}
+	updated, err := s.GetLoft(id)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, cat.T("cli.pombais.edited"), updated.Name, updated.ID)
+	return nil
+}
+
+func pombaisDeleteCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("pombais delete", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	targetFlag := fs.String("pombal", "", cat.T("cli.flag.pombal"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombais.delete"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	value := strings.TrimSpace(*targetFlag)
+	if value == "" {
+		return errors.New(cat.T("cli.pombal.required"))
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	id, err := loftByValue(s, value, cat)
+	if err != nil {
+		return err
+	}
+	l, err := s.GetLoft(id)
+	if err != nil {
+		return err
+	}
+	if err := s.DeleteLoft(id); err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.pombais.deleted"), l.Name)
+	return nil
+}
+
+// contactosCommand dispatches the contact subcommands.
+func contactosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	if len(args) == 0 {
+		return errors.New(cat.T("cli.args.contactos"))
+	}
+	switch args[0] {
+	case "list":
+		return contactosListCommand(args[1:], cat, out)
+	case "add":
+		return contactosAddCommand(args[1:], cat, out)
+	default:
+		return errors.New(cat.Tf("cli.contactos.subcommand", args[0]))
+	}
+}
+
+func contactosListCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("contactos list", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	loftFlag := fs.String("pombal", "", cat.T("cli.flag.pombal"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.contactos"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	var contacts []store.Contact
+	if value := strings.TrimSpace(*loftFlag); value != "" {
+		id, err := loftByValue(s, value, cat)
+		if err != nil {
+			return err
+		}
+		contacts, err = s.Contacts("loft", id)
+	} else {
+		contacts, err = s.AllContacts()
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(out, cat.T("cli.contactos.header"))
+	for _, c := range contacts {
+		loftName := ""
+		if c.Entity == "loft" {
+			l, err := s.GetLoft(c.EntityID)
+			if err != nil {
+				return err
+			}
+			loftName = l.Name
+		}
+		fmt.Fprintf(out, cat.T("cli.contactos.row"), c.ID, c.Name, c.Role, c.Phone, c.Email, loftName)
+	}
+	fmt.Fprintf(out, cat.T("cli.contactos.count"), len(contacts))
+	return nil
+}
+
+func contactosAddCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("contactos add", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	nameFlag := fs.String("nome", "", cat.T("cli.flag.nome.contacto"))
+	loftFlag := fs.String("pombal", "", cat.T("cli.flag.pombal"))
+	roleFlag := fs.String("funcao", "", cat.T("cli.flag.funcao"))
+	phoneFlag := fs.String("telefone", "", cat.T("cli.flag.telefone"))
+	emailFlag := fs.String("email", "", cat.T("cli.flag.email"))
+	addressFlag := fs.String("morada", "", cat.T("cli.flag.morada"))
+	notesFlag := fs.String("notas", "", cat.T("cli.flag.notas"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.contactos.add"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*nameFlag) == "" {
+		return errors.New(cat.T(store.KeyContactNameRequired))
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	entity, entityID := "", ""
+	if value := strings.TrimSpace(*loftFlag); value != "" {
+		entity = "loft"
+		entityID, err = loftByValue(s, value, cat)
+		if err != nil {
+			return err
+		}
+	}
+	c, err := s.AddContact(store.ContactInput{
+		Name: *nameFlag, Entity: entity, EntityID: entityID, Role: *roleFlag,
+		Phone: *phoneFlag, Email: *emailFlag, Address: *addressFlag, Notes: *notesFlag,
+	})
+	if err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.contactos.added"), c.Name, c.ID)
 	return nil
 }

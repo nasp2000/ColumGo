@@ -202,6 +202,24 @@ func (s *Store) GetContact(id string) (*Contact, error) {
 	return s.scanContact(s.db.QueryRow(`SELECT `+contactColumns+` FROM contact WHERE id = ?`, id))
 }
 
+// AllContacts returns every contact, general and loft-bound, ordered by name.
+func (s *Store) AllContacts() ([]Contact, error) {
+	rows, err := s.db.Query(`SELECT ` + contactColumns + ` FROM contact ORDER BY name, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Contact
+	for rows.Next() {
+		c, err := s.scanContact(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *c)
+	}
+	return out, rows.Err()
+}
+
 // Contacts lists the contacts of one entity, ordered by name.
 func (s *Store) Contacts(entity, entityID string) ([]Contact, error) {
 	rows, err := s.db.Query(`SELECT `+contactColumns+`
