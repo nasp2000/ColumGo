@@ -345,6 +345,8 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosArvoreCommand(args[1:], cat, out)
 	case "parentes-comuns":
 		return pombosParentesComunsCommand(args[1:], cat, out)
+	case "coi":
+		return pombosCOICommand(args[1:], cat, out)
 	default:
 		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
 	}
@@ -1027,6 +1029,49 @@ func pombosParentesComunsCommand(args []string, cat *i18n.Catalog, out io.Writer
 	}
 	_, err = io.WriteString(out, text.String())
 	return err
+}
+
+// pombosCOICommand prints Wright's inbreeding coefficient of one bird. The
+// lookup and the calculation finish before the confirmation is written, so a
+// failure leaves the output empty.
+func pombosCOICommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("pombos coi", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	ringFlag := fs.String("anilha", "", cat.T("cli.flag.anilha"))
+	generationsFlag := fs.Int("geracoes", store.DefaultTreeGenerations, cat.T("cli.flag.geracoes"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombos.coi"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*ringFlag) == "" {
+		return errors.New(cat.T(store.KeyRingRequired))
+	}
+	generations := *generationsFlag
+	if generations < 3 || generations > 6 {
+		return errors.New(cat.T(store.KeyGenerationsInvalid))
+	}
+
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	p, err := s.GetPigeonByRing(*ringFlag)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	value, err := s.COI(p.ID, generations)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.pombos.coi.result"), p.Ring, p.ID, generations, value)
+	return nil
 }
 
 // loftByValue resolves --pombal by id or name with a translated rejection.
