@@ -32,6 +32,8 @@ func concursosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return concursosChegadaCommand(args[1:], cat, out)
 	case "classifica":
 		return concursosClassificaCommand(args[1:], cat, out)
+	case "importar":
+		return concursosImportarCommand(args[1:], cat, out)
 	}
 	return errors.New(cat.T("cli.args.concursos"))
 }

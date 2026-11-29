@@ -50,6 +50,12 @@ const (
 	KeyRaceReleaseMissing     = "store.race.release.missing"
 	KeyRaceArrivalInvalid     = "store.race.arrival.invalid"
 
+	KeyRaceImportEntryMissing   = "store.race.import.entry.missing"
+	KeyRaceImportArrivalMissing = "store.race.import.arrival.missing"
+	KeyRaceImportPlacingInvalid = "store.race.import.placing.invalid"
+	KeyRaceImportPointsInvalid  = "store.race.import.points.invalid"
+	KeyRaceImportMappingInvalid = "store.race.import.mapping.invalid"
+
 	KeyAttachmentTypeInvalid = "store.attachment.type.invalid"
 	KeyAttachmentEntity      = "store.attachment.entity.missing"
 	KeyAttachmentName        = "store.attachment.name.required"
