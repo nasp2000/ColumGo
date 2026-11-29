@@ -69,7 +69,6 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       CGO_ENABLED: "0"
-      CLEAN_MACHINE_REPORT: ${{ runner.temp }}/clean-machine-report.txt
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -82,8 +81,11 @@ jobs:
         env:
           HOME: ${{ runner.temp }}/clean-home
           XDG_DATA_HOME: ${{ runner.temp }}/clean-data
+          CLEAN_MACHINE_REPORT: ${{ runner.temp }}/clean-machine-report.txt
         run: go test ./internal/store -run 'CleanMachine|MigrationV1' -count=1 -v
       - name: Check divergence report
+        env:
+          CLEAN_MACHINE_REPORT: ${{ runner.temp }}/clean-machine-report.txt
         run: |
           test -s "$CLEAN_MACHINE_REPORT"
           if grep -E 'divergencias=[1-9]' "$CLEAN_MACHINE_REPORT"; then
