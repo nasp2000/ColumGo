@@ -334,6 +334,8 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosEditCommand(args[1:], cat, out)
 	case "archive":
 		return pombosArchiveCommand(args[1:], cat, out)
+	case "show":
+		return pombosShowCommand(args[1:], cat, out)
 	default:
 		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
 	}
@@ -628,6 +630,96 @@ func pombosArchiveCommand(args []string, cat *i18n.Catalog, out io.Writer) error
 	}
 	fmt.Fprintf(out, cat.T("cli.pombos.archived"), p.Ring, p.ID)
 	return nil
+}
+
+// pombosShowCommand prints the detailed sheet of one bird. Every lookup runs
+// before the sheet is written, so a missing loft or photo leaves no partial
+// output. The photo is shown on its own line and is not repeated among the
+// other attachments.
+func pombosShowCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("pombos show", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	ringFlag := fs.String("anilha", "", cat.T("cli.flag.anilha"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.pombos.show"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*ringFlag) == "" {
+		return errors.New(cat.T(store.KeyRingRequired))
+	}
+
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	p, err := s.GetPigeonByRing(*ringFlag)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	loft, err := s.GetLoft(p.LoftID)
+	if err != nil {
+		return storeError(cat, err)
+	}
+	var photo *store.Attachment
+	if p.PhotoID != "" {
+		photo, err = s.GetAttachment(p.PhotoID)
+		if err != nil {
+			return storeError(cat, err)
+		}
+	}
+	attachments, err := s.ListAttachments(store.AttachmentPigeon, p.ID)
+	if err != nil {
+		return err
+	}
+	var extra []store.Attachment
+	for _, a := range attachments {
+		if a.ID != p.PhotoID {
+			extra = append(extra, a)
+		}
+	}
+
+	var sheet strings.Builder
+	fmt.Fprint(&sheet, cat.T("cli.pombos.show.title"))
+	fmt.Fprintf(&sheet, cat.T("cli.pombos.show.id"), p.ID)
+	if p.Name != "" {
+		fmt.Fprintf(&sheet, cat.T("cli.pombos.show.name"), p.Name)
+	}
+	if p.Code != "" {
+		fmt.Fprintf(&sheet, cat.T("cli.pombos.show.code"), p.Code)
+	}
+	fmt.Fprintf(&sheet, cat.T("cli.pombos.show.ring"), p.Ring)
+	if p.ERing != "" {
+		fmt.Fprintf(&sheet, cat.T("cli.pombos.show.ering"), p.ERing)
+	}
+	if p.BirthDate != "" {
+		fmt.Fprintf(&sheet, cat.T("cli.pombos.show.birth"), p.BirthDate)
+	}
+	fmt.Fprintf(&sheet, cat.T("cli.pombos.show.loft"), loft.Name)
+	fmt.Fprintf(&sheet, cat.T("cli.pombos.show.sex"), p.Sex)
+	fmt.Fprintf(&sheet, cat.T("cli.pombos.show.status"), p.Status)
+	if photo != nil {
+		fmt.Fprintf(&sheet, cat.T("cli.pombos.show.photo"), photo.OriginalName, s.AttachmentPath(photo))
+	} else {
+		fmt.Fprint(&sheet, cat.T("cli.pombos.show.photo.none"))
+	}
+	if len(extra) == 0 {
+		fmt.Fprint(&sheet, cat.T("cli.pombos.show.attachments.none"))
+	} else {
+		fmt.Fprintf(&sheet, cat.T("cli.pombos.show.attachments"), len(extra))
+		for _, a := range extra {
+			fmt.Fprintf(&sheet, cat.T("cli.pombos.show.attachment"),
+				a.OriginalName, a.MIME, a.Size, s.AttachmentPath(&a))
+		}
+	}
+	_, err = io.WriteString(out, sheet.String())
+	return err
 }
 
 // loftByValue resolves --pombal by id or name with a translated rejection.

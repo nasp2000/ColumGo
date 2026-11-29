@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"mime"
 	"os"
 	"path"
@@ -221,9 +222,14 @@ func (s *Store) AddAttachment(in AddAttachmentInput) (*Attachment, error) {
 	return a, nil
 }
 
-// GetAttachment returns one file record by id.
+// GetAttachment returns one file record by id. An unknown id is a store.Error
+// carrying KeyAttachmentMissing, so callers can render a translated message.
 func (s *Store) GetAttachment(id string) (*Attachment, error) {
-	return s.scanAttachment(s.db.QueryRow(`SELECT `+attachmentColumns+` FROM attachment WHERE id = ?`, id))
+	a, err := s.scanAttachment(s.db.QueryRow(`SELECT `+attachmentColumns+` FROM attachment WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, invalid(KeyAttachmentMissing, id)
+	}
+	return a, err
 }
 
 // ListAttachments lists the files of one entity, oldest first.
