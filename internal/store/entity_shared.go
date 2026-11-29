@@ -23,6 +23,15 @@ func stamp(s string) time.Time {
 	return t
 }
 
+// nullableText turns an empty optional link into SQL NULL. An empty string
+// would be a value and fail a foreign key check.
+func nullableText(value string) any {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	return value
+}
+
 // required trims a value and turns an empty one into a catalogue-keyed error.
 func required(value, key string) (string, error) {
 	v := strings.TrimSpace(value)

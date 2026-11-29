@@ -193,8 +193,8 @@ func (s *Store) CreatePigeon(in PigeonInput) (*Pigeon, error) {
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, v.input.LoftID, v.ringText, v.country, v.year, v.series, v.number,
 		v.input.ERing, v.input.Name, v.sex, v.input.BirthDate, v.precision,
-		v.input.Colour, v.input.Pattern, v.input.Strain, v.input.SireID,
-		v.input.DamID, v.status, v.input.Notes, now, now)
+		v.input.Colour, v.input.Pattern, v.input.Strain, nullableText(v.input.SireID),
+		nullableText(v.input.DamID), v.status, v.input.Notes, now, now)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return nil, invalid(KeyRingDuplicate, in.Ring)
@@ -243,8 +243,8 @@ func (s *Store) UpdatePigeon(p Pigeon) error {
 		sire_id=?, dam_id=?, status=?, notes=?, updated_at=? WHERE id=?`,
 		v.input.LoftID, v.ringText, v.country, v.year, v.series, v.number,
 		v.input.ERing, v.input.Name, v.sex, v.input.BirthDate, v.precision,
-		v.input.Colour, v.input.Pattern, v.input.Strain, v.input.SireID,
-		v.input.DamID, v.status, v.input.Notes, nowStamp(), p.ID)
+		v.input.Colour, v.input.Pattern, v.input.Strain, nullableText(v.input.SireID),
+		nullableText(v.input.DamID), v.status, v.input.Notes, nowStamp(), p.ID)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return invalid(KeyRingDuplicate, in.Ring)
