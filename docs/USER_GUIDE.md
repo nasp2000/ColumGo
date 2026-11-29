@@ -28,6 +28,14 @@ Portuguese [LEIA-ME.md](../LEIA-ME.md). Extract it to a folder and start
 `ColumGo.exe`; no administrator rights are needed. The readme explains the
 data directory, portable mode, backup and restore, and A4 printing.
 
+## Raspberry Pi package
+
+The 64-bit Raspberry Pi download is a `.deb` package. Install it with
+`sudo apt install ./columgo_0.1.0+<sha8>_arm64.deb`. It places `columgo` and
+`columgo-cli` in `/usr/bin` and adds a desktop entry and manual pages. To run
+without installing, use the separate `ColumGo-linux-arm64` artefact and start
+the executables from the extracted folder.
+
 ## Language
 
 Portuguese (Portugal) is the default. Open **Definições → Idioma** and choose

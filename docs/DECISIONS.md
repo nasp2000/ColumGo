@@ -97,3 +97,15 @@ independent of the writer. It is imported only by `_test.go`, so it adds
 nothing to the shipped executables. Version v0.9.1 was chosen because newer
 releases force upgrades of `golang.org/x/text` and `golang.org/x/image`, which
 the window also uses; a test dependency should not move the shared graph.
+
+## D15 — Debian package as a CI artefact
+
+The optional `.deb` for Raspberry Pi 4/5 is assembled on the arm64 CI worker
+from the same two binaries as the portable artefact. A small Python script
+writes the ar/control/data members with a fixed manifest, the commit-derived
+version, the `arm64` architecture and checksums; CI then runs lintian and
+unpacks the package into an empty root to check the installed files and run the
+headless tool. Rejected: building on the board (slow and not repeatable) and
+adding a mandatory installer (the portable binaries stay the default). The
+static headless binary keeps `CGO_ENABLED=0`; one narrow lintian override
+records that deliberate choice.

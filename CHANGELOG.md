@@ -11,6 +11,10 @@ Keep a Changelog and the project uses semantic versioning.
   `columgo-cli.exe` and a Portuguese `LEIA-ME.md` in a fixed-manifest zip,
   with checks for forbidden toolchain DLLs, the GUI subsystem, embedded
   resources and the archive contents.
+- Native arm64 Debian package built by CI from the Linux executables: fixed
+  payload and metadata, lintian check, installation test in a clean root, and
+  publication as its own artefact. The graphical build uses a position-independent
+  executable so the package stays free of hardening warnings.
 
 ## [0.1.0] — 2026-11-28
 

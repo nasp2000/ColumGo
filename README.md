@@ -67,6 +67,20 @@ window. It carries the pigeon icon and a per-monitor DPI manifest. To keep your
 data on the same USB stick, create an empty file named `columgo.portable` next
 to it.
 
+## Raspberry Pi (arm64)
+
+CI also publishes a Debian package as artefact `ColumGo-linux-arm64-deb`, named
+`columgo_0.1.0+<sha8>_arm64.deb`. On Raspberry Pi OS 64 bits:
+
+```bash
+sudo apt install ./columgo_0.1.0+<sha8>_arm64.deb
+```
+
+It installs `/usr/bin/columgo`, `/usr/bin/columgo-cli`, a desktop entry and the
+manual pages. The package is built on CI from the native arm64 executables;
+nothing is compiled on the board. The plain `ColumGo-linux-arm64` artefact
+keeps the two portable binaries for anyone who prefers not to install.
+
 ## Licence
 
 MIT. Third-party notices are listed in the repository history and in the
