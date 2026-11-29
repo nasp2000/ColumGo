@@ -231,13 +231,7 @@ func (v *RacesView) refresh() {
 			options = append(options, v.raceOption(race))
 			ids = append(ids, race.ID)
 		}
-		v.mu.Lock()
-		v.races, v.raceOptions, v.raceIDs = visible, options, ids
-		v.mu.Unlock()
-		v.Select.SetOptions(options)
-		if len(options) > 0 && v.Select.Selected == "" {
-			v.Select.SetSelected(options[0])
-		}
+		v.setRaceOptions(visible, options, ids, false)
 		v.Message.SetText(v.cat.Tf("races.message.races", len(options)))
 		v.finish()
 	})
@@ -483,13 +477,33 @@ func (v *RacesView) applyRaces(races []store.Race) {
 		options = append(options, v.raceOption(race))
 		ids = append(ids, race.ID)
 	}
+	v.setRaceOptions(visible, options, ids, true)
+}
+
+// setRaceOptions swaps the selector contents and keeps the selection valid.
+// A refresh keeps the current race when it remains visible; creation selects
+// the newly added race. An empty list clears the selection so no stale id is
+// used by later commands.
+func (v *RacesView) setRaceOptions(races []store.Race, options, ids []string, selectLast bool) {
 	v.mu.Lock()
-	v.races, v.raceOptions, v.raceIDs = visible, options, ids
+	v.races, v.raceOptions, v.raceIDs = races, options, ids
 	v.mu.Unlock()
 	v.Select.SetOptions(options)
-	if len(options) > 0 {
-		v.Select.SetSelected(options[len(options)-1])
+	if len(options) == 0 {
+		v.Select.ClearSelected()
+		return
 	}
+	if selectLast {
+		v.Select.SetSelected(options[len(options)-1])
+		return
+	}
+	selected := v.Select.Selected
+	for _, option := range options {
+		if option == selected {
+			return
+		}
+	}
+	v.Select.SetSelected(options[0])
 }
 
 func (v *RacesView) inscribe() {

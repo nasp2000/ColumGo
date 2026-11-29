@@ -149,6 +149,14 @@ func TestRacesTabLimits(t *testing.T) {
 		t.Fatalf("empty chart objects = %d", len(view.Chart.Objects))
 	}
 
+	view.Filter.SetSelected(view.cat.T("races.filter.treino"))
+	waitApplied(t, view, func() {})
+	if len(view.Select.Options) != 0 || view.Select.Selected != "" {
+		t.Fatalf("empty kind filter = %v, %q", view.Select.Options, view.Select.Selected)
+	}
+	view.Filter.SetSelected(view.cat.T("races.filter.all"))
+	waitApplied(t, view, func() {})
+
 	view.Name.SetText("Segundo")
 	view.Distance.SetText("300 km")
 	view.Release.SetText("2026-05-02T08:00")
