@@ -33,7 +33,8 @@ internal/platform/      data directory, open, print
 internal/i18n/          catalogue loader
 internal/demo/          synthetic data for the first screens
 assets/                 fonts, templates, translations, icons (embedded)
-scripts/                architecture, licence, link and wording guards
+scripts/                architecture, licence, link and wording guards,
+                        Windows package builder and CI installer helper
 ```
 
 ## Documents
@@ -81,7 +82,11 @@ event, so a pedigree of six generations never freezes the interface.
 Windows 10/11 amd64 and Linux arm64: the same build serves the Raspberry Pi 4
 and the Raspberry Pi 5 with a 64-bit system.
 The Windows build is cross-compiled with the MinGW toolchain in CI; the
-Raspberry Pi build runs on the device.
+Raspberry Pi build runs on the device. The Windows job writes a fixed-manifest
+zip (`ColumGo-windows-amd64-<sha8>.zip`) with both executables and
+[LEIA-ME.md](../LEIA-ME.md). `scripts/package-windows.py` builds and checks it;
+the graphical executable is verified to use the Windows GUI subsystem and to
+carry embedded resources, and toolchain runtime DLL imports are rejected.
 
 ## Quality gates
 

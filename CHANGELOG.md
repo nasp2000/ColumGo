@@ -3,6 +3,15 @@
 All notable changes to ColumGo are recorded here. The format follows
 Keep a Changelog and the project uses semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Portable Windows archive from a green CI run: `ColumGo.exe`,
+  `columgo-cli.exe` and a Portuguese `LEIA-ME.md` in a fixed-manifest zip,
+  with checks for forbidden toolchain DLLs, the GUI subsystem, embedded
+  resources and the archive contents.
+
 ## [0.1.0] — 2026-11-28
 
 First public source drop.

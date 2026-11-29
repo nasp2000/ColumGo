@@ -29,6 +29,8 @@ guards:
 	python3 scripts/check-links.py
 	python3 scripts/check-neutral.py --self-test
 	python3 scripts/check-neutral.py
+	python3 scripts/package-windows.py --self-test
+	python3 scripts/package-windows.py check-readme --file LEIA-ME.md
 
 build:
 	$(GO) build -o $(DIST)/columgo ./cmd/columgo

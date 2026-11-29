@@ -21,6 +21,13 @@ To carry the application and its data on a USB stick, copy the executable and
 create an empty file named `columgo.portable` next to it. The data then lives
 in `ColumGoData/` beside the executable.
 
+## Windows package
+
+The Windows download is a zip with `ColumGo.exe`, `columgo-cli.exe` and a
+Portuguese [LEIA-ME.md](../LEIA-ME.md). Extract it to a folder and start
+`ColumGo.exe`; no administrator rights are needed. The readme explains the
+data directory, portable mode, backup and restore, and A4 printing.
+
 ## Language
 
 Portuguese (Portugal) is the default. Open **Definições → Idioma** and choose

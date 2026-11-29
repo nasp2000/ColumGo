@@ -59,10 +59,13 @@ system (arm64). The same build runs on both boards.
 
 ## Windows
 
-`ColumGo.exe` is a single file: copy it anywhere and double-click it. There is
-no installer, no DLL beside it, no administrator prompt and no console window.
-It carries the pigeon icon and a per-monitor DPI manifest. To keep your data on
-the same USB stick, create an empty file named `columgo.portable` next to it.
+CI publishes `ColumGo-windows-amd64-<sha8>.zip` with `ColumGo.exe`,
+`columgo-cli.exe` and a Portuguese [LEIA-ME.md](LEIA-ME.md) at the root of the
+archive. Copy the extracted files anywhere and double-click `ColumGo.exe`:
+there is no installer, no DLL beside it, no administrator prompt and no console
+window. It carries the pigeon icon and a per-monitor DPI manifest. To keep your
+data on the same USB stick, create an empty file named `columgo.portable` next
+to it.
 
 ## Licence
 

@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: MIT
 #
 # Download the artefacts of the latest green CI run into the applications
-# folder. Usage: scripts/fetch-apps.sh [run-id]
+# folder. The Windows artefact is a fixed-manifest zip; the Linux artefact is
+# a plain folder. Usage: scripts/fetch-apps.sh [run-id]
 set -euo pipefail
 
+here="$(cd "$(dirname "$0")" && pwd)"
 REPO="${COLUMGO_REPO:-nasp2000/ColumGo}"
 APPS="${APPS_DIR:-$HOME/Code/Apps}"
 
@@ -30,9 +32,21 @@ trap 'rm -rf "$tmp"' EXIT
 echo "run $run -> $tmp"
 gh run download "$run" --repo "$REPO" --dir "$tmp" --pattern "$pattern"
 
+root="$tmp/$pattern"
+if compgen -G "$root/*.zip" >/dev/null; then
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "python3 is required to unpack the Windows package" >&2
+    exit 1
+  fi
+  for archive in "$root"/*.zip; do
+    python3 "$here/package-windows.py" extract --zip "$archive" --dir "$tmp/extract"
+  done
+  root="$tmp/extract"
+fi
+
 mkdir -p "$APPS"
 installed=0
-for file in "$tmp/$pattern"/*; do
+for file in "$root"/*; do
   [ -f "$file" ] || continue
   case "$(basename "$file")" in
     columgo|columgo-cli|ColumGo.exe|columgo-cli.exe)
