@@ -5,6 +5,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -18,6 +19,45 @@ func tempDB(t *testing.T) (*Store, string) {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s, path
+}
+
+// Typical case for a first run: several views open the same fresh database at
+// once. Every opener must see a fully migrated schema, never a duplicate column
+// from two connections applying the same migration.
+func TestConcurrentOpenMigratesOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.sqlite")
+	errors := make(chan error, 8)
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s, err := Open(path)
+			if err == nil {
+				err = s.Close()
+			}
+			errors <- err
+		}()
+	}
+	wg.Wait()
+	close(errors)
+	for err := range errors {
+		if err != nil {
+			t.Fatalf("concurrent Open: %v", err)
+		}
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	version, err := s.Version()
+	if err != nil || version < 4 {
+		t.Fatalf("schema version = %d, %v; want >= 4", version, err)
+	}
+	if _, err := s.AllContacts(); err != nil {
+		t.Fatalf("contact table is unusable: %v", err)
+	}
 }
 
 func TestMigrateCreatesSchema(t *testing.T) {

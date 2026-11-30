@@ -247,3 +247,85 @@ func TestPombosPedigreeDocumentsTranslated(t *testing.T) {
 		t.Fatalf("English preview = %q", out)
 	}
 }
+
+// Typical case: the footer takes contacts from the bird's loft, not from the
+// pigeon entity, and shows their phone and email in one line each.
+func TestPedigreeFooterReadsLoftContacts(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "data.sqlite")
+	seedPedigreeDB(t, db)
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	lofts, err := s.ListLofts()
+	if err != nil || len(lofts) != 1 {
+		t.Fatalf("lofts = %+v, %v", lofts, err)
+	}
+	loftID := lofts[0].ID
+	contact, err := s.AddContact(store.ContactInput{
+		Name: "Ana", Entity: store.AttachmentLoft, EntityID: loftID,
+		Phone: "111", Email: "ana@example.pt",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bird, err := s.GetPigeonByRing("7000705/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, lines := pedigreeFooter(s, bird)
+	if name != "Norte" || len(lines) != 1 || lines[0] != "Ana 111 ana@example.pt" {
+		t.Fatalf("footer = %q, %v", name, lines)
+	}
+	if err := s.DeleteContact(contact.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Limit case: a general contact and a contact of another loft are excluded.
+func TestPedigreeFooterIgnoresOtherEntities(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "data.sqlite")
+	seedPedigreeDB(t, db)
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	lofts, err := s.ListLofts()
+	if err != nil || len(lofts) != 1 {
+		t.Fatalf("lofts = %+v, %v", lofts, err)
+	}
+	if _, err := s.AddContact(store.ContactInput{Name: "Geral", Phone: "999"}); err != nil {
+		t.Fatal(err)
+	}
+	bird, err := s.GetPigeonByRing("7000705/24")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, lines := pedigreeFooter(s, bird)
+	if name != "Norte" || len(lines) != 0 {
+		t.Fatalf("footer = %q, %v", name, lines)
+	}
+}
+
+// Invalid case: a bird without a loft still has a footer with no contact lines.
+func TestPedigreeFooterWithoutLoft(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "data.sqlite")
+	createDB(t, db)
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	loftID := addLoft(t, db, "Norte")
+	bird, err := s.CreatePigeon(store.PigeonInput{LoftID: loftID, Ring: "POR 2024 7000705", Sex: "M"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bird.LoftID = ""
+	name, lines := pedigreeFooter(s, bird)
+	if name != "" || len(lines) != 0 {
+		t.Fatalf("footer = %q, %v", name, lines)
+	}
+}

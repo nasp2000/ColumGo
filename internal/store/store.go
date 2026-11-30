@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite" // pure Go driver, no cgo
@@ -22,6 +23,11 @@ import (
 
 //go:embed migrations/*.sql
 var migrations embed.FS
+
+// migrateMu serialises schema initialisation inside one process. Several
+// windows can open the same fresh database at startup; without this guard two
+// connections can both read version 0 and try to apply the same migration.
+var migrateMu sync.Mutex
 
 // Store is an open database.
 type Store struct {
@@ -73,6 +79,8 @@ func (s *Store) Version() (int, error) {
 // Migrate applies every migration newer than the stored schema version, in
 // order, each inside its own transaction.
 func (s *Store) Migrate() error {
+	migrateMu.Lock()
+	defer migrateMu.Unlock()
 	current, err := s.Version()
 	if err != nil {
 		return fmt.Errorf("store: reading schema version: %w", err)

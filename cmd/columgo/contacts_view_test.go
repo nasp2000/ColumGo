@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"path/filepath"
+	"testing"
+
+	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/nasp2000/columgo/internal/i18n"
+	"github.com/nasp2000/columgo/internal/service"
+	"github.com/nasp2000/columgo/internal/store"
+)
+
+// Typical case: the seeded contact is shown, and a new contact can be added,
+// edited and removed through the buttons on the screen.
+func TestContactsViewTypical(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	w := test.NewWindow(nil)
+	db := seededDB(t)
+	v := contactsTab(w, cat, db)
+	waitDone(t, v.refresh())
+
+	rows, err := service.Contacts(db)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("seeded contacts = %+v, %v", rows, err)
+	}
+	if n, cols := v.Table.Length(); n != 2 || cols != 5 {
+		t.Fatalf("table = %dx%d, want 2x5", n, cols)
+	}
+	label := widget.NewLabel("")
+	v.Table.UpdateCell(widget.TableCellID{Row: 1, Col: 0}, label)
+	if label.Text != rows[0].Name {
+		t.Fatalf("seeded row = %q, want %q", label.Text, rows[0].Name)
+	}
+	if len(v.Loft.Options) != 2 {
+		t.Fatalf("loft options = %v", v.Loft.Options)
+	}
+
+	v.Name.SetText("Ana")
+	v.Phone.SetText("111")
+	v.Loft.SetSelectedIndex(1)
+	waitDone(t, v.save())
+	rows, err = service.Contacts(db)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("contacts after add = %+v, %v", rows, err)
+	}
+	var added store.Contact
+	for _, row := range rows {
+		if row.Name == "Ana" {
+			added = row
+		}
+	}
+	if added.ID == "" || added.Phone != "111" || added.Entity != "loft" || added.EntityID == "" {
+		t.Fatalf("added contact = %+v", added)
+	}
+	if got := v.Message.Text; got != cat.Tf("contacts.saved", "Ana") {
+		t.Fatalf("message = %q", got)
+	}
+
+	v.selectedID = added.ID
+	v.Buttons["edit"].OnTapped()
+	if v.editingID != added.ID || v.Name.Text != "Ana" || v.Loft.SelectedIndex() != 1 {
+		t.Fatalf("edit form = %q, %q, %d", v.editingID, v.Name.Text, v.Loft.SelectedIndex())
+	}
+	v.Role.SetText("vet")
+	waitDone(t, v.save())
+	rows, err = service.Contacts(db)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("contacts after edit = %+v, %v", rows, err)
+	}
+	for _, row := range rows {
+		if row.ID == added.ID && row.Role != "vet" {
+			t.Fatalf("edited contact = %+v", row)
+		}
+	}
+
+	v.selectedID = added.ID
+	waitDone(t, v.removeSelected())
+	rows, err = service.Contacts(db)
+	if err != nil || len(rows) != 1 || rows[0].ID != v.rows[0].ID {
+		t.Fatalf("contacts after remove = %+v, %v", rows, err)
+	}
+}
+
+// Limit case: an empty address book shows only the header, a general contact
+// needs no loft, and edit/remove without a selection explain what to do.
+func TestContactsViewLimits(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	w := test.NewWindow(nil)
+	db := filepath.Join(t.TempDir(), "empty.sqlite")
+	v := contactsTab(w, cat, db)
+	waitDone(t, v.refresh())
+	if n, _ := v.Table.Length(); n != 1 {
+		t.Fatalf("empty table rows = %d, want 1", n)
+	}
+	if len(v.Loft.Options) != 1 || v.Loft.Options[0] != cat.T("contacts.no.loft") {
+		t.Fatalf("empty loft options = %v", v.Loft.Options)
+	}
+	v.Buttons["edit"].OnTapped()
+	if v.Message.Text != cat.T("contacts.select.required") {
+		t.Fatalf("edit message = %q", v.Message.Text)
+	}
+	waitDone(t, v.removeSelected())
+	if v.Message.Text != cat.T("contacts.select.required") {
+		t.Fatalf("remove message = %q", v.Message.Text)
+	}
+	v.Name.SetText("Geral")
+	waitDone(t, v.save())
+	rows, err := service.Contacts(db)
+	if err != nil || len(rows) != 1 || rows[0].Entity != "" {
+		t.Fatalf("general contact = %+v, %v", rows, err)
+	}
+}
+
+// Invalid case: a blank name and a referenced contact are rejected with the
+// translated store key, and no row is lost.
+func TestContactsViewInvalid(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	w := test.NewWindow(nil)
+	db := filepath.Join(t.TempDir(), "data.sqlite")
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loft, err := s.CreateLoft(store.LoftInput{Name: "Norte"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contact, err := s.AddContact(store.ContactInput{Name: "Ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bird, err := s.CreatePigeon(store.PigeonInput{LoftID: loft.ID, Ring: "POR 2024 1234567", Sex: "M"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec(`UPDATE pigeon SET breeder_id = ? WHERE id = ?`, contact.ID, bird.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	v := contactsTab(w, cat, db)
+	waitDone(t, v.refresh())
+	v.Name.SetText("  ")
+	waitDone(t, v.save())
+	if v.Message.Text != cat.T(store.KeyContactNameRequired) {
+		t.Fatalf("blank name message = %q", v.Message.Text)
+	}
+	rows, err := service.Contacts(db)
+	if err != nil || len(rows) != 1 || rows[0].Name != "Ana" {
+		t.Fatalf("contacts after bad save = %+v, %v", rows, err)
+	}
+	v.selectedID = contact.ID
+	waitDone(t, v.removeSelected())
+	if v.Message.Text != cat.Tf(store.KeyContactInUse, "1") {
+		t.Fatalf("in-use message = %q", v.Message.Text)
+	}
+	rows, err = service.Contacts(db)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("referenced contact was removed: %+v, %v", rows, err)
+	}
+}

@@ -213,9 +213,10 @@ func TestEntityValidationRejectsBadWrites(t *testing.T) {
 func TestValidationKeysAreTranslated(t *testing.T) {
 	keys := []string{
 		KeyLoftNameRequired, KeyLoftNotEmpty, KeyLoftMissing,
-		KeyContactNameRequired, KeyContactEntityMissing,
+		KeyContactNameRequired, KeyContactEntityMissing, KeyContactMissing, KeyContactInUse,
 		KeyRingRequired, KeyRingInvalid, KeyRingDuplicate,
 		KeySexInvalid, KeyPrecisionInvalid, KeyPigeonMissing, KeyStatusInvalid,
+		KeyGenerationsInvalid, KeyTreeDirectionInvalid,
 		KeyAttachmentTypeInvalid, KeyAttachmentEntity, KeyAttachmentName,
 		KeyAttachmentMIME, KeyAttachmentEmpty, KeyAttachmentLarge,
 		KeyAttachmentMissing, KeyAttachmentInUse, KeyPhotoNotImage,

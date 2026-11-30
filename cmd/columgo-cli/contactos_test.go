@@ -164,7 +164,7 @@ func TestContactosRejectBadInput(t *testing.T) {
 		want string
 	}{
 		{"no subcommand", nil, "uso: columgo-cli contactos"},
-		{"unknown subcommand", []string{"edit"}, "subcomando desconhecido"},
+		{"unknown subcommand", []string{"renomear"}, "subcomando desconhecido"},
 		{"add without name", []string{"add", "--db", db}, "O nome do contacto é obrigatório"},
 		{"add unknown loft", []string{"add", "--db", db, "--nome", "Ana", "--pombal", "ausente"}, "Pombal não encontrado"},
 		{"add extra argument", []string{"add", "--db", db, "--nome", "Ana", "extra"}, "uso: columgo-cli contactos add"},
@@ -199,7 +199,11 @@ func TestContactosKeysTranslated(t *testing.T) {
 		"cli.flag.email", "cli.flag.morada", "cli.flag.notas",
 		"cli.args.contactos", "cli.contactos.subcommand", "cli.args.contactos.add",
 		"cli.contactos.header", "cli.contactos.row", "cli.contactos.count",
-		"cli.contactos.added", store.KeyContactNameRequired, store.KeyContactEntityMissing,
+		"cli.contactos.added", "cli.flag.id", "cli.contacto.required",
+		"cli.args.contactos.edit", "cli.args.contactos.remove",
+		"cli.contactos.edited", "cli.contactos.removed",
+		store.KeyContactNameRequired, store.KeyContactEntityMissing,
+		store.KeyContactMissing, store.KeyContactInUse,
 	}
 	for _, lang := range i18n.Languages {
 		cat := i18n.New(lang)
@@ -208,5 +212,206 @@ func TestContactosKeysTranslated(t *testing.T) {
 				t.Errorf("%s: missing translation for %q", lang, key)
 			}
 		}
+	}
+	for _, lang := range i18n.Languages {
+		usage := i18n.New(lang).T("cli.usage")
+		for _, word := range []string{"contactos edit", "contactos remove"} {
+			if !strings.Contains(usage, word) {
+				t.Errorf("%s: usage is missing %q", lang, word)
+			}
+		}
+	}
+}
+
+// Typical case: edit changes only the named fields, can move the contact to
+// another loft, and remove deletes it from the database.
+func TestContactosEditAndRemoveTypical(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "data.sqlite")
+	addLoft(t, db, "Norte")
+	addLoft(t, db, "Sul")
+	var out bytes.Buffer
+	if err := contactosCommand([]string{
+		"add", "--db", db, "--nome", "Ana", "--pombal", "Norte",
+		"--funcao", "vet", "--telefone", "111", "--email", "ana@example.pt",
+		"--morada", "Rua A", "--notas", "nota",
+	}, catalog(), &out); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.AllContacts()
+	if err != nil || len(all) != 1 {
+		t.Fatalf("contacts = %+v, %v", all, err)
+	}
+	id := all[0].ID
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := contactosCommand([]string{
+		"edit", "--db", db, "--id", id, "--nome", "Maria",
+		"--funcao", "owner", "--telefone", "222", "--pombal", "Sul",
+	}, catalog(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Maria") || !strings.Contains(out.String(), id) {
+		t.Fatalf("edit confirmation = %q", out.String())
+	}
+	s, err = store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetContact(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lofts, err := s.ListLofts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sulID := ""
+	for _, l := range lofts {
+		if l.Name == "Sul" {
+			sulID = l.ID
+		}
+	}
+	if got.Name != "Maria" || got.Role != "owner" || got.Phone != "222" ||
+		got.Entity != "loft" || got.EntityID != sulID ||
+		got.Email != "ana@example.pt" || got.Address != "Rua A" || got.Notes != "nota" {
+		t.Fatalf("edited contact = %+v", got)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := contactosCommand([]string{"remove", "--db", db, "--id", id}, catalog(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Maria") {
+		t.Fatalf("remove confirmation = %q", out.String())
+	}
+	if got := rowCount(t, db, "contact"); got != 0 {
+		t.Fatalf("contact rows after remove = %d", got)
+	}
+}
+
+// Boundary case: an edit without field flags is a no-op, an empty --pombal
+// clears the loft link, duplicate names remain distinct and the last removal
+// empties the table.
+func TestContactosEditRemoveBoundary(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "data.sqlite")
+	addLoft(t, db, "Norte")
+	var out bytes.Buffer
+	for _, name := range []string{"Ana", "Ana"} {
+		if err := contactosCommand([]string{
+			"add", "--db", db, "--nome", name, "--pombal", "Norte", "--telefone", "111",
+		}, catalog(), &out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.AllContacts()
+	if err != nil || len(all) != 2 {
+		t.Fatalf("contacts = %+v, %v", all, err)
+	}
+	first := all[0]
+	second := all[1]
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := contactosCommand([]string{"edit", "--db", db, "--id", first.ID}, catalog(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := contactosCommand([]string{
+		"edit", "--db", db, "--id", first.ID, "--pombal=", "--telefone=",
+	}, catalog(), &out); err != nil {
+		t.Fatal(err)
+	}
+	s, err = store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetContact(first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Entity != "" || got.EntityID != "" || got.Phone != "" || got.Name != "Ana" {
+		t.Fatalf("cleared contact = %+v", got)
+	}
+	stillBound, err := s.GetContact(second.ID)
+	if err != nil || stillBound.EntityID == "" {
+		t.Fatalf("second contact = %+v, %v", stillBound, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{first.ID, second.ID} {
+		if err := contactosCommand([]string{"remove", "--db", db, "--id", id}, catalog(), &out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := rowCount(t, db, "contact"); got != 0 {
+		t.Fatalf("contact rows after both removals = %d", got)
+	}
+}
+
+// Invalid case: missing ids, unknown ids, extra arguments, unknown lofts,
+// blank names and a missing database all fail without touching the table.
+func TestContactosEditRemoveRejectBadInput(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "data.sqlite")
+	addLoft(t, db, "Norte")
+	var out bytes.Buffer
+	if err := contactosCommand([]string{"add", "--db", db, "--nome", "Ana"}, catalog(), &out); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.AllContacts()
+	if err != nil || len(all) != 1 {
+		t.Fatalf("contacts = %+v, %v", all, err)
+	}
+	id := all[0].ID
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	missingDB := filepath.Join(dir, "missing.sqlite")
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"edit without id", []string{"edit", "--db", db}, "O ID do contacto é obrigatório"},
+		{"remove without id", []string{"remove", "--db", db}, "O ID do contacto é obrigatório"},
+		{"edit unknown id", []string{"edit", "--db", db, "--id", "ausente"}, "Contacto não encontrado"},
+		{"remove unknown id", []string{"remove", "--db", db, "--id", "ausente"}, "Contacto não encontrado"},
+		{"edit extra argument", []string{"edit", "--db", db, "--id", id, "extra"}, "uso: columgo-cli contactos edit"},
+		{"remove extra argument", []string{"remove", "--db", db, "--id", id, "extra"}, "uso: columgo-cli contactos remove"},
+		{"edit blank name", []string{"edit", "--db", db, "--id", id, "--nome", " "}, "O nome do contacto é obrigatório"},
+		{"edit unknown loft", []string{"edit", "--db", db, "--id", id, "--pombal", "ausente"}, "Pombal não encontrado"},
+		{"edit missing database", []string{"edit", "--db", missingDB, "--id", id}, "base de dados não encontrada"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out.Reset()
+			err := contactosCommand(tc.args, catalog(), &out)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+			if out.Len() != 0 {
+				t.Errorf("partial output = %q", out.String())
+			}
+		})
+	}
+	if got := rowCount(t, db, "contact"); got != 1 {
+		t.Fatalf("contact rows after invalid input = %d, want 1", got)
 	}
 }

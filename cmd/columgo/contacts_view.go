@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"errors"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/nasp2000/columgo/internal/i18n"
+	"github.com/nasp2000/columgo/internal/service"
+	"github.com/nasp2000/columgo/internal/store"
+)
+
+// ContactsView lists the stored address book and edits it through the real
+// store. Widgets are exported so headless tests can assert the rendered rows.
+type ContactsView struct {
+	Content fyne.CanvasObject
+	Table   *widget.Table
+	Name    *widget.Entry
+	Role    *widget.Entry
+	Phone   *widget.Entry
+	Email   *widget.Entry
+	Address *widget.Entry
+	Notes   *widget.Entry
+	Loft    *widget.Select
+	Message *widget.Label
+	Buttons map[string]*widget.Button
+
+	w          fyne.Window
+	cat        *i18n.Catalog
+	dbPath     string
+	rows       []store.Contact
+	lofts      []store.Loft
+	header     []string
+	selectedID string
+	editingID  string
+}
+
+func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView {
+	v := &ContactsView{
+		w: w, cat: cat, dbPath: dbPath,
+		header: []string{
+			cat.T("contacts.column.name"), cat.T("contacts.column.role"),
+			cat.T("contacts.column.phone"), cat.T("contacts.column.email"),
+			cat.T("contacts.column.loft"),
+		},
+		Buttons: map[string]*widget.Button{},
+	}
+	v.Name = widget.NewEntry()
+	v.Role = widget.NewEntry()
+	v.Phone = widget.NewEntry()
+	v.Email = widget.NewEntry()
+	v.Address = widget.NewEntry()
+	v.Notes = widget.NewEntry()
+	v.Name.SetPlaceHolder(cat.T("contacts.field.name"))
+	v.Role.SetPlaceHolder(cat.T("contacts.field.role"))
+	v.Phone.SetPlaceHolder(cat.T("contacts.field.phone"))
+	v.Email.SetPlaceHolder(cat.T("contacts.field.email"))
+	v.Address.SetPlaceHolder(cat.T("contacts.field.address"))
+	v.Notes.SetPlaceHolder(cat.T("contacts.field.notes"))
+	v.Loft = widget.NewSelect([]string{cat.T("contacts.no.loft")}, func(string) {})
+	v.Message = widget.NewLabel("")
+	v.Message.Wrapping = fyne.TextWrapWord
+
+	v.Table = widget.NewTable(
+		func() (int, int) { return len(v.rows) + 1, len(v.header) },
+		func() fyne.CanvasObject { return widget.NewLabel("") },
+		func(id widget.TableCellID, o fyne.CanvasObject) {
+			label := o.(*widget.Label)
+			if id.Row == 0 {
+				label.TextStyle = fyne.TextStyle{Bold: true}
+				label.SetText(v.header[id.Col])
+				return
+			}
+			label.TextStyle = fyne.TextStyle{}
+			label.SetText(v.cell(id.Row-1, id.Col))
+		},
+	)
+	v.Table.SetColumnWidth(0, 150)
+	v.Table.SetColumnWidth(1, 120)
+	v.Table.SetColumnWidth(2, 110)
+	v.Table.SetColumnWidth(3, 190)
+	v.Table.SetColumnWidth(4, 130)
+	v.Table.SetRowHeight(0, 34)
+	v.Table.OnSelected = func(id widget.TableCellID) {
+		if id.Row > 0 && id.Row <= len(v.rows) {
+			v.selectedID = v.rows[id.Row-1].ID
+		}
+	}
+
+	v.Buttons["new"] = widget.NewButton(cat.T("contacts.new"), func() { v.clearForm() })
+	v.Buttons["edit"] = widget.NewButton(cat.T("contacts.edit"), func() { v.editSelected() })
+	v.Buttons["save"] = widget.NewButton(cat.T("contacts.save"), func() { v.save() })
+	v.Buttons["remove"] = widget.NewButton(cat.T("contacts.remove"), func() { v.removeSelected() })
+
+	title := widget.NewLabelWithStyle(cat.T("contacts.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	form := container.NewVBox(
+		widget.NewForm(
+			widget.NewFormItem(cat.T("contacts.field.name"), v.Name),
+			widget.NewFormItem(cat.T("contacts.field.role"), v.Role),
+			widget.NewFormItem(cat.T("contacts.field.phone"), v.Phone),
+			widget.NewFormItem(cat.T("contacts.field.email"), v.Email),
+			widget.NewFormItem(cat.T("contacts.field.loft"), v.Loft),
+			widget.NewFormItem(cat.T("contacts.field.address"), v.Address),
+			widget.NewFormItem(cat.T("contacts.field.notes"), v.Notes),
+		),
+		container.NewHBox(v.Buttons["new"], v.Buttons["edit"], v.Buttons["save"], v.Buttons["remove"]),
+		v.Message,
+	)
+	top := container.NewVBox(title, widget.NewSeparator())
+	v.Content = container.NewPadded(container.NewBorder(top, form, nil, nil, v.Table))
+	v.refresh()
+	return v
+}
+
+func (v *ContactsView) cell(row, col int) string {
+	if row < 0 || row >= len(v.rows) {
+		return ""
+	}
+	contact := v.rows[row]
+	switch col {
+	case 0:
+		return contact.Name
+	case 1:
+		return contact.Role
+	case 2:
+		return contact.Phone
+	case 3:
+		return contact.Email
+	case 4:
+		if contact.Entity != "loft" {
+			return ""
+		}
+		for _, loft := range v.lofts {
+			if loft.ID == contact.EntityID {
+				return loft.Name
+			}
+		}
+		return ""
+	default:
+		return ""
+	}
+}
+
+// load reads contacts and lofts off the window goroutine.
+func (v *ContactsView) load() ([]store.Contact, []store.Loft, error) {
+	rows, err := service.Contacts(v.dbPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	lofts, err := service.Lofts(v.dbPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	return rows, lofts, nil
+}
+
+func (v *ContactsView) apply(rows []store.Contact, lofts []store.Loft) {
+	v.rows = rows
+	v.lofts = lofts
+	options := []string{v.cat.T("contacts.no.loft")}
+	for _, loft := range lofts {
+		options = append(options, loft.Name)
+	}
+	v.Loft.Options = options
+	v.Loft.Refresh()
+	v.Table.Refresh()
+}
+
+// refresh reloads the table and the loft selector and closes the channel after
+// the widgets show the result.
+func (v *ContactsView) refresh() <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		rows, lofts, err := v.load()
+		fyne.Do(func() {
+			if err == nil {
+				v.apply(rows, lofts)
+			}
+			close(done)
+		})
+	}()
+	return done
+}
+
+func (v *ContactsView) clearForm() {
+	v.Name.SetText("")
+	v.Role.SetText("")
+	v.Phone.SetText("")
+	v.Email.SetText("")
+	v.Address.SetText("")
+	v.Notes.SetText("")
+	v.Loft.SetSelectedIndex(0)
+	v.selectedID = ""
+	v.editingID = ""
+	v.Message.SetText("")
+}
+
+func (v *ContactsView) selected() *store.Contact {
+	for i := range v.rows {
+		if v.rows[i].ID == v.selectedID {
+			return &v.rows[i]
+		}
+	}
+	return nil
+}
+
+func (v *ContactsView) editSelected() {
+	contact := v.selected()
+	if contact == nil {
+		v.Message.SetText(v.cat.T("contacts.select.required"))
+		return
+	}
+	v.Name.SetText(contact.Name)
+	v.Role.SetText(contact.Role)
+	v.Phone.SetText(contact.Phone)
+	v.Email.SetText(contact.Email)
+	v.Address.SetText(contact.Address)
+	v.Notes.SetText(contact.Notes)
+	index := 0
+	if contact.Entity == "loft" {
+		for i, loft := range v.lofts {
+			if loft.ID == contact.EntityID {
+				index = i + 1
+			}
+		}
+	}
+	v.Loft.SetSelectedIndex(index)
+	v.editingID = contact.ID
+	v.Message.SetText("")
+}
+
+func (v *ContactsView) input() store.ContactInput {
+	in := store.ContactInput{
+		Name: v.Name.Text, Role: v.Role.Text, Phone: v.Phone.Text,
+		Email: v.Email.Text, Address: v.Address.Text, Notes: v.Notes.Text,
+	}
+	if index := v.Loft.SelectedIndex(); index > 0 && index <= len(v.lofts) {
+		in.Entity = "loft"
+		in.EntityID = v.lofts[index-1].ID
+	}
+	return in
+}
+
+func (v *ContactsView) showError(err error) {
+	v.Message.SetText(service.ErrorText(v.cat, err))
+	dialog.ShowError(errors.New(service.ErrorText(v.cat, err)), v.w)
+}
+
+// save adds a new contact or replaces the edited one, then reloads the table.
+func (v *ContactsView) save() <-chan struct{} {
+	done := make(chan struct{})
+	in := v.input()
+	editing := v.editingID
+	go func() {
+		var err error
+		if editing != "" {
+			err = service.UpdateContact(v.dbPath, editing, in)
+		} else {
+			_, err = service.AddContact(v.dbPath, in)
+		}
+		var rows []store.Contact
+		var lofts []store.Loft
+		if err == nil {
+			rows, lofts, err = v.load()
+		}
+		fyne.Do(func() {
+			if err != nil {
+				v.showError(err)
+			} else {
+				v.apply(rows, lofts)
+				v.clearForm()
+				v.Message.SetText(v.cat.Tf("contacts.saved", in.Name))
+			}
+			close(done)
+		})
+	}()
+	return done
+}
+
+// removeSelected deletes the selected contact after checking it is referenced
+// nowhere; the store refuses to delete history-bearing rows.
+func (v *ContactsView) removeSelected() <-chan struct{} {
+	done := make(chan struct{})
+	id := v.selectedID
+	if id == "" {
+		v.Message.SetText(v.cat.T("contacts.select.required"))
+		close(done)
+		return done
+	}
+	go func() {
+		name := ""
+		for _, row := range v.rows {
+			if row.ID == id {
+				name = row.Name
+			}
+		}
+		err := service.DeleteContact(v.dbPath, id)
+		var rows []store.Contact
+		var lofts []store.Loft
+		if err == nil {
+			rows, lofts, err = v.load()
+		}
+		fyne.Do(func() {
+			if err != nil {
+				v.showError(err)
+			} else {
+				v.apply(rows, lofts)
+				v.clearForm()
+				v.Message.SetText(v.cat.Tf("contacts.removed", name))
+			}
+			close(done)
+		})
+	}()
+	return done
+}

@@ -114,6 +114,8 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 		container.NewTabItemWithIcon(cat.T("nav.pigeons"), theme.ListIcon(), pigeonsTab(cat, dbPath).Content),
 		container.NewTabItemWithIcon(cat.T("nav.pedigree"), theme.DocumentIcon(), pedigreeTab(w, cat, dbPath).Content),
 		container.NewTabItemWithIcon(cat.T("nav.races"), theme.CalendarIcon(), ui.NewRacesTab(w, cat, dbPath).Content),
+		container.NewTabItemWithIcon(cat.T("nav.contacts"), theme.AccountIcon(), contactsTab(w, cat, dbPath).Content),
+		container.NewTabItemWithIcon(cat.T("nav.family.tree"), theme.GridIcon(), familyTreeTab(w, cat, dbPath).Content),
 		container.NewTabItemWithIcon(cat.T("nav.settings"), theme.SettingsIcon(), settingsTab(w, a, cat, onLang)),
 	)
 	tabs.SetTabLocation(container.TabLocationTop)

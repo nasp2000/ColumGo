@@ -6,6 +6,7 @@ package main
 
 import (
 	"bufio"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -1365,6 +1366,10 @@ func contactosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return contactosListCommand(args[1:], cat, out)
 	case "add":
 		return contactosAddCommand(args[1:], cat, out)
+	case "edit":
+		return contactosEditCommand(args[1:], cat, out)
+	case "remove":
+		return contactosRemoveCommand(args[1:], cat, out)
 	default:
 		return errors.New(cat.Tf("cli.contactos.subcommand", args[0]))
 	}
@@ -1418,27 +1423,92 @@ func contactosListCommand(args []string, cat *i18n.Catalog, out io.Writer) error
 	return nil
 }
 
+// contactFields are the flags shared by adding and editing a contact.
+type contactFields struct {
+	db      *string
+	id      *string
+	name    *string
+	loft    *string
+	role    *string
+	phone   *string
+	email   *string
+	address *string
+	notes   *string
+}
+
+func newContactFlagSet(name string, cat *i18n.Catalog) (*flag.FlagSet, contactFields) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	return fs, contactFields{
+		db:      fs.String("db", "", cat.T("cli.flag.db")),
+		id:      fs.String("id", "", cat.T("cli.flag.id")),
+		name:    fs.String("nome", "", cat.T("cli.flag.nome.contacto")),
+		loft:    fs.String("pombal", "", cat.T("cli.flag.pombal")),
+		role:    fs.String("funcao", "", cat.T("cli.flag.funcao")),
+		phone:   fs.String("telefone", "", cat.T("cli.flag.telefone")),
+		email:   fs.String("email", "", cat.T("cli.flag.email")),
+		address: fs.String("morada", "", cat.T("cli.flag.morada")),
+		notes:   fs.String("notas", "", cat.T("cli.flag.notas")),
+	}
+}
+
+func (f contactFields) input() store.ContactInput {
+	return store.ContactInput{
+		Name: *f.name, Role: *f.role, Phone: *f.phone,
+		Email: *f.email, Address: *f.address, Notes: *f.notes,
+	}
+}
+
+// applyNamed overwrites only the fields the caller actually passed.
+func (f contactFields) applyNamed(set map[string]bool, in *store.ContactInput) {
+	if set["nome"] {
+		in.Name = *f.name
+	}
+	if set["funcao"] {
+		in.Role = *f.role
+	}
+	if set["telefone"] {
+		in.Phone = *f.phone
+	}
+	if set["email"] {
+		in.Email = *f.email
+	}
+	if set["morada"] {
+		in.Address = *f.address
+	}
+	if set["notas"] {
+		in.Notes = *f.notes
+	}
+}
+
+// resolveEntity keeps the CLI's rule: a named loft binds the contact to it,
+// an explicitly empty --pombal makes it a general address book entry.
+func (f contactFields) resolveEntity(s *store.Store, cat *i18n.Catalog, in *store.ContactInput) error {
+	value := strings.TrimSpace(*f.loft)
+	if value == "" {
+		in.Entity, in.EntityID = "", ""
+		return nil
+	}
+	id, err := loftByValue(s, value, cat)
+	if err != nil {
+		return err
+	}
+	in.Entity, in.EntityID = "loft", id
+	return nil
+}
+
 func contactosAddCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
-	fs := flag.NewFlagSet("contactos add", flag.ContinueOnError)
-	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
-	nameFlag := fs.String("nome", "", cat.T("cli.flag.nome.contacto"))
-	loftFlag := fs.String("pombal", "", cat.T("cli.flag.pombal"))
-	roleFlag := fs.String("funcao", "", cat.T("cli.flag.funcao"))
-	phoneFlag := fs.String("telefone", "", cat.T("cli.flag.telefone"))
-	emailFlag := fs.String("email", "", cat.T("cli.flag.email"))
-	addressFlag := fs.String("morada", "", cat.T("cli.flag.morada"))
-	notesFlag := fs.String("notas", "", cat.T("cli.flag.notas"))
+	fs, f := newContactFlagSet("contactos add", cat)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
 		return errors.New(cat.T("cli.args.contactos.add"))
 	}
-	dbPath, err := existingDB(*dbFlag, cat)
+	dbPath, err := existingDB(*f.db, cat)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(*nameFlag) == "" {
+	if strings.TrimSpace(*f.name) == "" {
 		return errors.New(cat.T(store.KeyContactNameRequired))
 	}
 	s, err := store.Open(dbPath)
@@ -1446,21 +1516,105 @@ func contactosAddCommand(args []string, cat *i18n.Catalog, out io.Writer) error 
 		return err
 	}
 	defer s.Close()
-	entity, entityID := "", ""
-	if value := strings.TrimSpace(*loftFlag); value != "" {
-		entity = "loft"
-		entityID, err = loftByValue(s, value, cat)
-		if err != nil {
-			return err
-		}
+	in := f.input()
+	if err := f.resolveEntity(s, cat, &in); err != nil {
+		return err
 	}
-	c, err := s.AddContact(store.ContactInput{
-		Name: *nameFlag, Entity: entity, EntityID: entityID, Role: *roleFlag,
-		Phone: *phoneFlag, Email: *emailFlag, Address: *addressFlag, Notes: *notesFlag,
-	})
+	c, err := s.AddContact(in)
 	if err != nil {
 		return storeError(cat, err)
 	}
 	fmt.Fprintf(out, cat.T("cli.contactos.added"), c.Name, c.ID)
+	return nil
+}
+
+func contactosEditCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs, f := newContactFlagSet("contactos edit", cat)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.contactos.edit"))
+	}
+	dbPath, err := existingDB(*f.db, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*f.id) == "" {
+		return errors.New(cat.T("cli.contacto.required"))
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	existing, err := s.GetContact(*f.id)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New(cat.T(store.KeyContactMissing))
+		}
+		return err
+	}
+	in := store.ContactInput{
+		Name: existing.Name, Entity: existing.Entity, EntityID: existing.EntityID,
+		Role: existing.Role, Phone: existing.Phone, Email: existing.Email,
+		Address: existing.Address, Notes: existing.Notes,
+	}
+	set := make(map[string]bool)
+	fs.Visit(func(flag *flag.Flag) { set[flag.Name] = true })
+	f.applyNamed(set, &in)
+	delete(set, "id")
+	delete(set, "db")
+	if set["pombal"] {
+		if err := f.resolveEntity(s, cat, &in); err != nil {
+			return err
+		}
+	} else {
+		in.Entity, in.EntityID = existing.Entity, existing.EntityID
+	}
+	if err := s.UpdateContact(existing.ID, in); err != nil {
+		return storeError(cat, err)
+	}
+	updated, err := s.GetContact(existing.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, cat.T("cli.contactos.edited"), updated.Name, updated.ID)
+	return nil
+}
+
+func contactosRemoveCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
+	fs := flag.NewFlagSet("contactos remove", flag.ContinueOnError)
+	dbFlag := fs.String("db", "", cat.T("cli.flag.db"))
+	idFlag := fs.String("id", "", cat.T("cli.flag.id"))
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New(cat.T("cli.args.contactos.remove"))
+	}
+	dbPath, err := existingDB(*dbFlag, cat)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(*idFlag) == "" {
+		return errors.New(cat.T("cli.contacto.required"))
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	existing, err := s.GetContact(*idFlag)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errors.New(cat.T(store.KeyContactMissing))
+		}
+		return err
+	}
+	if err := s.DeleteContact(existing.ID); err != nil {
+		return storeError(cat, err)
+	}
+	fmt.Fprintf(out, cat.T("cli.contactos.removed"), existing.Name)
 	return nil
 }

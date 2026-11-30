@@ -73,7 +73,7 @@ func pedigreeFooter(s *store.Store, bird *store.Pigeon) (string, []string) {
 		loftName = loft.Name
 	}
 	contacts := []string{}
-	if rows, err := s.Contacts(store.AttachmentPigeon, bird.ID); err == nil {
+	if rows, err := s.Contacts(store.AttachmentLoft, bird.LoftID); err == nil {
 		for _, c := range rows {
 			line := c.Name
 			if c.Phone != "" {

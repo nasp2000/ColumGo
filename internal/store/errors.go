@@ -10,6 +10,8 @@ const (
 	KeyLoftMissing          = "store.loft.missing"
 	KeyContactNameRequired  = "store.contact.name.required"
 	KeyContactEntityMissing = "store.contact.entity.missing"
+	KeyContactMissing       = "store.contact.missing"
+	KeyContactInUse         = "store.contact.in.use"
 	KeyRingRequired         = "store.ring.required"
 	KeyRingInvalid          = "store.ring.invalid"
 	KeyRingDuplicate        = "store.ring.duplicate"
@@ -21,6 +23,7 @@ const (
 	KeyPigeonParentSelf     = "store.pigeon.parent.self"
 	KeyPigeonParentCycle    = "store.pigeon.parent.cycle"
 	KeyGenerationsInvalid   = "store.generations.invalid"
+	KeyTreeDirectionInvalid = "store.tree.direction.invalid"
 	KeyStatusInvalid        = "store.status.invalid"
 
 	KeySeasonNameRequired = "store.season.name.required"

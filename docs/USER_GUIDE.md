@@ -64,8 +64,9 @@ folder if you prefer a portable copy.
 
 ## First run and language
 
-The window opens with five tabs: dashboard, pigeons, pedigree, races and
-settings. Portuguese (Portugal) and the light theme are the defaults. In
+The window opens with seven tabs: dashboard, pigeons, pedigree, races,
+contacts, family tree and settings. Portuguese (Portugal) and the light theme
+are the defaults. In
 **Definições**, choose *English* to switch the whole interface, including the
 documents, or *Escuro* to change the theme; both choices are remembered. The
 same screen shows the data directory. The **Amostras** menu loads the sample
@@ -87,6 +88,30 @@ The same document is available without a window:
 ```sh
 columgo-cli pdf --out exports/pedigree.pdf --template pedigree-4 --generations 4
 ```
+
+## Contacts and family tree
+
+The **Contactos** tab lists the stored address book. Fill the form and press
+*Guardar* to add a contact, or select a row, press *Editar* and save to update
+it. *Remover* deletes the selected contact; a contact referenced as a breeder,
+owner or transfer party is kept so the records stay intact. A contact can be
+bound to a loft through the *Pombal* selector; the pedigree footer reads the
+loft's contacts, so their name, phone and email reach the A4 document.
+
+The same operations are available headlessly:
+
+```sh
+columgo-cli contactos list [--pombal loft] [--db path]
+columgo-cli contactos add --nome NAME [--pombal loft] [--db path]
+columgo-cli contactos edit --id ID [--nome name] [--pombal loft] [--db path]
+columgo-cli contactos remove --id ID [--db path]
+```
+
+The **Árvore** tab picks a stored pigeon, a direction (ancestors or
+descendants) and 3 to 6 generations. *Carregar* reads the rows from the
+database; the tree expands by generation and the selected bird is shown above
+it. The same data is available with `columgo-cli pombos arvore --anilha ANILHA
+--geracoes N --direcao asc|desc|ambas`.
 
 ## Backup and restore
 

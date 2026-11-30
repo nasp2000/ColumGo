@@ -2,7 +2,10 @@
 
 package store
 
-import "time"
+import (
+	"strconv"
+	"time"
+)
 
 // Loft is one pigeon loft. Optional text fields are empty strings rather
 // than nulls when read back.
@@ -237,4 +240,78 @@ func (s *Store) Contacts(entity, entityID string) ([]Contact, error) {
 		out = append(out, *c)
 	}
 	return out, rows.Err()
+}
+
+// UpdateContact replaces the editable fields of an existing contact. A
+// contact for a loft must keep naming an existing one.
+func (s *Store) UpdateContact(id string, in ContactInput) error {
+	name, err := required(in.Name, KeyContactNameRequired)
+	if err != nil {
+		return err
+	}
+	if in.Entity == "loft" {
+		found, err := s.exists("loft", in.EntityID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return invalid(KeyContactEntityMissing, in.EntityID)
+		}
+	}
+	result, err := s.db.Exec(`UPDATE contact SET name=?, entity=?, entity_id=?,
+		role=?, phone=?, email=?, address=?, notes=? WHERE id=?`,
+		name, in.Entity, in.EntityID, in.Role, in.Phone, in.Email,
+		in.Address, in.Notes, id)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return invalid(KeyContactMissing, id)
+	}
+	return nil
+}
+
+// DeleteContact removes an unreferenced contact. A contact used as a breeder,
+// owner or transfer party is kept so history is not silently rewritten.
+func (s *Store) DeleteContact(id string) error {
+	found, err := s.exists("contact", id)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return invalid(KeyContactMissing, id)
+	}
+	queries := []string{
+		`SELECT count(*) FROM pigeon WHERE breeder_id = ?`,
+		`SELECT count(*) FROM pigeon WHERE owner_id = ?`,
+		`SELECT count(*) FROM transfer WHERE from_contact = ?`,
+		`SELECT count(*) FROM transfer WHERE to_contact = ?`,
+	}
+	references := 0
+	for _, query := range queries {
+		var n int
+		if err := s.db.QueryRow(query, id).Scan(&n); err != nil {
+			return err
+		}
+		references += n
+	}
+	if references > 0 {
+		return invalid(KeyContactInUse, strconv.Itoa(references))
+	}
+	result, err := s.db.Exec(`DELETE FROM contact WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return invalid(KeyContactMissing, id)
+	}
+	return nil
 }
