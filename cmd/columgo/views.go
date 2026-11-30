@@ -7,6 +7,7 @@ import (
 	"io"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -78,6 +79,7 @@ type PigeonsView struct {
 	dbPath string
 	rows   []store.Pigeon
 	header []string
+	seq    uint64
 }
 
 func pigeonsTab(cat *i18n.Catalog, dbPath string) *PigeonsView {
@@ -162,13 +164,15 @@ func (v *PigeonsView) cell(row, col int) string {
 }
 
 // reload queries the store off the window goroutine and refreshes the table
-// only on the window goroutine.
+// only on the window goroutine. Only the newest query may update the table: a
+// slower earlier search must not overwrite the text the user is now seeing.
 func (v *PigeonsView) reload(query string) <-chan struct{} {
 	done := make(chan struct{})
+	seq := atomic.AddUint64(&v.seq, 1)
 	go func() {
 		rows, err := service.Pigeons(v.dbPath, query)
 		fyne.Do(func() {
-			if err == nil {
+			if err == nil && seq == atomic.LoadUint64(&v.seq) {
 				v.rows = rows
 				v.Table.Refresh()
 			}

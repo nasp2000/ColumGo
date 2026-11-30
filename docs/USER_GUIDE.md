@@ -110,6 +110,38 @@ files. `--print` sends the saved A4 PDF to the printer. The only embedded flyer
 template is `flyer-a4`; the command refuses a pedigree template or a template
 name that is not a flyer.
 
+## Headless MCP server
+
+`columgo-mcp` exposes the same stored data and documents to any client that
+speaks JSON-RPC 2.0 over stdin and stdout. It opens no window and adds no
+dependency. Point it at an existing database; `--lang` selects `pt-PT` (the
+default) or `en` for tool descriptions and error messages.
+
+```sh
+columgo-mcp --db path/to/data.sqlite [--lang en]
+```
+
+Write one JSON request per line and read one JSON answer per line. Discover the
+catalogue with `tools/list`, then call a tool by name:
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"overview","arguments":{}}}
+```
+
+The tools are `overview`, `lofts_list`, `pigeons_list`, `samples_load`,
+`contacts_list`, `contacts_add`, `contacts_update`, `contacts_delete`,
+`family_tree`, `photo_import`, `documents_list`, `document_pedigree` and
+`document_flyer`. `tools/list` returns the declared arguments of each one;
+rings, contact details and template names are ordinary strings, and
+`photo_import` takes the image bytes in the `data_base64` argument. Document
+tools generate and record the same A4 PDFs as the window and the CLI.
+
+A rejected operation is a normal answer with `result.isError` and a translated
+message; malformed requests use the standard JSON-RPC error codes. Batches are
+accepted as a JSON array, and notifications (requests without an id) produce no
+answer. The server does not bundle a client: any JSON-RPC client can drive it.
+
 ## Import a pigeon photo
 
 1. In the pedigree tab, choose a pigeon from the stored list and press

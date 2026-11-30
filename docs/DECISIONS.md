@@ -111,3 +111,20 @@ static headless binary keeps `CGO_ENABLED=0`; one narrow lintian override
 records that deliberate choice. The desktop entry names `Icon=columgo` and the
 committed hicolor icons are installed from `assets/icons`, so the menu icon
 resolves on a fresh system without downloads or icon generation at build time.
+
+## D16 — MCP over stdio with the standard library
+
+The headless server speaks JSON-RPC 2.0 on stdin/stdout and dispatches only
+tools that are registered explicitly with a declared argument schema. Every
+handler calls `internal/service`, so the protocol layer owns no storage, PDF
+or toolkit code and builds with `CGO_ENABLED=0`. The transport is one JSON
+value per line; batches and notifications follow the JSON-RPC rules, and tool
+failures are returned as `isError` content with catalogue text rather than raw
+store keys.
+
+Rejected: adding an MCP SDK dependency (the protocol subset used here needs no
+third-party code, and the project keeps its dependency graph small), and
+embedding an HTTP server (stdio works over SSH on the Pi and needs no port or
+network configuration). A client is deliberately not bundled: the CLI and the
+window remain the built-in interfaces, while any JSON-RPC client can use the
+same tools.

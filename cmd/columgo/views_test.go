@@ -58,6 +58,20 @@ func TestPigeonsViewReadsStore(t *testing.T) {
 	}
 }
 
+// Limit case: overlapping searches leave the newest query in the table, even
+// when an older query finishes later.
+func TestPigeonsViewKeepsNewestQuery(t *testing.T) {
+	view := pigeonsTab(i18n.New("pt-PT"), seededDB(t))
+	first := view.reload("")
+	second := view.reload("sem-tal-pombo")
+	waitDone(t, first)
+	waitDone(t, second)
+	waitDone(t, view.reload("Alcance"))
+	if rows, _ := view.Table.Length(); rows != 2 {
+		t.Fatalf("table rows = %d, want 2", rows)
+	}
+}
+
 // Typical case: the pedigree selector lists stored birds. Invalid case: an
 // empty database offers no subject and the action reports the empty state.
 func TestPedigreeViewReadsStore(t *testing.T) {

@@ -37,7 +37,9 @@ RULES = {
     "internal/store": ["fyne.io/", MODULE + "/internal/ui"],
     "internal/i18n": ["fyne.io/", MODULE + "/internal/ui"],
     "internal/platform": ["fyne.io/", MODULE + "/internal/ui"],
+    "internal/mcp": ["fyne.io/", MODULE + "/internal/ui"],
     "cmd/columgo-cli": ["fyne.io/", MODULE + "/internal/ui"],
+    "cmd/columgo-mcp": ["fyne.io/", MODULE + "/internal/ui"],
 }
 
 IMPORT_BLOCK = re.compile(r"import\s*(\((?:[^)]*)\)|\"[^\"]+\")", re.S)
@@ -83,13 +85,21 @@ def self_test() -> None:
         (root / "internal/core/bad.go").write_text(
             "package core\n\nimport (\n\t\"database/sql\"\n)\n", encoding="utf-8"
         )
+        (root / "internal/mcp").mkdir(parents=True)
+        (root / "internal/mcp/server.go").write_text(
+            "package mcp\n\nimport (\n\t\"fyne.io/fyne/v2/app\"\n)\n", encoding="utf-8"
+        )
         (root / "cmd/columgo-cli").mkdir(parents=True)
         (root / "cmd/columgo-cli/main.go").write_text(
             "package main\n\nimport (\n\t\"fyne.io/fyne/v2/app\"\n)\n", encoding="utf-8"
         )
+        (root / "cmd/columgo-mcp").mkdir(parents=True)
+        (root / "cmd/columgo-mcp/main.go").write_text(
+            "package main\n\nimport (\n\t\"fyne.io/fyne/v2/app\"\n)\n", encoding="utf-8"
+        )
         problems = check(root)
-        if len(problems) != 2:
-            raise SystemExit(f"self-test failed: expected 2 problems, got {problems}")
+        if len(problems) != 4:
+            raise SystemExit(f"self-test failed: expected 4 problems, got {problems}")
 
 
 def main() -> int:
