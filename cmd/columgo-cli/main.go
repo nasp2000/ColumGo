@@ -375,6 +375,8 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosArchiveCommand(args[1:], cat, out)
 	case "show":
 		return pombosShowCommand(args[1:], cat, out)
+	case "foto":
+		return pombosFotoCommand(args[1:], cat, out)
 	case "remove":
 		return pombosRemoveCommand(args[1:], cat, out)
 	case "parents":

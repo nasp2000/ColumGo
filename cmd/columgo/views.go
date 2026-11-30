@@ -3,6 +3,9 @@
 package main
 
 import (
+	"errors"
+	"io"
+	"path/filepath"
 	"strconv"
 
 	"fyne.io/fyne/v2"
@@ -175,10 +178,22 @@ func (v *PigeonsView) reload(query string) <-chan struct{} {
 	return done
 }
 
+// errPhotoSubject is internal only: the visible text always comes from the
+// catalogue, never from this sentinel.
+var errPhotoSubject = errors.New("photo: subject required")
+
+// photoOutcome is returned after the import worker ends so callers and tests
+// can inspect the result without reading the dialog shown to the user.
+type photoOutcome struct {
+	imported *service.PhotoImport
+	err      error
+}
+
 // PedigreeView generates the A4 document from the selected stored bird.
 type PedigreeView struct {
-	Content fyne.CanvasObject
-	Subject *widget.Select
+	Content     fyne.CanvasObject
+	Subject     *widget.Select
+	PhotoButton *widget.Button
 
 	w        fyne.Window
 	cat      *i18n.Catalog
@@ -201,6 +216,7 @@ func pedigreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *PedigreeView 
 		v.generate("print")
 	})
 	open := widget.NewButton(cat.T("common.details"), func() { v.generate("open") })
+	v.PhotoButton = widget.NewButton(cat.T("pedigree.photo.import"), func() { v.choosePhoto() })
 
 	title := widget.NewLabelWithStyle(cat.T("pedigree.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	subtitle := widget.NewLabel(cat.T("app.tagline"))
@@ -208,7 +224,7 @@ func pedigreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *PedigreeView 
 	subject := container.NewHBox(widget.NewLabel(cat.T("pedigree.subject")), v.Subject)
 	v.Content = container.NewPadded(container.NewVBox(
 		title, subtitle, widget.NewSeparator(), subject,
-		container.NewHBox(save, printBtn, open),
+		container.NewHBox(save, printBtn, open, v.PhotoButton),
 	))
 	v.refresh()
 	return v
@@ -235,6 +251,60 @@ func (v *PedigreeView) refresh() <-chan struct{} {
 					v.selected = v.byLabel[labels[0]]
 				}
 			}
+			close(done)
+		})
+	}()
+	return done
+}
+
+// choosePhoto asks for an image file for the selected ring. Selecting the
+// subject is required because the import is keyed by ring, not by table row.
+func (v *PedigreeView) choosePhoto() {
+	if v.selected == "" {
+		dialog.ShowInformation(v.cat.T("pedigree.title"), v.cat.T("pedigree.photo.required"), v.w)
+		return
+	}
+	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+		if err != nil || reader == nil {
+			return
+		}
+		path := reader.URI().Path()
+		data, readErr := io.ReadAll(reader)
+		_ = reader.Close()
+		if readErr != nil {
+			fyne.Do(func() {
+				dialog.ShowError(errors.New(service.ErrorText(v.cat, readErr)), v.w)
+			})
+			return
+		}
+		v.importPhoto(path, data)
+	}, v.w).Show()
+}
+
+// importPhoto resizes and stores a photo for the selected ring off the window
+// goroutine, then reports the outcome with a translated dialog.
+func (v *PedigreeView) importPhoto(path string, data []byte) <-chan photoOutcome {
+	done := make(chan photoOutcome, 1)
+	go func() {
+		outcome := photoOutcome{}
+		if v.selected == "" {
+			outcome.err = errPhotoSubject
+		} else {
+			outcome.imported, outcome.err = service.ImportPigeonPhoto(
+				v.dbPath, v.selected, filepath.Base(path), data)
+		}
+		fyne.Do(func() {
+			switch {
+			case errors.Is(outcome.err, errPhotoSubject):
+				dialog.ShowInformation(v.cat.T("pedigree.title"), v.cat.T("pedigree.photo.required"), v.w)
+			case outcome.err != nil:
+				dialog.ShowError(errors.New(service.ErrorText(v.cat, outcome.err)), v.w)
+			default:
+				dialog.ShowInformation(v.cat.T("pedigree.title"), v.cat.Tf("pedigree.photo.imported",
+					outcome.imported.Attachment.OriginalName, outcome.imported.Width,
+					outcome.imported.Height, outcome.imported.OutputBytes), v.w)
+			}
+			done <- outcome
 			close(done)
 		})
 	}()

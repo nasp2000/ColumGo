@@ -1,0 +1,15 @@
+{
+  "target_side": 219,
+  "print_widths_mm": [18.625, 26.0],
+  "dpi_cases": [
+    {"name": "low_at_large_box", "dpi": 200, "mm": 26.0, "want_pixels": 205},
+    {"name": "high_at_large_box", "dpi": 300, "mm": 26.0, "want_pixels": 308},
+    {"name": "high_at_small_box", "dpi": 300, "mm": 18.625, "want_pixels": 220}
+  ],
+  "size_cases": [
+    {"name": "landscape", "source_width": 1200, "source_height": 800, "want_width": 219, "want_height": 219},
+    {"name": "portrait", "source_width": 800, "source_height": 1200, "want_width": 219, "want_height": 219},
+    {"name": "square", "source_width": 900, "source_height": 900, "want_width": 219, "want_height": 219},
+    {"name": "tiny_no_upscale", "source_width": 1, "source_height": 1, "want_width": 1, "want_height": 1}
+  ]
+}

@@ -89,6 +89,28 @@ The same document is available without a window:
 columgo-cli pdf --out exports/pedigree.pdf --template pedigree-4 --generations 4
 ```
 
+## Import a pigeon photo
+
+1. In the pedigree tab, choose a pigeon from the stored list and press
+   *Importar foto*.
+2. Pick a JPEG or PNG file. A larger image is centre-cropped to a square and
+   resized to 219 × 219 pixels, then stored as JPEG beside the database. An
+   image smaller than the target is kept at its own size rather than enlarged.
+3. Press *Guardar PDF* or *Imprimir*: the subject and every ancestor with a
+   photo are drawn in their pedigree box.
+
+The import is keyed by ring, so it always updates the bird selected in the
+tab. Non-image files and files above 20 MB are rejected without changing the
+record. The stored size prints at about 214 dpi in a 26 mm box and 299 dpi in
+an 18.6 mm box, inside the 200–300 dpi target.
+
+The same import and document are available without a window:
+
+```sh
+columgo-cli pombos foto --anilha ANILHA --ficheiro CAMINHO [--db path]
+columgo-cli pombos pedigree --anilha ANILHA [--geracoes N]
+```
+
 ## Contacts and family tree
 
 The **Contactos** tab lists the stored address book. Fill the form and press

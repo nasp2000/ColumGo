@@ -15,6 +15,7 @@ import (
 	"github.com/nasp2000/columgo/internal/doc"
 	"github.com/nasp2000/columgo/internal/i18n"
 	"github.com/nasp2000/columgo/internal/platform"
+	"github.com/nasp2000/columgo/internal/service"
 	"github.com/nasp2000/columgo/internal/store"
 )
 
@@ -38,6 +39,7 @@ func pedigreeTree(s *store.Store, subject *store.Pigeon, generations int) *doc.T
 		node := &doc.Tree{Self: doc.Individual{
 			Ring: bird.Ring, Name: bird.Name, Sex: bird.Sex,
 			Strain: bird.Strain, Note: bird.Notes,
+			Photo: service.PhotoImage(s, bird.PhotoID),
 		}}
 		lineage := make(map[string]bool, len(ancestors)+1)
 		for id := range ancestors {
