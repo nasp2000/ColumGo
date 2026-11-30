@@ -179,6 +179,8 @@ jobs:
             -o dist/columgo-cli ./cmd/columgo-cli
       - name: Smoke test
         run: ./dist/columgo-cli version && ./dist/columgo-cli pdf --out dist/pedigree.pdf
+      - name: Flyer A4 validation
+        run: go test ./internal/doc ./cmd/columgo-cli -run 'Flyer' -count=1
       - name: Footprint budget
         run: python3 scripts/measure-footprint.py verify --binary dist/columgo-cli --runs 7
       - name: Package Debian arm64

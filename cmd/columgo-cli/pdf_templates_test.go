@@ -105,13 +105,15 @@ func TestListTemplates(t *testing.T) {
 	}{
 		{
 			"pt-PT",
-			"Modelos de pedigree disponíveis:\n" +
+			"Modelos de documento disponíveis:\n" +
+				"  flyer-a4 - Panfleto A4 (panfleto)\n" +
 				"  pedigree-3 - Pedigree - 3 gerações (3 gerações)\n" +
 				"  pedigree-4 - Pedigree - 4 gerações (4 gerações)\n",
 		},
 		{
 			"en",
-			"Available pedigree templates:\n" +
+			"Available document templates:\n" +
+				"  flyer-a4 - A4 flyer (flyer)\n" +
 				"  pedigree-3 - Pedigree - 3 generations (3 generations)\n" +
 				"  pedigree-4 - Pedigree - 4 generations (4 generations)\n",
 		},

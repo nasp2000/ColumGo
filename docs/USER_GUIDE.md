@@ -64,7 +64,7 @@ folder if you prefer a portable copy.
 
 ## First run and language
 
-The window opens with seven tabs: dashboard, pigeons, pedigree, races,
+The window opens with eight tabs: dashboard, pigeons, pedigree, flyer, races,
 contacts, family tree and settings. Portuguese (Portugal) and the light theme
 are the defaults. In
 **Definições**, choose *English* to switch the whole interface, including the
@@ -89,6 +89,27 @@ The same document is available without a window:
 columgo-cli pdf --out exports/pedigree.pdf --template pedigree-4 --generations 4
 ```
 
+## Generate a flyer
+
+The **Panfleto** tab picks a stored pigeon and offers *Guardar panfleto*,
+*Imprimir panfleto* and *Abrir panfleto*. The A4 sheet puts the pigeon's photo
+in the top-left corner and the loft contacts in a smaller block in the
+bottom-right corner. If no photo was imported, the box is outlined instead;
+missing contacts are simply left out. The PDF is written to `exports/flyer.pdf`
+and, like the pedigree, recorded beside the database so it appears in
+`pombos documentos` as a `panfleto`.
+
+Headlessly, the same document is generated with a declarative template:
+
+```sh
+columgo-cli pombos flyer --anilha ANILHA [--template flyer-a4] [--preview|--print] [--db path]
+```
+
+`--preview` lists the stored name, ring, details and contacts without writing
+files. `--print` sends the saved A4 PDF to the printer. The only embedded flyer
+template is `flyer-a4`; the command refuses a pedigree template or a template
+name that is not a flyer.
+
 ## Import a pigeon photo
 
 1. In the pedigree tab, choose a pigeon from the stored list and press
@@ -109,6 +130,7 @@ The same import and document are available without a window:
 ```sh
 columgo-cli pombos foto --anilha ANILHA --ficheiro CAMINHO [--db path]
 columgo-cli pombos pedigree --anilha ANILHA [--geracoes N]
+columgo-cli pombos flyer --anilha ANILHA
 ```
 
 ## Contacts and family tree

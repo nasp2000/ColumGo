@@ -91,6 +91,39 @@ func TestRecordDocumentRejectsInvalidInput(t *testing.T) {
 	}
 }
 
+// Typical and limit cases: the flyer kind is accepted with and without
+// params, and both document kinds share one listing for the same pigeon.
+func TestRecordFlyerDocument(t *testing.T) {
+	s, _ := tempDB(t)
+	id := seedDocumentBird(t, s, "POR 24 7000505")
+	for _, tc := range []struct {
+		kind   string
+		params string
+	}{
+		{DocumentFlyer, `{"template":"flyer-a4"}`},
+		{DocumentFlyer, ""},
+		{DocumentPedigree, ""},
+	} {
+		rec, err := s.RecordDocument(DocumentInput{
+			Kind: tc.kind, TemplateID: tc.kind + "-a4", EntityID: id,
+			Params: tc.params, Data: []byte("%PDF-1.4\nflyer\n"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec.Kind != tc.kind {
+			t.Fatalf("recorded kind = %q, want %q", rec.Kind, tc.kind)
+		}
+	}
+	list, err := s.Documents(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 3 {
+		t.Fatalf("documents = %d, want 3", len(list))
+	}
+}
+
 // A pigeon only sees its own documents; an empty id lists all of them.
 func TestDocumentsFilterByPigeon(t *testing.T) {
 	s, _ := tempDB(t)

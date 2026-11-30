@@ -55,6 +55,13 @@ func demoPedigreeInput() PedigreeInput {
 // fonts, alignments and vertical alignments are written by name so that an
 // accidental renumbering is visible in the golden file.
 func goldenIR(d *Document) ([]byte, error) {
+	return goldenIRWith(d, goldenElement)
+}
+
+// goldenIRWith is the same stable encoding with a caller-supplied element
+// encoder. The pedigree golden rejects images; the flyer golden records only
+// their stable geometry and pixel size, never pixels.
+func goldenIRWith(d *Document, encode func(Element) (map[string]any, error)) ([]byte, error) {
 	if d == nil {
 		return nil, errors.New("doc: nil document has no IR")
 	}
@@ -64,7 +71,7 @@ func goldenIR(d *Document) ([]byte, error) {
 	}{WidthMM: d.Page.WidthMM, HeightMM: d.Page.HeightMM}
 	elements := make([]map[string]any, 0, len(d.Elements))
 	for _, el := range d.Elements {
-		item, err := goldenElement(el)
+		item, err := encode(el)
 		if err != nil {
 			return nil, err
 		}

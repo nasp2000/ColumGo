@@ -182,9 +182,10 @@ func pdfCommand(args []string, cat *i18n.Catalog) error {
 	return nil
 }
 
-// listTemplates prints the embedded pedigree templates with their localised
-// names. Every template is parsed, so a broken embedded file is reported
-// instead of being listed as usable.
+// listTemplates prints every embedded document template with its localised
+// name. Every template is parsed, so a broken embedded file is reported instead
+// of being listed as usable. Pedigrees show their generation count; other
+// kinds show their document kind.
 func listTemplates(cat *i18n.Catalog, out io.Writer) error {
 	fmt.Fprint(out, cat.T("cli.pdf.templates"))
 	for _, id := range assets.TemplateNames() {
@@ -196,7 +197,12 @@ func listTemplates(cat *i18n.Catalog, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(out, cat.T("cli.pdf.template.entry"), id, cat.T("doc.template."+tpl.ID), tpl.Generations)
+		name := cat.T("doc.template." + tpl.ID)
+		if tpl.Kind == doc.KindPedigree {
+			fmt.Fprintf(out, cat.T("cli.pdf.template.entry"), id, name, tpl.Generations)
+		} else {
+			fmt.Fprintf(out, cat.T("cli.pdf.template.entry.kindless"), id, name, cat.T("cli.document.kind."+string(tpl.Kind)))
+		}
 	}
 	return nil
 }
@@ -393,6 +399,8 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosCOICommand(args[1:], cat, out)
 	case "pedigree":
 		return pombosPedigreeCommand(args[1:], cat, out)
+	case "flyer":
+		return pombosFlyerCommand(args[1:], cat, out)
 	case "documentos":
 		return pombosDocumentosCommand(args[1:], cat, out)
 	default:

@@ -1,0 +1,166 @@
+{
+  "page": {
+    "width_mm": 210,
+    "height_mm": 297
+  },
+  "elements": [
+    {
+      "fill": "#1f4e79",
+      "h": 0.6,
+      "kind": "rect",
+      "w": 186,
+      "x": 12,
+      "y": 28
+    },
+    {
+      "align": "left",
+      "h": 16,
+      "kind": "text",
+      "lines": [
+        {
+          "color": "#1b1b1b",
+          "font": "sans-bold",
+          "size": 22,
+          "space": 0,
+          "text": "Pombal Demo — Panfleto",
+          "wrap": false
+        }
+      ],
+      "padding": 0,
+      "valign": "top",
+      "w": 186,
+      "x": 12,
+      "y": 8
+    },
+    {
+      "h": 76,
+      "kind": "image",
+      "pixel_h": 8,
+      "pixel_w": 8,
+      "w": 76,
+      "x": 12,
+      "y": 42
+    },
+    {
+      "align": "left",
+      "h": 25.333333333333332,
+      "kind": "text",
+      "lines": [
+        {
+          "color": "#1b1b1b",
+          "font": "sans-bold",
+          "size": 14,
+          "space": 0,
+          "text": "Alcance",
+          "wrap": false
+        },
+        {
+          "color": "#6b6b6b",
+          "font": "sans",
+          "size": 9,
+          "space": 1,
+          "text": "POR 24 1234567",
+          "wrap": false
+        }
+      ],
+      "padding": 0,
+      "valign": "top",
+      "w": 102,
+      "x": 96,
+      "y": 44
+    },
+    {
+      "align": "left",
+      "h": 76,
+      "kind": "text",
+      "lines": [
+        {
+          "color": "#1b1b1b",
+          "font": "sans",
+          "size": 8.5,
+          "space": 1,
+          "text": "Voo de fundo — 500 km",
+          "wrap": true
+        },
+        {
+          "color": "#1b1b1b",
+          "font": "sans",
+          "size": 8.5,
+          "space": 1,
+          "text": "Campeão regional 2025",
+          "wrap": true
+        }
+      ],
+      "padding": 0,
+      "valign": "top",
+      "w": 102,
+      "x": 96,
+      "y": 107.8
+    },
+    {
+      "align": "left",
+      "h": 34,
+      "kind": "text",
+      "lines": [
+        {
+          "color": "#6b6b6b",
+          "font": "sans-bold",
+          "size": 5.5,
+          "space": 0,
+          "text": "Contactos",
+          "wrap": false
+        }
+      ],
+      "padding": 0,
+      "valign": "top",
+      "w": 88,
+      "x": 110,
+      "y": 240
+    },
+    {
+      "align": "right",
+      "h": 29.7,
+      "kind": "text",
+      "lines": [
+        {
+          "color": "#1b1b1b",
+          "font": "sans",
+          "size": 5.5,
+          "space": 0.6,
+          "text": "Pombal Demo",
+          "wrap": true
+        },
+        {
+          "color": "#1b1b1b",
+          "font": "sans",
+          "size": 5.5,
+          "space": 0.6,
+          "text": "demo@example.pt",
+          "wrap": true
+        },
+        {
+          "color": "#1b1b1b",
+          "font": "sans",
+          "size": 5.5,
+          "space": 0.6,
+          "text": "+351 910 000 000",
+          "wrap": true
+        }
+      ],
+      "padding": 0,
+      "valign": "top",
+      "w": 88,
+      "x": 110,
+      "y": 244.3
+    },
+    {
+      "color": "#c9c9c9",
+      "kind": "line",
+      "width": 0.2,
+      "x1": 12,
+      "x2": 198,
+      "y1": 280,
+      "y2": 280
+    }
+  ]
+}

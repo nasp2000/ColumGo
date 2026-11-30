@@ -37,10 +37,10 @@ func TestShellIncludesRacesTab(t *testing.T) {
 	if !found {
 		t.Fatalf("tabs = %v, want %q", tabTexts(tabs), want)
 	}
-	if len(tabs.Items) != 7 {
-		t.Fatalf("tabs = %d, want 7", len(tabs.Items))
+	if len(tabs.Items) != 8 {
+		t.Fatalf("tabs = %d, want 8", len(tabs.Items))
 	}
-	for _, want := range []string{cat.T("nav.contacts"), cat.T("nav.family.tree")} {
+	for _, want := range []string{cat.T("nav.flyer"), cat.T("nav.contacts"), cat.T("nav.family.tree")} {
 		found = false
 		for _, item := range tabs.Items {
 			if item.Text == want {

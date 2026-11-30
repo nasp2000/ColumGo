@@ -13,8 +13,12 @@ import (
 	"time"
 )
 
-// DocumentPedigree is the only generated document kind in this phase.
-const DocumentPedigree = "pedigree"
+// Generated document kinds. Both are A4 PDFs recorded against one pigeon;
+// the layout engine and the store treat them identically apart from the kind.
+const (
+	DocumentPedigree = "pedigree"
+	DocumentFlyer    = "flyer"
+)
 
 // Document is a generated file recorded against one pigeon. Path is relative
 // to the folder that holds the database, so the whole folder stays portable.
@@ -64,7 +68,7 @@ func (s *Store) DocumentPath(d *Document) string {
 // table never points at a missing document.
 func (s *Store) RecordDocument(in DocumentInput) (*Document, error) {
 	kind := strings.TrimSpace(in.Kind)
-	if kind != DocumentPedigree {
+	if kind != DocumentPedigree && kind != DocumentFlyer {
 		return nil, invalid(KeyDocumentKindInvalid, kind)
 	}
 	template := strings.TrimSpace(in.TemplateID)

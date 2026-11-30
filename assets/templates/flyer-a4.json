@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "kind": "flyer",
+  "id": "flyer-a4",
+  "name": "Panfleto A4",
+  "page": {
+    "size": "A4",
+    "orientation": "portrait",
+    "margin_mm": 12
+  },
+  "layout": {
+    "header_mm": 30,
+    "footer_y_mm": 282,
+    "photo": {
+      "x_mm": 12,
+      "y_mm": 42,
+      "w_mm": 76,
+      "h_mm": 76
+    },
+    "detail": {
+      "x_mm": 96,
+      "y_mm": 44,
+      "w_mm": 102
+    },
+    "contact": {
+      "x_mm": 110,
+      "y_mm": 240,
+      "w_mm": 88,
+      "h_mm": 34
+    }
+  },
+  "fonts": {
+    "title_size": 22,
+    "name_size": 14,
+    "ring_size": 9,
+    "detail_size": 8.5,
+    "contact_size": 5.5,
+    "footer_size": 5.5
+  },
+  "colours": {
+    "ink": "#1b1b1b",
+    "muted": "#6b6b6b",
+    "accent": "#1f4e79",
+    "rule": "#c9c9c9"
+  },
+  "options": {
+    "max_details": 8,
+    "max_contacts": 5
+  }
+}

@@ -8,19 +8,31 @@ import (
 	"regexp"
 )
 
+// Kind names the document family a template describes. A template supplies
+// values only; the composer for its kind owns the layout logic.
+type Kind string
+
+const (
+	KindPedigree Kind = "pedigree"
+	KindFlyer    Kind = "flyer"
+)
+
 // Template is a validated document template: its identity, page metadata and
-// the printable style it carries. The composition code owns the pedigree
-// logic; a template only supplies values.
+// the printable style it carries. Pedigree templates fill Style; flyer
+// templates fill Flyer.
 type Template struct {
 	ID          string
+	Kind        Kind
 	Generations int
 	PageSize    string
 	Orientation string
 	Style       Style
+	Flyer       FlyerStyle
 }
 
 type templateMeta struct {
 	Schema      int    `json:"schema"`
+	Kind        string `json:"kind"`
 	ID          string `json:"id"`
 	Generations int    `json:"generations"`
 	Page        struct {
@@ -46,25 +58,46 @@ func ParseTemplate(raw []byte) (Template, error) {
 	if !templateIDPattern.MatchString(meta.ID) {
 		return Template{}, fmt.Errorf("doc: invalid template id %q", meta.ID)
 	}
-	if meta.Generations < 3 || meta.Generations > 6 {
-		return Template{}, fmt.Errorf("doc: template generations %d outside 3..6", meta.Generations)
-	}
 	if meta.Page.Size != "A4" {
 		return Template{}, fmt.Errorf("doc: unsupported template page size %q", meta.Page.Size)
 	}
 	if meta.Page.Orientation != "portrait" {
 		return Template{}, fmt.Errorf("doc: unsupported template orientation %q", meta.Page.Orientation)
 	}
-	style, err := LoadStyle(raw)
-	if err != nil {
-		return Template{}, err
+	kind := Kind(meta.Kind)
+	if kind == "" {
+		kind = KindPedigree
 	}
-	style.Generations = meta.Generations
-	return Template{
+	base := Template{
 		ID:          meta.ID,
+		Kind:        kind,
 		Generations: meta.Generations,
 		PageSize:    meta.Page.Size,
 		Orientation: meta.Page.Orientation,
-		Style:       style,
-	}, nil
+	}
+	switch kind {
+	case KindPedigree:
+		if meta.Generations < 3 || meta.Generations > 6 {
+			return Template{}, fmt.Errorf("doc: template generations %d outside 3..6", meta.Generations)
+		}
+		style, err := LoadStyle(raw)
+		if err != nil {
+			return Template{}, err
+		}
+		style.Generations = meta.Generations
+		base.Style = style
+		return base, nil
+	case KindFlyer:
+		if meta.Generations != 0 {
+			return Template{}, fmt.Errorf("doc: flyer template must not declare generations")
+		}
+		style, err := LoadFlyerStyle(raw)
+		if err != nil {
+			return Template{}, err
+		}
+		base.Flyer = style
+		return base, nil
+	default:
+		return Template{}, fmt.Errorf("doc: unknown template kind %q", meta.Kind)
+	}
 }
