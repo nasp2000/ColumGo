@@ -204,6 +204,7 @@ type PedigreeView struct {
 	dbPath   string
 	selected string
 	byLabel  map[string]string
+	ready    <-chan struct{}
 }
 
 func pedigreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *PedigreeView {
@@ -230,14 +231,21 @@ func pedigreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *PedigreeView 
 		title, subtitle, widget.NewSeparator(), subject,
 		container.NewHBox(save, printBtn, open, v.PhotoButton),
 	))
-	v.refresh()
+	v.ready = v.refresh()
 	return v
 }
 
-// refresh fills the subject selector from the birds in the database.
+// refresh fills the subject selector from the birds in the database. Each
+// call waits for the previous one, so the initial load cannot outlive a later
+// refresh or a caller that closes the database right after waiting.
 func (v *PedigreeView) refresh() <-chan struct{} {
+	previous := v.ready
 	done := make(chan struct{})
+	v.ready = done
 	go func() {
+		if previous != nil {
+			<-previous
+		}
 		rows, err := service.Pigeons(v.dbPath, "")
 		fyne.Do(func() {
 			if err == nil {
