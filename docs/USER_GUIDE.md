@@ -65,13 +65,16 @@ folder if you prefer a portable copy.
 ## First run and language
 
 The window opens with five tabs: dashboard, pigeons, pedigree, races and
-settings. Portuguese (Portugal) is the default. In **Definições**, choose
-*English* to switch the whole interface, including the documents; the choice is
-remembered. The same screen shows the data directory and the light/dark theme.
+settings. Portuguese (Portugal) and the light theme are the defaults. In
+**Definições**, choose *English* to switch the whole interface, including the
+documents, or *Escuro* to change the theme; both choices are remembered. The
+same screen shows the data directory. The **Amostras** menu loads the sample
+loft, family and contacts into the database; the counters and tables then read
+those stored rows. It refuses to run on a database that already holds records.
 
 ## Generate a pedigree
 
-1. Open the **Genealogia** tab.
+1. Open the **Genealogia** tab and choose a pigeon from the stored list.
 2. Choose *Guardar PDF* to write the document, or *Imprimir* to send it to the
    printer.
 

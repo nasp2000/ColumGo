@@ -45,6 +45,10 @@ jobs:
         run: |
           python3 scripts/check-neutral.py --self-test
           python3 scripts/check-neutral.py
+      - name: Footprint guard self-test
+        run: |
+          python3 scripts/measure-footprint.py --self-test
+          python3 scripts/measure-footprint.py check --record docs/measurements.json
       - name: Windows package contract
         run: |
           python3 scripts/package-windows.py --self-test
@@ -175,6 +179,8 @@ jobs:
             -o dist/columgo-cli ./cmd/columgo-cli
       - name: Smoke test
         run: ./dist/columgo-cli version && ./dist/columgo-cli pdf --out dist/pedigree.pdf
+      - name: Footprint budget
+        run: python3 scripts/measure-footprint.py verify --binary dist/columgo-cli --runs 7
       - name: Package Debian arm64
         run: |
           mkdir -p dist/deb

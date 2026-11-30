@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "commit": "8b8919a2544024587dbe5253fbd515d566802d1b",
+  "host": {
+    "os": "Linux",
+    "arch": "aarch64",
+    "go": ""
+  },
+  "budgets": {
+    "startup_ms": 2000,
+    "peak_rss_bytes": 314572800,
+    "binary_bytes_linux_arm64": 83886080,
+    "binary_bytes_windows_amd64": 94371840
+  },
+  "binary_bytes": 11141280,
+  "targets": {
+    "startup": {
+      "command": "columgo-cli version",
+      "runs": 7,
+      "samples_ms": [
+        6.758,
+        6.451,
+        6.711,
+        6.535,
+        6.816,
+        6.5,
+        6.656
+      ],
+      "median_ms": 6.656,
+      "peak_rss_bytes": 14544896
+    },
+    "pdf-demo": {
+      "command": "columgo-cli pdf --demo",
+      "runs": 7,
+      "samples_ms": [
+        39.358,
+        40.184,
+        40.083,
+        39.742,
+        39.359,
+        39.559,
+        40.0
+      ],
+      "median_ms": 39.742,
+      "peak_rss_bytes": 17199104
+    }
+  }
+}
