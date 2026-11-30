@@ -1,29 +1,37 @@
-# LEIA-ME — ColumGo para Windows
+# LEIA-ME — ColumGo portátil
 
-O pacote contém `ColumGo.exe` (janela) e `columgo-cli.exe` (linha de comandos).
-Não há instalador, registo, serviço, conta nem ligação à Internet. Pode copiar
-os ficheiros para qualquer pasta e executá-los a partir daí.
+O pacote contém a janela (`ColumGo.exe` no Windows, `columgo` no Raspberry Pi)
+e a linha de comandos (`columgo-cli.exe` / `columgo`). Não há instalador,
+registo, serviço, conta nem ligação à Internet. Pode copiar a pasta inteira
+para onde quiser, incluindo um disco USB.
 
 ## Arranque sem administrador
 
-Faça duplo clique em `ColumGo.exe`. Não é pedida elevação de privilégios e não
-aparece uma consola: o programa abre diretamente a janela. Para usar a linha de
-comandos, abra uma consola na pasta do pacote e execute
-`columgo-cli.exe --help`.
+No Windows, faça duplo clique em `ColumGo.exe`: não é pedida elevação de
+privilégios e não aparece uma consola. No Raspberry Pi, execute `./columgo`.
+Para usar a linha de comandos, abra uma consola na pasta do pacote e execute
+`columgo-cli.exe --help` ou `./columgo-cli --help`.
 
 ## Diretório de dados
 
-Sem configuração, os dados ficam em `%LOCALAPPDATA%\ColumGo` da sua conta.
-Aí são criadas as pastas `database/` (SQLite), `media/`, `exports/`,
-`backups/` e `logs/`. A base de dados nunca é copiada enquanto está aberta.
-Para transportar tudo, copie essa pasta com a aplicação fechada.
+O ficheiro vazio `columgo.portable` já vem no pacote, ao lado dos executáveis.
+Por isso os dados são criados na primeira utilização em `ColumGoData/` dentro
+dessa mesma pasta, sem qualquer configuração. Aí aparecem `database/` (SQLite),
+`media/`, `exports/`, `backups/` e `logs/`. O pacote e os dados viajam juntos.
+
+Se retirar o ficheiro `columgo.portable`, a aplicação passa a usar o diretório
+por utilizador: `%LOCALAPPDATA%\ColumGo` no Windows ou
+`$XDG_DATA_HOME/columgo` (por omissão `~/.local/share/columgo`) no Linux.
+Volte a colocar o ficheiro ao lado do executável para recuperar o modo portátil.
+Feche sempre a aplicação antes de copiar a base de dados.
 
 ## Modo portátil
 
-Crie um ficheiro vazio chamado `columgo.portable` ao lado de `ColumGo.exe`.
-A partir daí, a aplicação passa a guardar os dados em `ColumGoData/` na mesma
-pasta do executável. Assim, o pacote e os dados viajam juntos num disco USB.
-Retire o ficheiro para voltar ao diretório `%LOCALAPPDATA%\ColumGo`.
+Não é preciso criar nem editar nada: basta manter `columgo.portable` ao lado do
+executável. A pasta `ColumGoData/` é criada no primeiro arranque e é o único
+sítio onde a cópia portátil escreve. Para transportar tudo, copie a pasta com a
+aplicação fechada. Para voltar ao modo por utilizador, retire o ficheiro
+marcador.
 
 ## Backup e restauro
 
@@ -37,5 +45,5 @@ confirmação. Guarde uma cópia fora do computador.
 
 Os documentos são gerados em A4 (595 × 842 pt) com fontes incorporadas. Na
 **Genealogia** use **Guardar PDF** ou **Imprimir**; nos **Concursos** use
-**Gerar relatório**. O ficheiro fica em `exports/`. Imprima a 100 % de escala,
-sem ajustar à página, para respeitar as margens do documento.
+**Gerar relatório**. O ficheiro fica em `exports/` dentro do diretório de dados.
+Imprima a 100 % de escala, sem ajustar à página, para respeitar as margens.

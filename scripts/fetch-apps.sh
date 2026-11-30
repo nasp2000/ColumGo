@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: MIT
 #
 # Download the artefacts of the latest green CI run into the applications
-# folder. The Windows artefact is a fixed-manifest zip; the Linux artefact is
-# a plain folder. Usage: scripts/fetch-apps.sh [run-id]
+# folder. Both platforms publish a fixed-manifest portable zip with the marker
+# already inside; it is extracted and verified before anything is installed.
+# Usage: scripts/fetch-apps.sh [run-id]
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -21,10 +22,14 @@ if [ -z "$run" ] || [ "$run" = "null" ]; then
 fi
 
 case "$(uname -s)-$(uname -m)" in
-  Linux-aarch64) pattern='ColumGo-linux-arm64' ;;
-  Linux-x86_64)  pattern='ColumGo-linux-arm64' ;;
-  *)             pattern='ColumGo-windows-amd64' ;;
+  Linux-*) pattern='ColumGo-linux-arm64*'; platform='linux-arm64' ;;
+  *)       pattern='ColumGo-windows-amd64'; platform='windows' ;;
 esac
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "python3 is required to unpack the portable package" >&2
+  exit 1
+fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -32,16 +37,16 @@ trap 'rm -rf "$tmp"' EXIT
 echo "run $run -> $tmp"
 gh run download "$run" --repo "$REPO" --dir "$tmp" --pattern "$pattern"
 
-root="$tmp/$pattern"
-if compgen -G "$root/*.zip" >/dev/null; then
-  if ! command -v python3 >/dev/null 2>&1; then
-    echo "python3 is required to unpack the Windows package" >&2
-    exit 1
-  fi
-  for archive in "$root"/*.zip; do
-    python3 "$here/package-windows.py" extract --zip "$archive" --dir "$tmp/extract"
-  done
-  root="$tmp/extract"
+root="$tmp/extract"
+found=0
+while IFS= read -r archive; do
+  python3 "$here/package-portable.py" --platform "$platform" extract \
+    --zip "$archive" --dir "$root"
+  found=$((found + 1))
+done < <(find "$tmp" -type f -name '*.zip' | sort)
+if [ "$found" -eq 0 ]; then
+  echo "no portable zip found in $pattern" >&2
+  exit 1
 fi
 
 mkdir -p "$APPS"
@@ -54,13 +59,16 @@ for file in "$root"/*; do
       echo "installed $APPS/$(basename "$file")"
       installed=$((installed + 1))
       ;;
-    *.pdf)
-      cp "$file" "$APPS/columgo-sample-pedigree.pdf"
-      ;;
   esac
 done
 
 if [ "$installed" -eq 0 ]; then
   echo "no executable found in $pattern" >&2
   exit 1
+fi
+
+sample="$(find "$tmp" -type f -name 'pedigree.pdf' | head -1)"
+if [ -n "$sample" ]; then
+  cp "$sample" "$APPS/columgo-sample-pedigree.pdf"
+  echo "installed $APPS/columgo-sample-pedigree.pdf"
 fi

@@ -10,18 +10,21 @@ and no background service.
 
 ## Where the data lives
 
-By default the data directory is created by the operating system:
+The published zip archives carry an empty file named `columgo.portable` beside
+the executables. On the first run that marker makes ColumGo create a
+`ColumGoData/` folder in the same directory, so the application and its data
+travel together on a USB stick. Nothing has to be configured.
+
+If the marker is removed, the operating system selects a per-user directory:
 
 - Windows: `%LOCALAPPDATA%\ColumGo`
-- Linux / Raspberry Pi: `~/.local/share/columgo`
+- Linux / Raspberry Pi: `$XDG_DATA_HOME/columgo` (by default
+  `~/.local/share/columgo`)
 
-Inside it you find `database/`, `media/`, `exports/`, `backups/` and `logs/`.
-The SQLite database is `database/columgo.sqlite`; photographs and other files
-are stored under `media/` and referenced from the database.
-
-To carry the application and its data on a USB stick, copy the executable and
-create an empty file named `columgo.portable` next to it. The data then lives
-in `ColumGoData/` beside the executable, and the whole folder travels together.
+Inside the data directory you find `database/`, `media/`, `exports/`,
+`backups/` and `logs/`. The SQLite database is `database/columgo.sqlite`;
+photographs and other files are stored under `media/` and referenced from the
+database. Put the marker back beside the executable to resume portable mode.
 
 ## Install on Windows
 
@@ -58,9 +61,13 @@ package installs:
 Start it from the desktop menu or with `columgo`. Remove it with
 `sudo apt remove columgo`; the data directory is left untouched.
 
-The separate `ColumGo-linux-arm64` artefact holds the two executables and a
-sample PDF without an installer: extract it and run `./columgo` from that
-folder if you prefer a portable copy.
+The separate `ColumGo-linux-arm64-zip` artefact holds the two executables, the
+`columgo.portable` marker and the Portuguese readme, with no installer and no
+`sudo`: extract it and run `./columgo` from that folder. The data directory is
+created beside the binaries on the first run. CI checks this by extracting the
+zip into a clean home, starting the CLI and confirming `ColumGoData/exports`.
+The plain `ColumGo-linux-arm64` artefact keeps the two executables and a sample
+PDF for direct use.
 
 ## First run and language
 

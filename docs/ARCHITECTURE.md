@@ -81,12 +81,14 @@ event, so a pedigree of six generations never freezes the interface.
 
 Windows 10/11 amd64 and Linux arm64: the same build serves the Raspberry Pi 4
 and the Raspberry Pi 5 with a 64-bit system.
-The Windows build is cross-compiled with the MinGW toolchain in CI; the
-Raspberry Pi build runs on the device. The Windows job writes a fixed-manifest
-zip (`ColumGo-windows-amd64-<sha8>.zip`) with both executables and
-[LEIA-ME.md](../LEIA-ME.md). `scripts/package-windows.py` builds and checks it;
-the graphical executable is verified to use the Windows GUI subsystem and to
-carry embedded resources, and toolchain runtime DLL imports are rejected.
+Both jobs publish a fixed-manifest portable zip with the two executables, the
+empty `columgo.portable` marker and [LEIA-ME.md](../LEIA-ME.md), so the data is
+created beside the binaries on first use. `scripts/package-portable.py` builds
+and checks both archives: the Windows executable is verified to use the GUI
+subsystem and to carry embedded resources, with toolchain runtime DLL imports
+rejected; the arm64 executable is checked for an AArch64 ELF header and the
+extracted zip is started on a clean home to confirm `ColumGoData/exports`. The
+Debian package remains an optional, separately verified installation path.
 
 ## Quality gates
 

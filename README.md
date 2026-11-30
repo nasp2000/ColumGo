@@ -8,8 +8,9 @@ the race results in a local database, and turns them into print-ready A4
 sheets: pedigrees, certificates and records.
 
 - **Offline.** No account, no subscription, no telemetry, no network calls.
-- **Portable.** One executable per platform, no installer and no administrator
-  rights. Put `columgo.portable` next to it and the data travels with it.
+- **Portable.** Fixed-manifest archives per platform, no installer and no
+  administrator rights. Each archive carries `columgo.portable`, so the data is
+  created beside the executable and travels with it.
 - **Portuguese first.** The interface ships in Portuguese (Portugal) with an
   English option, and so do the documents.
 - **Honest numbers.** Speeds are metres per minute from metres and minutes;
@@ -60,12 +61,13 @@ system (arm64). The same build runs on both boards.
 ## Windows
 
 CI publishes `ColumGo-windows-amd64-<sha8>.zip` with `ColumGo.exe`,
-`columgo-cli.exe` and a Portuguese [LEIA-ME.md](LEIA-ME.md) at the root of the
-archive. Copy the extracted files anywhere and double-click `ColumGo.exe`:
-there is no installer, no DLL beside it, no administrator prompt and no console
-window. It carries the pigeon icon and a per-monitor DPI manifest. To keep your
-data on the same USB stick, create an empty file named `columgo.portable` next
-to it.
+`columgo-cli.exe`, the empty `columgo.portable` marker and a Portuguese
+[LEIA-ME.md](LEIA-ME.md) at the root of the archive. Copy the extracted files
+anywhere and double-click `ColumGo.exe`: there is no installer, no DLL beside
+it, no administrator prompt and no console window. It carries the pigeon icon
+and a per-monitor DPI manifest. The marker makes the first run create
+`ColumGoData/` beside the executable, so the whole folder can travel on a USB
+stick.
 
 ## Raspberry Pi (arm64)
 
@@ -78,8 +80,12 @@ sudo apt install ./columgo_0.1.0+<sha8>_arm64.deb
 
 It installs `/usr/bin/columgo`, `/usr/bin/columgo-cli`, a desktop entry and the
 manual pages. The package is built on CI from the native arm64 executables;
-nothing is compiled on the board. The plain `ColumGo-linux-arm64` artefact
-keeps the two portable binaries for anyone who prefers not to install.
+nothing is compiled on the board. For a copy with no installation at all, use
+`ColumGo-linux-arm64-zip` (`ColumGo-linux-arm64-<sha8>.zip`) instead: it holds
+the two binaries, `columgo.portable` and the same [LEIA-ME.md](LEIA-ME.md). CI
+extracts it onto a clean home, starts the CLI and checks that `ColumGoData/` is
+created beside the executable. The plain `ColumGo-linux-arm64` artefact keeps
+the two binaries for direct use.
 
 ## Licence
 

@@ -49,10 +49,11 @@ jobs:
         run: |
           python3 scripts/measure-footprint.py --self-test
           python3 scripts/measure-footprint.py check --record docs/measurements.json
-      - name: Windows package contract
+      - name: Portable package contract
         run: |
-          python3 scripts/package-windows.py --self-test
-          python3 scripts/package-windows.py check-readme --file LEIA-ME.md
+          python3 scripts/package-portable.py --self-test
+          python3 scripts/package-portable.py --platform windows check-readme --file LEIA-ME.md
+          python3 scripts/package-portable.py --platform linux-arm64 check-readme --file LEIA-ME.md
       - name: Debian package contract
         run: python3 scripts/package-deb.py --self-test
       - name: Tests
@@ -134,15 +135,16 @@ jobs:
             -o dist/columgo-cli.exe ./cmd/columgo-cli
       - name: Package and check portable zip
         run: |
-          python3 scripts/package-windows.py make \
+          python3 scripts/package-portable.py --platform windows make \
             --exe dist/ColumGo.exe \
             --cli dist/columgo-cli.exe \
             --readme LEIA-ME.md \
             --sha "$GITHUB_SHA" \
             --out "dist/ColumGo-windows-amd64-${GITHUB_SHA::8}.zip"
-          python3 scripts/package-windows.py check \
+          python3 scripts/package-portable.py --platform windows check \
             --zip "dist/ColumGo-windows-amd64-${GITHUB_SHA::8}.zip" \
             --exe dist/ColumGo.exe
+          unzip -l "dist/ColumGo-windows-amd64-${GITHUB_SHA::8}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: ColumGo-windows-amd64
@@ -183,6 +185,28 @@ jobs:
         run: go test ./internal/doc ./cmd/columgo-cli -run 'Flyer' -count=1
       - name: Footprint budget
         run: python3 scripts/measure-footprint.py verify --binary dist/columgo-cli --runs 7
+      - name: Package and check portable zip
+        run: |
+          python3 scripts/package-portable.py --platform linux-arm64 make \
+            --exe dist/columgo \
+            --cli dist/columgo-cli \
+            --readme LEIA-ME.md \
+            --sha "$GITHUB_SHA" \
+            --out "dist/ColumGo-linux-arm64-${GITHUB_SHA::8}.zip"
+          python3 scripts/package-portable.py --platform linux-arm64 check \
+            --zip "dist/ColumGo-linux-arm64-${GITHUB_SHA::8}.zip" \
+            --exe dist/columgo
+          unzip -l "dist/ColumGo-linux-arm64-${GITHUB_SHA::8}.zip"
+      - name: Portable smoke on a clean home
+        run: |
+          extracted="$(mktemp -d)"
+          python3 scripts/package-portable.py --platform linux-arm64 extract \
+            --zip "dist/ColumGo-linux-arm64-${GITHUB_SHA::8}.zip" \
+            --dir "$extracted"
+          python3 scripts/package-portable.py --platform linux-arm64 smoke --dir "$extracted"
+          test -f "$extracted/columgo.portable"
+          test -d "$extracted/ColumGoData"
+          test -s "$extracted/ColumGoData/exports/pedigree-demo.pdf"
       - name: Package Debian arm64
         run: |
           mkdir -p dist/deb
@@ -216,6 +240,11 @@ jobs:
           test -x "$root/usr/bin/columgo"
           "$root/usr/bin/columgo-cli" version
           "$root/usr/bin/columgo-cli" pdf --out "$root/pedigree.pdf"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ColumGo-linux-arm64-zip
+          path: dist/ColumGo-linux-arm64-*.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: ColumGo-linux-arm64

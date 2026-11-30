@@ -16,12 +16,24 @@ import (
 // to the executable, the data lives beside the executable too.
 const PortableMarker = "columgo.portable"
 
-// DataDir returns the directory that holds the database and media.
+// DataDir returns the directory that holds the database and media. A marker
+// beside the executable wins over the per-user location, so a portable archive
+// keeps every byte beside the binaries without a setup step.
 func DataDir() (string, error) {
-	if dir, ok := portableDir(); ok {
+	exe, err := os.Executable()
+	if err != nil {
+		exe = ""
+	}
+	return dataDir(exe, runtime.GOOS)
+}
+
+// dataDir is the testable core of DataDir: the executable path and the target
+// operating system are supplied so both layouts can be checked on any host.
+func dataDir(exe, goos string) (string, error) {
+	if dir, ok := portableDir(exe); ok {
 		return filepath.Join(dir, "ColumGoData"), nil
 	}
-	if runtime.GOOS == "windows" {
+	if goos == "windows" {
 		base := os.Getenv("LOCALAPPDATA")
 		if base == "" {
 			base = os.Getenv("APPDATA")
@@ -83,13 +95,13 @@ func Print(path string) error {
 	}
 }
 
-func portableDir() (string, bool) {
-	exe, err := os.Executable()
-	if err != nil {
+func portableDir(exe string) (string, bool) {
+	if exe == "" {
 		return "", false
 	}
 	dir := filepath.Dir(exe)
-	if _, err := os.Stat(filepath.Join(dir, PortableMarker)); err != nil {
+	info, err := os.Stat(filepath.Join(dir, PortableMarker))
+	if err != nil || !info.Mode().IsRegular() {
 		return "", false
 	}
 	return dir, true
