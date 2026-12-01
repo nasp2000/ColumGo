@@ -131,3 +131,44 @@ embedding an HTTP server (stdio works over SSH on the Pi and needs no port or
 network configuration). A client is deliberately not bundled: the CLI and the
 window remain the built-in interfaces, while any JSON-RPC client can use the
 same tools.
+
+## D17 — Pedigree legacy metadata: origin and phenotype
+
+Evidence: static REA T50 dossiers
+(`/home/nasp/Code/rea-work/damoen/demoen/dossier-demoen.md`,
+`/home/nasp/Code/rea-work/damoen/setup/dossier-setup.md`), the T55 proposal
+(`/home/nasp/Code/rea-work/T55-pedigree-columgo.md`), and the decision fixture
+`docs/reference/pedigree-legacy-fixture.csv` (6 rows: 3 linked, 3 text-only;
+every value mapped to a current destination or marked pending). The legacy FoxPro
+DBF headers inspected by T55 show `PAIS`, `PAIS_PAI`, `PAIS_MAE` in
+`pombo.DBF`/`ninho.DBF`, free-text `PAI`/`MAE`, phenotype tables
+`RACAS/CORES/OLHOS/PENAS/ASAS/ASPEC/CONST/SITUAC`, and a flattened pedigree
+table `bkped.dbf`.
+
+Decision:
+
+- **Origin country is optional per pigeon.** It records where the bird comes
+  from, distinct from ring country (`ring_country`) and loft country
+  (`loft.country`). When a parent is a linked pigeon record, its origin is
+  derived from that record; no duplicated source of truth.
+- **`sire_origin` and `dam_origin` are optional text fields only when no linked
+  bird exists.** If `sire_id`/`dam_id` is present, the origin is derived from the
+  linked record and the text origin field is not used. Unknown parents remain
+  empty links, never placeholder birds, consistent with D3/DATA_MODEL "Unknown
+  parents are empty links, not placeholder rows".
+- **Phenotype uses catalogue-controlled values.** Race, colour, eyes, feather,
+  wing, aspect/constitution and status map to i18n/catalogue lists, not imported
+  legacy lookup tables. Legacy free text that cannot be mapped is preserved in
+  `notes` with its original field name; it is not silently dropped.
+
+Rejected alternatives:
+
+- Flattened pedigree table (`bkped.dbf` shape) or race results inside the pigeon
+  row (`PROVA1..8`): duplicates normalised data and conflicts with immutable
+  race history (`DATA_MODEL` race results rule).
+- Placeholder bird records for unknown parents: creates false identity and
+  breaks pedigree integrity/COI assumptions.
+- Importing legacy DBF lookup tables as product tables: couples the model to a
+  FoxPro artefact and bypasses i18n/catalogue control.
+- Network/installer/runtime artefacts from the inspected installers: out of
+  scope, not product behaviour evidence.

@@ -1,0 +1,7 @@
+caso,PAI,MAE,PAIS,PAIS_PAI,PAIS_MAE,RACAS,CORES,OLHOS,PENAS,ASAS,ASPEC,destino_columgo,estado
+ligado,PT-2024-123456,PT-2023-654321,POR,POR,BEL,FUNDO,AZUL,LARANJA,LISA,NORMAL,TIPO,pigeon.sire_id/dam_id -> registo ligado; ring_country/origens derivadas do pai/mãe; fenótipo via catálogo i18n; texto livre antigo -> notes,mapeável
+ligado,BE-2022-111111,NL-2022-222222,POR,BEL,HOL,MEIO_FUNDO,PEDRES,PEROLA,LISA,NORMAL,TIPO,igual: ligação por sire_id/dam_id; PAIS_* deriváveis; fenótipo catálogo,mapeável
+ligado,ES-2021-333333,PT-2021-444444,ESP,ESP,POR,VELOCIDADE,VERMELHO,VERMELHO,LISA,NORMAL,TIPO,igual: ligação por sire_id/dam_id; PAIS_* deriváveis; fenótipo catálogo,mapeável
+so_texto,Alemanha - linha desconhecida,,POR,ALE,,FUNDO,PRETO,TOURO,LISA,NORMAL,,sem sire_id/dam_id; sire_origin/dam_origin texto opcional; dam_origin vazio fica pendente/desconhecido; fenótipo catálogo; ASPEC vazio pendente,parcial
+so_texto,,Mãe comprada - sem anilha,,,POR,,CASTANHO,,,,,sem ligações; sire_origin/dam_origin texto; PAIS_* texto; campos fenótipo vazios pendentes; cor catálogo ou notes,parcial
+so_texto,Pai importado,Mãe importada,POR,FRA,FRA,GRAN_FUNDO,AZUL_BARRADO,LARANJA,LISA,NORMAL,TIPO,sem sire_id/dam_id; sire_origin/dam_origin obrigatoriamente preservados como texto; origens PAIS_* preservadas; fenótipo catálogo,mapeável
