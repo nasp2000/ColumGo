@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -36,6 +37,7 @@ type FamilyTreeView struct {
 	Selected    *widget.Label
 	Message     *widget.Label
 	Load        *widget.Button
+	Search      *widget.Entry
 
 	w        fyne.Window
 	cat      *i18n.Catalog
@@ -47,6 +49,7 @@ type FamilyTreeView struct {
 	template string
 	dragging string
 	dragPos  fyne.Position
+	seq      uint64
 	boot     <-chan struct{}
 	ready    <-chan struct{}
 }
@@ -63,6 +66,9 @@ func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeV
 			v.Generations.SetSelectedIndex(i)
 		}
 	}
+	v.Search = widget.NewEntry()
+	v.Search.SetPlaceHolder(cat.T("tree.search"))
+	v.Search.OnChanged = func(query string) { v.search(query) }
 	v.Header = widget.NewLabel("")
 	v.Selected = widget.NewLabel("")
 	v.Message = widget.NewLabel("")
@@ -110,7 +116,7 @@ func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeV
 	)
 
 	sideTitle := widget.NewLabelWithStyle(cat.T("tree.list"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	side := container.NewBorder(sideTitle, nil, nil, nil, v.List)
+	side := container.NewBorder(container.NewVBox(sideTitle, v.Search), nil, nil, nil, v.List)
 	body := container.NewHSplit(side, v.Tree)
 	body.SetOffset(0.28)
 
@@ -156,6 +162,23 @@ func (v *FamilyTreeView) refreshSubjects() <-chan struct{} {
 				<-loading
 			}
 		}
+		close(done)
+	}()
+	return done
+}
+
+// search narrows the left list without touching the displayed tree. The
+// newest query wins even when an earlier database read finishes later.
+func (v *FamilyTreeView) search(query string) <-chan struct{} {
+	done := make(chan struct{})
+	seq := atomic.AddUint64(&v.seq, 1)
+	go func() {
+		rows, err := service.Pigeons(v.dbPath, query)
+		fyne.DoAndWait(func() {
+			if err == nil && seq == atomic.LoadUint64(&v.seq) {
+				v.applySubjects(rows)
+			}
+		})
 		close(done)
 	}()
 	return done

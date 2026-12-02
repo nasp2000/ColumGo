@@ -44,19 +44,36 @@ func (s *Store) SetPigeonParents(id, sireID, damID string) error {
 // assignment, so no write path can introduce a self-parent or an ancestry
 // cycle. An empty child ID means a new bird, which cannot yet be an ancestor.
 func (s *Store) validateParentLinks(childID, sireID, damID string) error {
-	for _, parentID := range []string{sireID, damID} {
-		if parentID == "" {
+	roles := []struct {
+		id  string
+		key string
+		sex string
+	}{
+		{id: sireID, key: KeyPigeonSireFemale, sex: "F"},
+		{id: damID, key: KeyPigeonDamMale, sex: "M"},
+	}
+	for _, role := range roles {
+		if role.id == "" {
 			continue
 		}
-		label, found, err := s.parentLabel(parentID)
+		label, found, err := s.parentLabel(role.id)
 		if err != nil {
 			return err
 		}
 		if !found {
-			return invalid(KeyPigeonMissing, parentID)
+			return invalid(KeyPigeonMissing, role.id)
 		}
-		if childID != "" && parentID == childID {
+		if childID != "" && role.id == childID {
 			return invalid(KeyPigeonParentSelf, label)
+		}
+		// Imported pedigrees often leave the parent sex unknown; only a
+		// known contradiction is refused, never a missing value.
+		sex, err := s.pigeonSex(role.id)
+		if err != nil {
+			return err
+		}
+		if sex == role.sex {
+			return invalid(role.key, label)
 		}
 	}
 	if childID == "" {
@@ -79,6 +96,20 @@ func (s *Store) validateParentLinks(childID, sireID, damID string) error {
 		}
 	}
 	return nil
+}
+
+// pigeonSex reads the stored sex so a sire cannot be a female and a dam
+// cannot be a male. An unknown sex is allowed.
+func (s *Store) pigeonSex(id string) (string, error) {
+	var sex sql.NullString
+	err := s.db.QueryRow(`SELECT sex FROM pigeon WHERE id = ?`, id).Scan(&sex)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return sex.String, nil
 }
 
 // parentLabel returns the readable ring of a bird, falling back to its id.

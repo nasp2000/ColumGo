@@ -145,3 +145,52 @@ func TestSetPigeonParentsRejectsIndirectCycle(t *testing.T) {
 		t.Fatalf("cycle was written: %q/%q", p.SireID, p.DamID)
 	}
 }
+
+// Typical case: a male sire and a female dam are accepted. Invalid case: the
+// roles are swapped, while an unknown parent sex stays allowed for imported
+// pedigrees.
+func TestSetPigeonParentsChecksSex(t *testing.T) {
+	s, _, _, _ := parentLinksFixture(t)
+	loft, err := s.CreateLoft(LoftInput{Name: "Sexo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	male, err := s.CreatePigeon(PigeonInput{LoftID: loft.ID, Ring: "POR 24 7100001", Sex: "M"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	female, err := s.CreatePigeon(PigeonInput{LoftID: loft.ID, Ring: "POR 24 7100002", Sex: "F"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown, err := s.CreatePigeon(PigeonInput{LoftID: loft.ID, Ring: "POR 24 7100003", Sex: "?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := s.CreatePigeon(PigeonInput{LoftID: loft.ID, Ring: "POR 24 7100004", Sex: "M"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPigeonParents(child.ID, male.ID, female.ID); err != nil {
+		t.Fatalf("correct roles rejected: %v", err)
+	}
+	if err := s.SetPigeonParents(child.ID, female.ID, male.ID); errorKey(t, err) != KeyPigeonSireFemale {
+		t.Fatalf("female sire error = %v", err)
+	}
+	if err := s.SetPigeonParents(child.ID, male.ID, male.ID); errorKey(t, err) != KeyPigeonDamMale {
+		t.Fatalf("male dam error = %v", err)
+	}
+	if err := s.SetPigeonParents(child.ID, unknown.ID, unknown.ID); err != nil {
+		t.Fatalf("unknown parent sex rejected: %v", err)
+	}
+	if err := s.SetPigeonParents(child.ID, male.ID, female.ID); err != nil {
+		t.Fatalf("correct roles rejected after unknown sex: %v", err)
+	}
+	got, err := s.GetPigeonByRing("POR 24 7100004")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SireID != male.ID || got.DamID != female.ID {
+		t.Fatalf("links after rejected writes = %q, %q", got.SireID, got.DamID)
+	}
+}

@@ -23,9 +23,10 @@ func seedReproducaoDB(t *testing.T, db string) []*store.Pigeon {
 	}
 	defer s.Close()
 	birds := make([]*store.Pigeon, 0, 3)
-	for _, ring := range []string{"POR 24 7000301", "POR 24 7000302", "POR 24 7000303"} {
+	sexes := []string{"M", "F", "F"}
+	for i, ring := range []string{"POR 24 7000301", "POR 24 7000302", "POR 24 7000303"} {
 		bird, err := s.CreatePigeon(store.PigeonInput{
-			LoftID: loftID, Ring: ring, Name: "Pombo " + ring, Sex: "M",
+			LoftID: loftID, Ring: ring, Name: "Pombo " + ring, Sex: sexes[i],
 		})
 		if err != nil {
 			t.Fatal(err)

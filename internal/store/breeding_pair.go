@@ -76,6 +76,29 @@ func (s *Store) PlanPair(in BreedingPairInput) (*BreedingPair, error) {
 		}
 	}
 
+	for _, role := range []struct {
+		id  string
+		sex string
+		key string
+	}{
+		{id: cockID, sex: "F", key: KeyPairCockFemale},
+		{id: henID, sex: "M", key: KeyPairHenMale},
+	} {
+		// Unknown sex stays accepted for imported records; a known
+		// contradiction would make the pair impossible.
+		sex, err := s.pigeonSex(role.id)
+		if err != nil {
+			return nil, err
+		}
+		if sex == role.sex {
+			label, _, err := s.parentLabel(role.id)
+			if err != nil {
+				return nil, err
+			}
+			return nil, invalid(role.key, label)
+		}
+	}
+
 	seasonID := strings.TrimSpace(in.SeasonID)
 	if seasonID != "" {
 		found, err := s.exists("season", seasonID)

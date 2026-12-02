@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -73,15 +74,33 @@ func main() {
 		samples bool
 	}{races: true, samples: true}
 
+	var tabs *container.AppTabs
+	var shellKeys []string
+	selected := "dashboard"
 	var build func()
 	build = func() {
+		if tabs != nil {
+			if index := tabs.SelectedIndex(); index >= 0 && index < len(shellKeys) {
+				selected = shellKeys[index]
+			}
+		}
 		applyTheme(a, prefs)
-		w.SetContent(shell(w, a, cat, dbPath, func(next string) {
+		tabs, shellKeys = shell(w, a, cat, dbPath, func(next string) {
 			prefs.SetString(prefLanguage, next)
 			cat = i18n.New(next)
 			build()
-		}, state.races))
+		}, state.races)
+		for index, key := range shellKeys {
+			if key == selected {
+				tabs.SelectIndex(index)
+				break
+			}
+		}
+		w.SetContent(tabs)
 		installMenu(w, cat, menuActions{
+			Backup:      func() { backupAction(w, cat, dbPath) },
+			Restore:     func() { restoreAction(w, cat, dbPath, build) },
+			DataFolder:  func() { openDataFolder(w, cat) },
 			Samples:     func() { sampleAction(w, cat, dbPath, build) },
 			ShowRaces:   state.races,
 			ToggleRaces: func() { state.races = !state.races; build() },
@@ -104,8 +123,12 @@ func main() {
 }
 
 // installMenu exposes only actions with real logic. The entries are grouped
-// the way desktop applications usually are: File, View, Documents and Help.
+// the way desktop applications usually are: File, View, Data, Documents and
+// Help.
 type menuActions struct {
+	Backup        func()
+	Restore       func()
+	DataFolder    func()
 	Samples       func()
 	ShowRaces     bool
 	ToggleRaces   func()
@@ -121,13 +144,16 @@ type menuActions struct {
 
 func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions) {
 	file := fyne.NewMenu(cat.T("menu.file"))
-	if a.ShowSamples && a.Samples != nil {
-		file.Items = append(file.Items, fyne.NewMenuItem(cat.T("menu.samples.load"), a.Samples))
+	if a.Backup != nil {
+		file.Items = append(file.Items, fyne.NewMenuItem(cat.T("menu.file.backup"), a.Backup))
+	}
+	if a.Restore != nil {
+		file.Items = append(file.Items, fyne.NewMenuItem(cat.T("menu.file.restore"), a.Restore))
+	}
+	if len(file.Items) > 0 && a.Quit != nil {
+		file.Items = append(file.Items, fyne.NewMenuItemSeparator())
 	}
 	if a.Quit != nil {
-		if len(file.Items) > 0 {
-			file.Items = append(file.Items, fyne.NewMenuItemSeparator())
-		}
 		file.Items = append(file.Items, fyne.NewMenuItem(cat.T("menu.file.quit"), a.Quit))
 	}
 
@@ -137,19 +163,32 @@ func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions) {
 	samples.Checked = a.ShowSamples
 	view := fyne.NewMenu(cat.T("menu.view"), races, samples)
 
+	data := fyne.NewMenu(cat.T("menu.data"))
+	if a.DataFolder != nil {
+		data.Items = append(data.Items, fyne.NewMenuItem(cat.T("menu.data.folder"), a.DataFolder))
+	}
+	if a.ShowSamples && a.Samples != nil {
+		data.Items = append(data.Items, fyne.NewMenuItem(cat.T("menu.samples.load"), a.Samples))
+	}
+
 	documents := fyne.NewMenu(cat.T("menu.documents"),
 		fyne.NewMenuItem(cat.T("menu.documents.pedigree"), a.Pedigree),
 		fyne.NewMenuItem(cat.T("menu.documents.flyer"), a.Flyer),
 	)
 
 	help := fyne.NewMenu(cat.T("menu.help"),
-		fyne.NewMenuItem(cat.T("menu.help"), a.Help),
+		fyne.NewMenuItem(cat.T("menu.help.contents"), a.Help),
 		fyne.NewMenuItem(cat.T("menu.help.github"), a.GitHub),
 		fyne.NewMenuItemSeparator(),
 		fyne.NewMenuItem(cat.T("menu.about"), a.About),
 	)
 
-	w.SetMainMenu(fyne.NewMainMenu(file, view, documents, help))
+	menus := []*fyne.Menu{file, view}
+	if len(data.Items) > 0 {
+		menus = append(menus, data)
+	}
+	menus = append(menus, documents, help)
+	w.SetMainMenu(fyne.NewMainMenu(menus...))
 }
 
 const githubURL = "https://github.com/nasp2000/ColumGo"
@@ -192,10 +231,100 @@ func showAbout(w fyne.Window, cat *i18n.Catalog) {
 	dialog.ShowInformation(cat.T("menu.about"), cat.T("menu.about.text"), w)
 }
 
+func openDataFolder(w fyne.Window, cat *i18n.Catalog) {
+	dir, err := platform.DataDir()
+	if err == nil {
+		err = openExternal(dir)
+	}
+	if err != nil {
+		dialog.ShowError(errors.New(cat.Tf("menu.data.folder.failed", err)), w)
+	}
+}
+
 func openGitHub(w fyne.Window, cat *i18n.Catalog) {
 	if err := openExternal(githubURL); err != nil {
 		dialog.ShowError(errors.New(cat.Tf("menu.help.github.failed", err)), w)
 	}
+}
+
+// backupAction writes one zip with the database and the stored photographs.
+// The save dialog owns the overwrite question; the bundle replaces the empty
+// file it creates.
+func backupAction(w fyne.Window, cat *i18n.Catalog, dbPath string) {
+	save := dialog.NewFileSave(func(writer fyne.URIWriteCloser, err error) {
+		if err != nil {
+			dialog.ShowError(err, w)
+			return
+		}
+		if writer == nil {
+			return
+		}
+		target := writer.URI().Path()
+		if err := writer.Close(); err != nil {
+			dialog.ShowError(err, w)
+			return
+		}
+		go func() {
+			err := service.BackupBundle(dbPath, target)
+			fyne.Do(func() {
+				if err != nil {
+					dialog.ShowError(errors.New(cat.Tf("menu.file.backup.failed", err)), w)
+					return
+				}
+				dialog.ShowInformation(cat.T("menu.file.backup"),
+					cat.Tf("menu.file.backup.saved", target), w)
+			})
+		}()
+	}, w)
+	save.SetTitleText(cat.T("menu.file.backup"))
+	save.SetFileName(cat.Tf("menu.file.backup.name", time.Now().Format("20060102-150405")))
+	save.Resize(fyne.NewSize(760, 520))
+	save.Show()
+}
+
+// restoreAction asks for the bundle and confirms before replacing anything.
+// The reload callback rebuilds every view so no stale row stays on screen.
+func restoreAction(w fyne.Window, cat *i18n.Catalog, dbPath string, reload func()) {
+	open := dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+		if err != nil {
+			dialog.ShowError(err, w)
+			return
+		}
+		if reader == nil {
+			return
+		}
+		archive := reader.URI().Path()
+		_ = reader.Close()
+		message := widget.NewLabel(cat.T("menu.file.restore.confirm"))
+		message.Wrapping = fyne.TextWrapWord
+		confirm := dialog.NewCustomConfirm(
+			cat.T("menu.file.restore"),
+			cat.T("menu.file.restore.action"),
+			cat.T("common.cancel"),
+			message,
+			func(ok bool) {
+				if !ok {
+					return
+				}
+				go func() {
+					err := service.RestoreBundle(archive, dbPath)
+					fyne.Do(func() {
+						if err != nil {
+							dialog.ShowError(errors.New(cat.Tf("menu.file.restore.failed", err)), w)
+							return
+						}
+						reload()
+						dialog.ShowInformation(cat.T("menu.file.restore"),
+							cat.T("menu.file.restore.done"), w)
+					})
+				}()
+			}, w)
+		confirm.Resize(fyne.NewSize(520, 240))
+		confirm.Show()
+	}, w)
+	open.SetTitleText(cat.T("menu.file.restore"))
+	open.Resize(fyne.NewSize(760, 520))
+	open.Show()
 }
 
 // sampleAction loads the samples off the window goroutine and rebuilds the
@@ -218,10 +347,12 @@ func sampleAction(w fyne.Window, cat *i18n.Catalog, dbPath string, refreshed fun
 
 // shell builds the whole window for the current language. The races tab is
 // optional because the View menu can hide it.
-func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), showRaces bool) fyne.CanvasObject {
-	tree := familyTreeTab(w, cat, dbPath)
-	treeItem := container.NewTabItemWithIcon(cat.T("nav.family.tree"), theme.GridIcon(), tree.Content)
+func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), showRaces bool) (*container.AppTabs, []string) {
 	var tabs *container.AppTabs
+	var dashboardItem, pigeonsItem, loftsItem, breedingItem, racesItem, contactsItem, treeItem *container.TabItem
+
+	tree := familyTreeTab(w, cat, dbPath)
+	treeItem = container.NewTabItemWithIcon(cat.T("nav.family.tree"), theme.GridIcon(), tree.Content)
 	actions := PigeonActions{ShowTree: func(ring string) {
 		if tabs != nil {
 			tabs.Select(treeItem)
@@ -229,22 +360,54 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 		tree.selectRing(ring)
 	}}
 	pigeons := pigeonsTab(w, cat, dbPath, actions)
+	lofts := loftsTab(w, cat, dbPath)
+	breeding := breedingTab(w, cat, dbPath)
+	contacts := contactsTab(w, cat, dbPath)
+	dashboard := dashboardTab(cat, dbPath, DashboardActions{
+		Pigeons: func() {
+			if tabs != nil {
+				tabs.Select(pigeonsItem)
+			}
+		},
+		Pairs: func() {
+			if tabs != nil {
+				tabs.Select(breedingItem)
+			}
+		},
+		Lofts: func() {
+			if tabs != nil {
+				tabs.Select(loftsItem)
+			}
+		},
+		Contacts: func() {
+			if tabs != nil {
+				tabs.Select(contactsItem)
+			}
+		},
+	})
 
-	items := []*container.TabItem{
-		container.NewTabItemWithIcon(cat.T("nav.dashboard"), theme.HomeIcon(), dashboardTab(cat, dbPath).Content),
-		container.NewTabItemWithIcon(cat.T("nav.pigeons"), theme.ListIcon(), pigeons.Content),
-	}
+	dashboardItem = container.NewTabItemWithIcon(cat.T("nav.dashboard"), theme.HomeIcon(), dashboard.Content)
+	pigeonsItem = container.NewTabItemWithIcon(cat.T("nav.pigeons"), theme.ListIcon(), pigeons.Content)
+	loftsItem = container.NewTabItemWithIcon(cat.T("nav.lofts"), theme.StorageIcon(), lofts.Content)
+	breedingItem = container.NewTabItemWithIcon(cat.T("nav.breeding"), theme.ContentAddIcon(), breeding.Content)
+	contactsItem = container.NewTabItemWithIcon(cat.T("nav.contacts"), theme.AccountIcon(), contacts.Content)
+
+	items := []*container.TabItem{dashboardItem, pigeonsItem, loftsItem, breedingItem}
+	keys := []string{"dashboard", "pigeons", "lofts", "breeding"}
 	if showRaces {
-		items = append(items, container.NewTabItemWithIcon(cat.T("nav.races"), theme.CalendarIcon(), ui.NewRacesTab(w, cat, dbPath).Content))
+		racesItem = container.NewTabItemWithIcon(cat.T("nav.races"), theme.CalendarIcon(), ui.NewRacesTab(w, cat, dbPath).Content)
+		items = append(items, racesItem)
+		keys = append(keys, "races")
 	}
 	items = append(items,
-		container.NewTabItemWithIcon(cat.T("nav.contacts"), theme.AccountIcon(), contactsTab(w, cat, dbPath).Content),
+		contactsItem,
 		treeItem,
 		container.NewTabItemWithIcon(cat.T("nav.settings"), theme.SettingsIcon(), settingsTab(w, a, cat, onLang)),
 	)
+	keys = append(keys, "contacts", "tree", "settings")
 	tabs = container.NewAppTabs(items...)
 	tabs.SetTabLocation(container.TabLocationTop)
-	return tabs
+	return tabs, keys
 }
 
 func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, onLang func(string)) fyne.CanvasObject {

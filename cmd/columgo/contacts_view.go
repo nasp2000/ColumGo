@@ -7,6 +7,7 @@ import (
 	"image"
 	"io"
 	"path/filepath"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -33,12 +34,14 @@ type ContactsView struct {
 	Notes   *widget.Entry
 	Loft    *widget.Select
 	Photo   *canvas.Image
+	Search  *widget.Entry
 	Message *widget.Label
 	Buttons map[string]*widget.Button
 
 	w          fyne.Window
 	cat        *i18n.Catalog
 	dbPath     string
+	all        []store.Contact
 	rows       []store.Contact
 	lofts      []store.Loft
 	header     []string
@@ -48,6 +51,8 @@ type ContactsView struct {
 
 	// photoPicker is the headless seam for the file dialog.
 	photoPicker func(contactID string)
+	// confirmDelete is the headless seam for the removal confirmation.
+	confirmDelete func(name string) bool
 }
 
 func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView {
@@ -80,6 +85,9 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 	v.Photo.FillMode = canvas.ImageFillContain
 	v.Photo.SetMinSize(fyne.NewSize(140, 140))
 	v.photos = map[string]image.Image{}
+	v.Search = widget.NewEntry()
+	v.Search.SetPlaceHolder(cat.T("contacts.search"))
+	v.Search.OnChanged = func(string) { v.applyFilter() }
 	v.Message = widget.NewLabel("")
 	v.Message.Wrapping = fyne.TextWrapWord
 
@@ -134,7 +142,7 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 			v.Buttons["remove"], v.Buttons["photo"]),
 		v.Message,
 	)
-	top := container.NewVBox(title, widget.NewSeparator())
+	top := container.NewVBox(title, v.Search, widget.NewSeparator())
 	editor := container.NewBorder(nil, nil, nil, v.Photo, form)
 	v.Content = container.NewPadded(container.NewBorder(top, editor, nil, nil, v.Table))
 	v.refresh()
@@ -207,7 +215,7 @@ func (v *ContactsView) load() ([]store.Contact, []store.Loft, map[string]image.I
 }
 
 func (v *ContactsView) apply(rows []store.Contact, lofts []store.Loft, photos map[string]image.Image) {
-	v.rows = rows
+	v.all = rows
 	v.lofts = lofts
 	v.photos = photos
 	options := []string{v.cat.T("contacts.no.loft")}
@@ -216,8 +224,24 @@ func (v *ContactsView) apply(rows []store.Contact, lofts []store.Loft, photos ma
 	}
 	v.Loft.Options = options
 	v.Loft.Refresh()
-	v.Table.Refresh()
+	v.applyFilter()
 	v.showPhoto(v.selectedID)
+}
+
+// applyFilter narrows the table to the typed text, matching any displayed
+// field of the contact.
+func (v *ContactsView) applyFilter() {
+	query := strings.ToLower(strings.TrimSpace(v.Search.Text))
+	v.rows = v.rows[:0]
+	for _, contact := range v.all {
+		haystack := strings.ToLower(strings.Join([]string{
+			contact.Name, contact.Role, contact.Team, contact.Phone, contact.Email,
+		}, " "))
+		if query == "" || strings.Contains(haystack, query) {
+			v.rows = append(v.rows, contact)
+		}
+	}
+	v.Table.Refresh()
 }
 
 // showPhoto puts the selected fancier's stored photo beside the form. A
@@ -353,6 +377,34 @@ func (v *ContactsView) removeSelected() <-chan struct{} {
 		close(done)
 		return done
 	}
+	name := ""
+	for _, row := range v.rows {
+		if row.ID == id {
+			name = row.Name
+		}
+	}
+	if v.confirmDelete != nil {
+		if !v.confirmDelete(name) {
+			close(done)
+			return done
+		}
+		return v.deleteContact(id)
+	}
+	message := widget.NewLabel(v.cat.Tf("contacts.remove.confirm", name))
+	message.Wrapping = fyne.TextWrapWord
+	dialog.NewCustomConfirm(v.cat.T("contacts.remove"),
+		v.cat.T("contacts.remove.action"), v.cat.T("common.cancel"), message,
+		func(ok bool) {
+			if ok {
+				v.deleteContact(id)
+			}
+		}, v.w).Show()
+	close(done)
+	return done
+}
+
+func (v *ContactsView) deleteContact(id string) <-chan struct{} {
+	done := make(chan struct{})
 	go func() {
 		name := ""
 		for _, row := range v.rows {

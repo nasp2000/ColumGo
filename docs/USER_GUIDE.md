@@ -71,16 +71,17 @@ PDF for direct use.
 
 ## First run and language
 
-The window opens with six tabs: dashboard, pigeons, races, contacts, family
-tree and settings. The menu bar is grouped as **Ficheiro**, **Ver**,
-**Documentos** and **Ajuda**; **Ver** hides or shows the races tab and the
-sample loader. Portuguese (Portugal) and the light theme are the defaults. In
-**Definições**, choose *English* to switch the whole interface, including the
-documents, or *Escuro* to change the theme; both choices are remembered. The
-same screen shows the data directory. **Ficheiro > Carregar amostras** loads
-the sample loft, family and contacts into the database; the counters and
-tables then read those stored rows. It refuses to run on a database that
-already holds records.
+The window opens with eight tabs: dashboard, pigeons, lofts, breeding, races,
+contacts, family tree and settings. The menu bar is grouped as **Ficheiro**,
+**Ver**, **Dados**, **Documentos** and **Ajuda**; **Ver** hides or shows the
+races tab and the sample loader. Portuguese (Portugal) and the light theme are
+the defaults. In **Definições**, choose *English* to switch the whole
+interface, including the documents, or *Escuro* to change the theme; both
+choices are remembered. The same screen shows the data directory. **Dados >
+Carregar amostras** loads the sample loft, family and contacts into the
+database; the counters and tables then read those stored rows. It refuses to
+run on a database that already holds records. The dashboard cards are
+shortcuts: click a card to open the page it summarises.
 
 Right-click a pigeon row to edit, archive, import a photo, print its pedigree
 or open its family tree. The tree lists every stored ring on the left and the
@@ -181,7 +182,8 @@ columgo-cli pombos flyer --anilha ANILHA
 
 ## Contacts and family tree
 
-The **Contactos** tab lists the stored address book. Fill the form and press
+The **Contactos** tab lists the stored address book; the search box filters by
+name, team, phone or email. Fill the form and press
 *Guardar* to add a contact, or select a row, press *Editar* and save to update
 it. *Remover* deletes the selected contact; a contact referenced as a breeder,
 owner or transfer party is kept so the records stay intact. A contact can be
@@ -206,19 +208,31 @@ the choice is stored and restored on the next start. The tree expands by
 generation and the selected bird is shown above it. The same data is available with `columgo-cli pombos arvore --anilha ANILHA
 --geracoes N --direcao asc|desc|ambas`.
 
+## Lofts and breeding
+
+The **Pombais** tab creates, edits and removes lofts. A loft with stored
+pigeons cannot be removed; move those birds first. The **Reprodução** tab
+plans a pair by choosing the cock, the hen and an optional season, then
+activates it with a nest and start date. The status column shows whether the
+pair is planned or active.
+
 ## Backup and restore
 
-A backup is a consistent copy of the SQLite database, made with SQLite's
-`VACUUM INTO`. It is safe to take while the window is open:
+Use **Ficheiro > Cópia de segurança…** to write one zip with a consistent copy
+of the SQLite database and every stored photograph. It is safe to take while
+the window is open. **Ficheiro > Restaurar cópia…** validates the archive,
+writes an automatic safety copy under `backups/`, then replaces the database
+and merges the photographs; the window reloads the restored rows.
+
+The same database backup is available without a window:
 
 ```sh
 columgo-cli backup --db ~/.local/share/columgo/database/columgo.sqlite backups/backup.sqlite
 ```
 
-Omit `--db` to use the default database of the current platform. Attachments
-are ordinary files under `media/`, not part of the database file: copy that
-folder as well when you want the photographs and documents to travel with the
-backup. Close the application before copying `media/`.
+Omit `--db` to use the default database of the current platform. The CLI
+backup covers the database only; the menu bundle is the complete copy.
+Attachments are ordinary files under `media/`, beside the database.
 
 Restore validates the backup before writing anything, then replaces the
 database. If a database already exists, its previous state is kept beside it

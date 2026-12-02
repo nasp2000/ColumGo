@@ -23,10 +23,15 @@ func TestShellTabGroups(t *testing.T) {
 	w := test.NewWindow(nil)
 	cat := i18n.New("pt-PT")
 	db := filepath.Join(t.TempDir(), "data.sqlite")
-	content := shell(w, app, cat, db, func(string) {}, true)
-	tabs, ok := content.(*container.AppTabs)
-	if !ok {
-		t.Fatalf("shell content = %T, want AppTabs", content)
+	tabs, keys := shell(w, app, cat, db, func(string) {}, true)
+	wantKeys := []string{"dashboard", "pigeons", "lofts", "breeding", "races", "contacts", "tree", "settings"}
+	if len(keys) != len(wantKeys) {
+		t.Fatalf("keys = %v, want %v", keys, wantKeys)
+	}
+	for i := range wantKeys {
+		if keys[i] != wantKeys[i] {
+			t.Fatalf("keys = %v, want %v", keys, wantKeys)
+		}
 	}
 	want := cat.T("nav.races")
 	found := false
@@ -38,8 +43,8 @@ func TestShellTabGroups(t *testing.T) {
 	if !found {
 		t.Fatalf("tabs = %v, want %q", tabTexts(tabs), want)
 	}
-	if len(tabs.Items) != 6 {
-		t.Fatalf("tabs = %v, want 6", tabTexts(tabs))
+	if len(tabs.Items) != 8 {
+		t.Fatalf("tabs = %v, want 8", tabTexts(tabs))
 	}
 	for _, removed := range []string{cat.T("nav.pedigree"), cat.T("nav.flyer")} {
 		for _, item := range tabs.Items {
@@ -48,7 +53,7 @@ func TestShellTabGroups(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{cat.T("nav.contacts"), cat.T("nav.family.tree")} {
+	for _, want := range []string{cat.T("nav.contacts"), cat.T("nav.family.tree"), cat.T("nav.lofts"), cat.T("nav.breeding")} {
 		found = false
 		for _, item := range tabs.Items {
 			if item.Text == want {
@@ -60,10 +65,12 @@ func TestShellTabGroups(t *testing.T) {
 		}
 	}
 
-	hidden := shell(w, app, cat, db, func(string) {}, false)
-	hiddenTabs := hidden.(*container.AppTabs)
-	if len(hiddenTabs.Items) != 5 {
-		t.Fatalf("hidden tabs = %v, want 5", tabTexts(hiddenTabs))
+	hiddenTabs, hiddenKeys := shell(w, app, cat, db, func(string) {}, false)
+	if len(hiddenKeys) != 7 || hiddenKeys[4] != "contacts" {
+		t.Fatalf("hidden keys = %v", hiddenKeys)
+	}
+	if len(hiddenTabs.Items) != 7 {
+		t.Fatalf("hidden tabs = %v, want 7", tabTexts(hiddenTabs))
 	}
 	for _, item := range hiddenTabs.Items {
 		if item.Text == cat.T("nav.races") {
@@ -77,8 +84,11 @@ func TestShellTabGroups(t *testing.T) {
 func TestMainMenuGroups(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
-	var samples, races, sampleToggle, quit, pedigree, flyer, help, github, about int
+	var backup, restore, folder, samples, races, sampleToggle, quit, pedigree, flyer, help, github, about int
 	installMenu(w, cat, menuActions{
+		Backup:        func() { backup++ },
+		Restore:       func() { restore++ },
+		DataFolder:    func() { folder++ },
 		Samples:       func() { samples++ },
 		ShowRaces:     true,
 		ToggleRaces:   func() { races++ },
@@ -92,41 +102,51 @@ func TestMainMenuGroups(t *testing.T) {
 		Quit:          func() { quit++ },
 	})
 	menu := w.MainMenu()
-	if menu == nil || len(menu.Items) != 4 {
-		t.Fatalf("menu = %+v, want four top-level groups", menu)
+	if menu == nil || len(menu.Items) != 5 {
+		t.Fatalf("menu = %+v, want five top-level groups", menu)
 	}
-	for i, want := range []string{cat.T("menu.file"), cat.T("menu.view"), cat.T("menu.documents"), cat.T("menu.help")} {
+	for i, want := range []string{cat.T("menu.file"), cat.T("menu.view"), cat.T("menu.data"), cat.T("menu.documents"), cat.T("menu.help")} {
 		if menu.Items[i].Label != want {
 			t.Fatalf("menu %d = %q, want %q", i, menu.Items[i].Label, want)
 		}
 	}
 	file := menu.Items[0]
-	if len(file.Items) != 3 || !file.Items[1].IsSeparator {
+	if len(file.Items) != 4 || !file.Items[2].IsSeparator {
 		t.Fatalf("file items = %+v", file.Items)
 	}
 	file.Items[0].Action()
-	file.Items[2].Action()
+	file.Items[1].Action()
+	file.Items[3].Action()
+	data := menu.Items[2]
+	if len(data.Items) != 2 {
+		t.Fatalf("data items = %+v", data.Items)
+	}
+	data.Items[0].Action()
+	data.Items[1].Action()
 	view := menu.Items[1]
 	if !view.Items[0].Checked || !view.Items[1].Checked {
 		t.Fatalf("view checks = %+v", view.Items)
 	}
 	view.Items[0].Action()
 	view.Items[1].Action()
-	menu.Items[2].Items[0].Action()
-	menu.Items[2].Items[1].Action()
 	menu.Items[3].Items[0].Action()
 	menu.Items[3].Items[1].Action()
-	menu.Items[3].Items[3].Action()
-	if samples != 1 || quit != 1 || races != 1 || sampleToggle != 1 ||
+	menu.Items[4].Items[0].Action()
+	menu.Items[4].Items[1].Action()
+	menu.Items[4].Items[3].Action()
+	if backup != 1 || restore != 1 || samples != 1 || quit != 1 || races != 1 || sampleToggle != 1 ||
 		pedigree != 1 || flyer != 1 || help != 1 || github != 1 || about != 1 {
-		t.Fatalf("actions = samples %d quit %d races %d samples-toggle %d pedigree %d flyer %d help %d github %d about %d",
-			samples, quit, races, sampleToggle, pedigree, flyer, help, github, about)
+		t.Fatalf("actions = backup %d restore %d samples %d quit %d races %d samples-toggle %d pedigree %d flyer %d help %d github %d about %d",
+			backup, restore, samples, quit, races, sampleToggle, pedigree, flyer, help, github, about)
 	}
 
 	hidden := test.NewWindow(nil)
 	installMenu(hidden, cat, menuActions{ShowSamples: false, ShowRaces: false, Quit: func() {}})
 	if got := len(hidden.MainMenu().Items[0].Items); got != 1 {
 		t.Fatalf("hidden file items = %d, want only quit", got)
+	}
+	if len(hidden.MainMenu().Items) != 4 {
+		t.Fatalf("hidden menus = %+v, want data menu omitted", hidden.MainMenu().Items)
 	}
 	if hidden.MainMenu().Items[1].Items[0].Checked || hidden.MainMenu().Items[1].Items[1].Checked {
 		t.Fatal("hidden view toggles are still checked")

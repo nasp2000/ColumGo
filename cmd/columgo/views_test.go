@@ -6,11 +6,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/nasp2000/columgo/internal/i18n"
 	"github.com/nasp2000/columgo/internal/service"
+	"github.com/nasp2000/columgo/internal/store"
 )
 
 func seededDB(t *testing.T) string {
@@ -26,12 +28,12 @@ func seededDB(t *testing.T) string {
 // empty database shows zeros.
 func TestDashboardReadsStore(t *testing.T) {
 	cat := i18n.New("pt-PT")
-	view := dashboardTab(cat, seededDB(t))
+	view := dashboardTab(cat, seededDB(t), DashboardActions{})
 	waitDone(t, view.refresh())
 	if view.Total.Text != "20" || view.Active.Text == "0" || view.Pairs.Text != "0" {
 		t.Fatalf("counters = %q, %q, %q", view.Total.Text, view.Active.Text, view.Pairs.Text)
 	}
-	empty := dashboardTab(cat, filepath.Join(t.TempDir(), "empty.sqlite"))
+	empty := dashboardTab(cat, filepath.Join(t.TempDir(), "empty.sqlite"), DashboardActions{})
 	waitDone(t, empty.refresh())
 	if empty.Total.Text != "0" || empty.Active.Text != "0" {
 		t.Fatalf("empty counters = %q, %q", empty.Total.Text, empty.Active.Text)
@@ -136,4 +138,106 @@ func TestPigeonsContextMenu(t *testing.T) {
 	if items := view.menuFor(-1).Items; len(items) != 0 {
 		t.Fatalf("menu outside the table has %d items", len(items))
 	}
+}
+
+// Typical case: the form stores the chosen sire and dam. Invalid case: a
+// female sire is refused with the translated store message.
+func TestPigeonsViewAssignsParents(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	db := filepath.Join(t.TempDir(), "parents.sqlite")
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loft, err := s.CreateLoft(store.LoftInput{Name: "Norte"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	male, err := s.CreatePigeon(store.PigeonInput{LoftID: loft.ID, Ring: "POR 24 7200001", Name: "Pai", Sex: "M"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	female, err := s.CreatePigeon(store.PigeonInput{LoftID: loft.ID, Ring: "POR 24 7200002", Name: "Mãe", Sex: "F"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.reload(""))
+	index := func(sel *widget.Select, id string) int {
+		for i, candidate := range view.parentIDs {
+			if candidate == id {
+				return i
+			}
+		}
+		t.Fatalf("parent %q not offered", id)
+		return -1
+	}
+	if len(view.Sire.Options) != 3 || view.Sire.Options[0] != cat.T("pigeons.parent.none") {
+		t.Fatalf("sire options = %v", view.Sire.Options)
+	}
+
+	view.Ring.SetText("POR 24 7200003")
+	view.Name.SetText("Filho")
+	view.Sex.SetSelectedIndex(1)
+	view.Sire.SetSelectedIndex(index(view.Sire, female.ID))
+	view.Dam.SetSelectedIndex(index(view.Dam, male.ID))
+	waitDone(t, view.save())
+	if want := cat.Tf("store.pigeon.sire.female", female.Ring); view.Message.Text != want {
+		t.Fatalf("message = %q, want %q", view.Message.Text, want)
+	}
+	rows, err := service.Pigeons(db, "POR 2024 7200003")
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("invalid bird stored: %+v, %v", rows, err)
+	}
+
+	view.Sire.SetSelectedIndex(index(view.Sire, male.ID))
+	view.Dam.SetSelectedIndex(index(view.Dam, female.ID))
+	waitDone(t, view.save())
+	rows, err = service.Pigeons(db, "POR 2024 7200003")
+	if err != nil || len(rows) != 1 || rows[0].SireID != male.ID || rows[0].DamID != female.ID {
+		t.Fatalf("stored bird = %+v, %v", rows, err)
+	}
+
+	waitDone(t, view.reload("POR 2024 7200003"))
+	if len(view.rows) != 1 {
+		t.Fatalf("rows = %d", len(view.rows))
+	}
+	view.editRow(0)
+	if view.parentID(view.Sire) != male.ID || view.parentID(view.Dam) != female.ID {
+		t.Fatalf("edit parents = %q, %q", view.parentID(view.Sire), view.parentID(view.Dam))
+	}
+	if view.Sire.Options[index(view.Sire, male.ID)] == "" {
+		t.Fatal("parent label is empty")
+	}
+}
+
+// Typical case: each dashboard card calls the page it summarises. Limit case:
+// a card without a callback stays informative and does not panic.
+func TestDashboardCardsOpenPages(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	var pigeons, pairs, lofts, contacts int
+	view := dashboardTab(cat, seededDB(t), DashboardActions{
+		Pigeons:  func() { pigeons++ },
+		Pairs:    func() { pairs++ },
+		Lofts:    func() { lofts++ },
+		Contacts: func() { contacts++ },
+	})
+	waitDone(t, view.refresh())
+	for _, key := range []string{"total", "active"} {
+		view.Cards[key].Tapped(&fyne.PointEvent{})
+	}
+	view.Cards["pairs"].Tapped(&fyne.PointEvent{})
+	view.Cards["lofts"].Tapped(&fyne.PointEvent{})
+	view.Cards["contacts"].Tapped(&fyne.PointEvent{})
+	if pigeons != 2 || pairs != 1 || lofts != 1 || contacts != 1 {
+		t.Fatalf("clicks = pigeons %d pairs %d lofts %d contacts %d", pigeons, pairs, lofts, contacts)
+	}
+	quiet := dashboardTab(cat, seededDB(t), DashboardActions{})
+	quiet.Cards["lofts"].Tapped(&fyne.PointEvent{})
 }

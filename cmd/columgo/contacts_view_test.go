@@ -82,7 +82,7 @@ func TestContactsViewTypical(t *testing.T) {
 	}
 
 	v.selectedID = added.ID
-	waitDone(t, v.removeSelected())
+	waitDone(t, v.deleteContact(v.selectedID))
 	rows, err = service.Contacts(db)
 	if err != nil || len(rows) != 1 || rows[0].ID != v.rows[0].ID {
 		t.Fatalf("contacts after remove = %+v, %v", rows, err)
@@ -161,7 +161,7 @@ func TestContactsViewInvalid(t *testing.T) {
 		t.Fatalf("contacts after bad save = %+v, %v", rows, err)
 	}
 	v.selectedID = contact.ID
-	waitDone(t, v.removeSelected())
+	waitDone(t, v.deleteContact(v.selectedID))
 	if v.Message.Text != cat.Tf(store.KeyContactInUse, "1") {
 		t.Fatalf("in-use message = %q", v.Message.Text)
 	}
@@ -222,5 +222,65 @@ func TestContactsViewPhoto(t *testing.T) {
 	rows, err = service.Contacts(db)
 	if err != nil || len(rows) != 1 || rows[0].PhotoID == "" {
 		t.Fatalf("invalid import lost the stored photo: %+v, %v", rows, err)
+	}
+}
+
+// Typical case: cancelling keeps the contact; confirming removes it.
+func TestContactsViewRemoveConfirm(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	w := test.NewWindow(nil)
+	db := filepath.Join(t.TempDir(), "confirm.sqlite")
+	v := contactsTab(w, cat, db)
+	waitDone(t, v.refresh())
+	v.Name.SetText("Rui")
+	waitDone(t, v.save())
+	if len(v.rows) != 1 {
+		t.Fatalf("rows = %d", len(v.rows))
+	}
+	v.selectedID = v.rows[0].ID
+
+	var asked string
+	v.confirmDelete = func(name string) bool { asked = name; return false }
+	waitDone(t, v.removeSelected())
+	if asked != "Rui" || len(v.rows) != 1 {
+		t.Fatalf("cancelled removal asked=%q rows=%d", asked, len(v.rows))
+	}
+	v.confirmDelete = func(string) bool { return true }
+	waitDone(t, v.removeSelected())
+	rows, err := service.Contacts(db)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("rows after confirm = %+v, %v", rows, err)
+	}
+}
+
+// Typical case: the search matches name or team. Limit case: no match shows
+// only the header; clearing restores every contact.
+func TestContactsViewSearch(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	db := filepath.Join(t.TempDir(), "search.sqlite")
+	if _, err := service.AddContact(db, store.ContactInput{Name: "Ana", Team: "Norte"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AddContact(db, store.ContactInput{Name: "Rui", Team: "Sul"}); err != nil {
+		t.Fatal(err)
+	}
+	v := contactsTab(test.NewWindow(nil), cat, db)
+	waitDone(t, v.refresh())
+	v.Search.SetText("norte")
+	v.applyFilter()
+	if len(v.rows) != 1 || v.rows[0].Name != "Ana" {
+		t.Fatalf("team search = %+v", v.rows)
+	}
+	v.Search.SetText("sem-resultado")
+	v.applyFilter()
+	if len(v.rows) != 0 {
+		t.Fatalf("empty search = %+v", v.rows)
+	}
+	v.Search.SetText("")
+	v.applyFilter()
+	if len(v.rows) != 2 {
+		t.Fatalf("cleared search = %+v", v.rows)
 	}
 }

@@ -21,6 +21,27 @@ import (
 	"github.com/nasp2000/columgo/internal/store"
 )
 
+// DashboardActions is the page each card opens. A nil callback leaves the
+// card informative, so the dashboard never offers a dead click.
+type DashboardActions struct {
+	Pigeons  func()
+	Pairs    func()
+	Lofts    func()
+	Contacts func()
+}
+
+// dashboardCard makes a card clickable without changing its appearance.
+type dashboardCard struct {
+	*widget.Card
+	action func()
+}
+
+func (c *dashboardCard) Tapped(*fyne.PointEvent) {
+	if c.action != nil {
+		c.action()
+	}
+}
+
 // DashboardView exposes its labels so tests can assert the stored counters
 // and the names of the lofts and contacts kept in the same database.
 type DashboardView struct {
@@ -30,16 +51,17 @@ type DashboardView struct {
 	Pairs    *widget.Label
 	Lofts    *widget.Label
 	Contacts *widget.Label
+	Cards    map[string]*dashboardCard
 
 	cat    *i18n.Catalog
 	dbPath string
 }
 
-func dashboardTab(cat *i18n.Catalog, dbPath string) *DashboardView {
+func dashboardTab(cat *i18n.Catalog, dbPath string, actions DashboardActions) *DashboardView {
 	v := &DashboardView{
 		Total: widget.NewLabel(""), Active: widget.NewLabel(""), Pairs: widget.NewLabel(""),
 		Lofts: widget.NewLabel(""), Contacts: widget.NewLabel(""),
-		cat: cat, dbPath: dbPath,
+		cat: cat, dbPath: dbPath, Cards: map[string]*dashboardCard{},
 	}
 	for _, label := range []*widget.Label{v.Total, v.Active, v.Pairs} {
 		label.TextStyle = fyne.TextStyle{Bold: true}
@@ -47,15 +69,17 @@ func dashboardTab(cat *i18n.Catalog, dbPath string) *DashboardView {
 	for _, label := range []*widget.Label{v.Lofts, v.Contacts} {
 		label.Wrapping = fyne.TextWrapWord
 	}
+	v.Cards["total"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.total"), "", v.Total), action: actions.Pigeons}
+	v.Cards["active"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.active"), "", v.Active), action: actions.Pigeons}
+	v.Cards["pairs"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.pairs"), "", v.Pairs), action: actions.Pairs}
+	v.Cards["lofts"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.lofts"), "", v.Lofts), action: actions.Lofts}
+	v.Cards["contacts"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.contacts"), "", v.Contacts), action: actions.Contacts}
 	title := widget.NewLabelWithStyle(cat.T("dashboard.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	grid := container.NewGridWithColumns(3,
-		widget.NewCard(cat.T("dashboard.total"), "", v.Total),
-		widget.NewCard(cat.T("dashboard.active"), "", v.Active),
-		widget.NewCard(cat.T("dashboard.pairs"), "", v.Pairs),
+		v.Cards["total"], v.Cards["active"], v.Cards["pairs"],
 	)
 	names := container.NewGridWithColumns(2,
-		widget.NewCard(cat.T("dashboard.lofts"), "", v.Lofts),
-		widget.NewCard(cat.T("dashboard.contacts"), "", v.Contacts),
+		v.Cards["lofts"], v.Cards["contacts"],
 	)
 	v.Content = container.NewPadded(container.NewVBox(title, grid, names))
 	v.refresh()

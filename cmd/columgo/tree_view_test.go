@@ -211,3 +211,30 @@ func TestTreeListItemIsDraggable(t *testing.T) {
 		t.Fatalf("%T is not draggable", item)
 	}
 }
+
+// Typical case: the search narrows the list. Limit case: no match empties it;
+// clearing the query brings every stored bird back.
+func TestFamilyTreeViewSearch(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	w := test.NewWindow(nil)
+	v := familyTreeTab(w, cat, seededDB(t))
+	waitDone(t, v.boot)
+	before := len(v.subjects)
+
+	v.Search.SetText("Alcance")
+	waitDone(t, v.search("Alcance"))
+	if len(v.subjects) != 1 || !strings.Contains(v.labels[0], "Alcance") {
+		t.Fatalf("search rows = %v", v.labels)
+	}
+	v.Search.SetText("sem-resultado")
+	waitDone(t, v.search("sem-resultado"))
+	if len(v.subjects) != 0 {
+		t.Fatalf("empty search rows = %v", v.labels)
+	}
+	v.Search.SetText("")
+	waitDone(t, v.search(""))
+	if len(v.subjects) != before {
+		t.Fatalf("cleared search rows = %d, want %d", len(v.subjects), before)
+	}
+}

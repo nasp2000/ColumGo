@@ -22,6 +22,8 @@ const (
 	KeyPigeonInUse          = "store.pigeon.in.use"
 	KeyPigeonParentSelf     = "store.pigeon.parent.self"
 	KeyPigeonParentCycle    = "store.pigeon.parent.cycle"
+	KeyPigeonSireFemale     = "store.pigeon.sire.female"
+	KeyPigeonDamMale        = "store.pigeon.dam.male"
 	KeyGenerationsInvalid   = "store.generations.invalid"
 	KeyTreeDirectionInvalid = "store.tree.direction.invalid"
 	KeyStatusInvalid        = "store.status.invalid"
@@ -32,6 +34,8 @@ const (
 	KeySeasonNameRequired = "store.season.name.required"
 	KeySeasonMissing      = "store.season.missing"
 	KeyPairSamePigeon     = "store.pair.same.pigeon"
+	KeyPairCockFemale     = "store.pair.cock.female"
+	KeyPairHenMale        = "store.pair.hen.male"
 	KeyPairCycle          = "store.pair.cycle"
 
 	KeyPairMissing          = "store.pair.missing"
