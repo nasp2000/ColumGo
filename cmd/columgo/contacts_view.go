@@ -4,6 +4,8 @@ package main
 
 import (
 	"errors"
+	"io"
+	"path/filepath"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -22,6 +24,7 @@ type ContactsView struct {
 	Table   *widget.Table
 	Name    *widget.Entry
 	Role    *widget.Entry
+	Team    *widget.Entry
 	Phone   *widget.Entry
 	Email   *widget.Entry
 	Address *widget.Entry
@@ -38,6 +41,9 @@ type ContactsView struct {
 	header     []string
 	selectedID string
 	editingID  string
+
+	// photoPicker is the headless seam for the file dialog.
+	photoPicker func(contactID string)
 }
 
 func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView {
@@ -45,19 +51,22 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 		w: w, cat: cat, dbPath: dbPath,
 		header: []string{
 			cat.T("contacts.column.name"), cat.T("contacts.column.role"),
-			cat.T("contacts.column.phone"), cat.T("contacts.column.email"),
-			cat.T("contacts.column.loft"),
+			cat.T("contacts.column.team"), cat.T("contacts.column.phone"),
+			cat.T("contacts.column.email"), cat.T("contacts.column.loft"),
+			cat.T("contacts.column.photo"),
 		},
 		Buttons: map[string]*widget.Button{},
 	}
 	v.Name = widget.NewEntry()
 	v.Role = widget.NewEntry()
+	v.Team = widget.NewEntry()
 	v.Phone = widget.NewEntry()
 	v.Email = widget.NewEntry()
 	v.Address = widget.NewEntry()
 	v.Notes = widget.NewEntry()
 	v.Name.SetPlaceHolder(cat.T("contacts.field.name"))
 	v.Role.SetPlaceHolder(cat.T("contacts.field.role"))
+	v.Team.SetPlaceHolder(cat.T("contacts.field.team"))
 	v.Phone.SetPlaceHolder(cat.T("contacts.field.phone"))
 	v.Email.SetPlaceHolder(cat.T("contacts.field.email"))
 	v.Address.SetPlaceHolder(cat.T("contacts.field.address"))
@@ -81,10 +90,12 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 		},
 	)
 	v.Table.SetColumnWidth(0, 150)
-	v.Table.SetColumnWidth(1, 120)
-	v.Table.SetColumnWidth(2, 110)
-	v.Table.SetColumnWidth(3, 190)
-	v.Table.SetColumnWidth(4, 130)
+	v.Table.SetColumnWidth(1, 110)
+	v.Table.SetColumnWidth(2, 130)
+	v.Table.SetColumnWidth(3, 110)
+	v.Table.SetColumnWidth(4, 190)
+	v.Table.SetColumnWidth(5, 130)
+	v.Table.SetColumnWidth(6, 60)
 	v.Table.SetRowHeight(0, 34)
 	v.Table.OnSelected = func(id widget.TableCellID) {
 		if id.Row > 0 && id.Row <= len(v.rows) {
@@ -96,19 +107,22 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 	v.Buttons["edit"] = widget.NewButton(cat.T("contacts.edit"), func() { v.editSelected() })
 	v.Buttons["save"] = widget.NewButton(cat.T("contacts.save"), func() { v.save() })
 	v.Buttons["remove"] = widget.NewButton(cat.T("contacts.remove"), func() { v.removeSelected() })
+	v.Buttons["photo"] = widget.NewButton(cat.T("contacts.photo.import"), func() { v.choosePhoto() })
 
 	title := widget.NewLabelWithStyle(cat.T("contacts.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	form := container.NewVBox(
 		widget.NewForm(
 			widget.NewFormItem(cat.T("contacts.field.name"), v.Name),
 			widget.NewFormItem(cat.T("contacts.field.role"), v.Role),
+			widget.NewFormItem(cat.T("contacts.field.team"), v.Team),
 			widget.NewFormItem(cat.T("contacts.field.phone"), v.Phone),
 			widget.NewFormItem(cat.T("contacts.field.email"), v.Email),
 			widget.NewFormItem(cat.T("contacts.field.loft"), v.Loft),
 			widget.NewFormItem(cat.T("contacts.field.address"), v.Address),
 			widget.NewFormItem(cat.T("contacts.field.notes"), v.Notes),
 		),
-		container.NewHBox(v.Buttons["new"], v.Buttons["edit"], v.Buttons["save"], v.Buttons["remove"]),
+		container.NewHBox(v.Buttons["new"], v.Buttons["edit"], v.Buttons["save"],
+			v.Buttons["remove"], v.Buttons["photo"]),
 		v.Message,
 	)
 	top := container.NewVBox(title, widget.NewSeparator())
@@ -128,10 +142,12 @@ func (v *ContactsView) cell(row, col int) string {
 	case 1:
 		return contact.Role
 	case 2:
-		return contact.Phone
+		return contact.Team
 	case 3:
-		return contact.Email
+		return contact.Phone
 	case 4:
+		return contact.Email
+	case 5:
 		if contact.Entity != "loft" {
 			return ""
 		}
@@ -139,6 +155,11 @@ func (v *ContactsView) cell(row, col int) string {
 			if loft.ID == contact.EntityID {
 				return loft.Name
 			}
+		}
+		return ""
+	case 6:
+		if contact.PhotoID != "" {
+			return "✓"
 		}
 		return ""
 	default:
@@ -190,6 +211,7 @@ func (v *ContactsView) refresh() <-chan struct{} {
 func (v *ContactsView) clearForm() {
 	v.Name.SetText("")
 	v.Role.SetText("")
+	v.Team.SetText("")
 	v.Phone.SetText("")
 	v.Email.SetText("")
 	v.Address.SetText("")
@@ -217,6 +239,7 @@ func (v *ContactsView) editSelected() {
 	}
 	v.Name.SetText(contact.Name)
 	v.Role.SetText(contact.Role)
+	v.Team.SetText(contact.Team)
 	v.Phone.SetText(contact.Phone)
 	v.Email.SetText(contact.Email)
 	v.Address.SetText(contact.Address)
@@ -236,7 +259,7 @@ func (v *ContactsView) editSelected() {
 
 func (v *ContactsView) input() store.ContactInput {
 	in := store.ContactInput{
-		Name: v.Name.Text, Role: v.Role.Text, Phone: v.Phone.Text,
+		Name: v.Name.Text, Role: v.Role.Text, Team: v.Team.Text, Phone: v.Phone.Text,
 		Email: v.Email.Text, Address: v.Address.Text, Notes: v.Notes.Text,
 	}
 	if index := v.Loft.SelectedIndex(); index > 0 && index <= len(v.lofts) {
@@ -313,6 +336,62 @@ func (v *ContactsView) removeSelected() <-chan struct{} {
 				v.clearForm()
 				v.Message.SetText(v.cat.Tf("contacts.removed", name))
 			}
+			close(done)
+		})
+	}()
+	return done
+}
+
+// choosePhoto asks for an image for the selected contact. The import seam
+// keeps the file dialog out of the headless test path.
+func (v *ContactsView) choosePhoto() {
+	if v.selectedID == "" {
+		v.Message.SetText(v.cat.T("contacts.photo.required"))
+		return
+	}
+	if v.photoPicker != nil {
+		v.photoPicker(v.selectedID)
+		return
+	}
+	id := v.selectedID
+	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+		if err != nil || reader == nil {
+			return
+		}
+		path := reader.URI().Path()
+		data, readErr := io.ReadAll(reader)
+		_ = reader.Close()
+		if readErr != nil {
+			v.showError(readErr)
+			return
+		}
+		v.importPhoto(id, path, data)
+	}, v.w).Show()
+}
+
+// importPhoto stores a contact photo, then reloads the table so the photo
+// column reflects the new attachment.
+func (v *ContactsView) importPhoto(contactID, path string, data []byte) <-chan photoOutcome {
+	done := make(chan photoOutcome, 1)
+	go func() {
+		outcome := photoOutcome{}
+		outcome.imported, outcome.err = service.ImportContactPhoto(
+			v.dbPath, contactID, filepath.Base(path), data)
+		var rows []store.Contact
+		var lofts []store.Loft
+		if outcome.err == nil {
+			rows, lofts, outcome.err = v.load()
+		}
+		fyne.Do(func() {
+			if outcome.err != nil {
+				v.showError(outcome.err)
+			} else {
+				v.apply(rows, lofts)
+				v.Message.SetText(v.cat.Tf("contacts.photo.imported",
+					outcome.imported.Attachment.OriginalName, outcome.imported.Width,
+					outcome.imported.Height))
+			}
+			done <- outcome
 			close(done)
 		})
 	}()

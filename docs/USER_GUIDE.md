@@ -71,18 +71,25 @@ PDF for direct use.
 
 ## First run and language
 
-The window opens with eight tabs: dashboard, pigeons, pedigree, flyer, races,
-contacts, family tree and settings. Portuguese (Portugal) and the light theme
-are the defaults. In
+The window opens with six tabs: dashboard, pigeons, races, contacts, family
+tree and settings. The menu bar is grouped as **Ficheiro**, **Ver**,
+**Documentos** and **Ajuda**; **Ver** hides or shows the races tab and the
+sample loader. Portuguese (Portugal) and the light theme are the defaults. In
 **Definições**, choose *English* to switch the whole interface, including the
 documents, or *Escuro* to change the theme; both choices are remembered. The
-same screen shows the data directory. The **Amostras** menu loads the sample
-loft, family and contacts into the database; the counters and tables then read
-those stored rows. It refuses to run on a database that already holds records.
+same screen shows the data directory. **Ficheiro > Carregar amostras** loads
+the sample loft, family and contacts into the database; the counters and
+tables then read those stored rows. It refuses to run on a database that
+already holds records.
+
+Right-click a pigeon row to edit, archive, import a photo, print its pedigree
+or open its family tree. The tree lists every stored ring on the left and the
+chosen bird's generations on the right; drag a ring onto the tree to select it,
+and the choice is stored for the next start.
 
 ## Generate a pedigree
 
-1. Open the **Genealogia** tab and choose a pigeon from the stored list.
+1. Open **Documentos > Genealogia…** and choose a pigeon from the stored list.
 2. Choose *Guardar PDF* to write the document, or *Imprimir* to send it to the
    printer.
 
@@ -98,8 +105,8 @@ columgo-cli pdf --out exports/pedigree.pdf --template pedigree-4 --generations 4
 
 ## Generate a flyer
 
-The **Panfleto** tab picks a stored pigeon and offers *Guardar panfleto*,
-*Imprimir panfleto* and *Abrir panfleto*. The A4 sheet puts the pigeon's photo
+The **Panfleto** window, opened from **Documentos > Panfleto…**, picks a stored
+pigeon and offers *Guardar panfleto*, *Imprimir panfleto* and *Abrir panfleto*. The A4 sheet puts the pigeon's photo
 in the top-left corner and the loft contacts in a smaller block in the
 bottom-right corner. If no photo was imported, the box is outlined instead;
 missing contacts are simply left out. The PDF is written to `exports/flyer.pdf`

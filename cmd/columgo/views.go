@@ -7,7 +7,7 @@ import (
 	"io"
 	"path/filepath"
 	"strconv"
-	"sync/atomic"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -21,12 +21,15 @@ import (
 	"github.com/nasp2000/columgo/internal/store"
 )
 
-// DashboardView exposes its labels so tests can assert the stored counters.
+// DashboardView exposes its labels so tests can assert the stored counters
+// and the names of the lofts and contacts kept in the same database.
 type DashboardView struct {
-	Content fyne.CanvasObject
-	Total   *widget.Label
-	Active  *widget.Label
-	Pairs   *widget.Label
+	Content  fyne.CanvasObject
+	Total    *widget.Label
+	Active   *widget.Label
+	Pairs    *widget.Label
+	Lofts    *widget.Label
+	Contacts *widget.Label
 
 	cat    *i18n.Catalog
 	dbPath string
@@ -35,10 +38,14 @@ type DashboardView struct {
 func dashboardTab(cat *i18n.Catalog, dbPath string) *DashboardView {
 	v := &DashboardView{
 		Total: widget.NewLabel(""), Active: widget.NewLabel(""), Pairs: widget.NewLabel(""),
+		Lofts: widget.NewLabel(""), Contacts: widget.NewLabel(""),
 		cat: cat, dbPath: dbPath,
 	}
 	for _, label := range []*widget.Label{v.Total, v.Active, v.Pairs} {
 		label.TextStyle = fyne.TextStyle{Bold: true}
+	}
+	for _, label := range []*widget.Label{v.Lofts, v.Contacts} {
+		label.Wrapping = fyne.TextWrapWord
 	}
 	title := widget.NewLabelWithStyle(cat.T("dashboard.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	grid := container.NewGridWithColumns(3,
@@ -46,140 +53,72 @@ func dashboardTab(cat *i18n.Catalog, dbPath string) *DashboardView {
 		widget.NewCard(cat.T("dashboard.active"), "", v.Active),
 		widget.NewCard(cat.T("dashboard.pairs"), "", v.Pairs),
 	)
-	v.Content = container.NewPadded(container.NewVBox(title, grid))
+	names := container.NewGridWithColumns(2,
+		widget.NewCard(cat.T("dashboard.lofts"), "", v.Lofts),
+		widget.NewCard(cat.T("dashboard.contacts"), "", v.Contacts),
+	)
+	v.Content = container.NewPadded(container.NewVBox(title, grid, names))
 	v.refresh()
 	return v
 }
 
-// refresh reads the counters off the window goroutine and closes the returned
-// channel once the labels show the result.
+// refresh reads the counters and the stored names off the window goroutine
+// and closes the returned channel once the labels show the result.
 func (v *DashboardView) refresh() <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		counts, err := service.Overview(v.dbPath)
+		lofts, loftErr := service.Lofts(v.dbPath)
+		contacts, contactErr := service.Contacts(v.dbPath)
 		fyne.Do(func() {
 			if err == nil {
 				v.Total.SetText(strconv.Itoa(counts.Pigeons))
 				v.Active.SetText(strconv.Itoa(counts.Active))
 				v.Pairs.SetText(strconv.Itoa(counts.Pairs))
 			}
-			close(done)
-		})
-	}()
-	return done
-}
-
-// PigeonsView shows the rows in the database, filtered by its search field.
-type PigeonsView struct {
-	Content fyne.CanvasObject
-	Table   *widget.Table
-	Search  *widget.Entry
-
-	cat    *i18n.Catalog
-	dbPath string
-	rows   []store.Pigeon
-	header []string
-	seq    uint64
-}
-
-func pigeonsTab(cat *i18n.Catalog, dbPath string) *PigeonsView {
-	v := &PigeonsView{
-		cat: cat, dbPath: dbPath,
-		header: []string{
-			cat.T("pigeons.column.ring"), cat.T("pigeons.column.name"),
-			cat.T("pigeons.column.sex"), cat.T("pigeons.column.year"),
-			cat.T("pigeons.column.status"),
-		},
-	}
-	v.Table = widget.NewTable(
-		func() (int, int) { return len(v.rows) + 1, len(v.header) },
-		func() fyne.CanvasObject { return widget.NewLabel("") },
-		func(id widget.TableCellID, o fyne.CanvasObject) {
-			label := o.(*widget.Label)
-			if id.Row == 0 {
-				label.TextStyle = fyne.TextStyle{Bold: true}
-				label.SetText(v.header[id.Col])
-				return
+			if loftErr == nil {
+				v.Lofts.SetText(v.loftNames(lofts))
 			}
-			label.TextStyle = fyne.TextStyle{}
-			label.SetText(v.cell(id.Row-1, id.Col))
-		},
-	)
-	v.Table.SetColumnWidth(0, 190)
-	v.Table.SetColumnWidth(1, 160)
-	v.Table.SetColumnWidth(2, 70)
-	v.Table.SetColumnWidth(3, 70)
-	v.Table.SetColumnWidth(4, 150)
-	v.Table.SetRowHeight(0, 34)
-
-	v.Search = widget.NewEntry()
-	v.Search.SetPlaceHolder(cat.T("pigeons.search"))
-	v.Search.OnChanged = func(query string) { v.reload(query) }
-
-	title := widget.NewLabelWithStyle(cat.T("pigeons.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	top := container.NewVBox(title, v.Search)
-	v.Content = container.NewPadded(container.NewBorder(top, nil, nil, nil, v.Table))
-	v.reload("")
-	return v
-}
-
-func (v *PigeonsView) cell(row, col int) string {
-	if row < 0 || row >= len(v.rows) {
-		return ""
-	}
-	bird := v.rows[row]
-	switch col {
-	case 0:
-		return bird.Ring
-	case 1:
-		return bird.Name
-	case 2:
-		switch bird.Sex {
-		case "M":
-			return v.cat.T("sex.male")
-		case "F":
-			return v.cat.T("sex.female")
-		default:
-			return v.cat.T("sex.unknown")
-		}
-	case 3:
-		if bird.RingYear == 0 {
-			return ""
-		}
-		return strconv.Itoa(bird.RingYear)
-	case 4:
-		keys := map[string]string{
-			"ativo": "status.active", "reprodutor": "status.breeder",
-			"voador": "status.flyer", "vendido": "status.sold",
-			"oferecido": "status.offered", "perdido": "status.lost",
-			"falecido": "status.dead", "arquivado": "status.archived",
-		}
-		if key := keys[bird.Status]; key != "" {
-			return v.cat.T(key)
-		}
-		return ""
-	default:
-		return ""
-	}
-}
-
-// reload queries the store off the window goroutine and refreshes the table
-// only on the window goroutine. Only the newest query may update the table: a
-// slower earlier search must not overwrite the text the user is now seeing.
-func (v *PigeonsView) reload(query string) <-chan struct{} {
-	done := make(chan struct{})
-	seq := atomic.AddUint64(&v.seq, 1)
-	go func() {
-		rows, err := service.Pigeons(v.dbPath, query)
-		fyne.Do(func() {
-			if err == nil && seq == atomic.LoadUint64(&v.seq) {
-				v.rows = rows
-				v.Table.Refresh()
+			if contactErr == nil {
+				v.Contacts.SetText(v.contactNames(contacts))
 			}
 			close(done)
 		})
 	}()
 	return done
+}
+
+// loftNames shows the loft and its owner, so the fancier is visible on the
+// dashboard as soon as the loft is stored.
+func (v *DashboardView) loftNames(lofts []store.Loft) string {
+	lines := make([]string, 0, len(lofts))
+	for _, loft := range lofts {
+		line := loft.Name
+		if loft.Owner != "" {
+			line += " — " + loft.Owner
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		return v.cat.T("common.empty")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// contactNames lists the contacts stored in the address book.
+func (v *DashboardView) contactNames(contacts []store.Contact) string {
+	lines := make([]string, 0, len(contacts))
+	for _, contact := range contacts {
+		line := contact.Name
+		if contact.Role != "" {
+			line += " — " + contact.Role
+		}
+		lines = append(lines, line)
+	}
+	if len(lines) == 0 {
+		return v.cat.T("common.empty")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // errPhotoSubject is internal only: the visible text always comes from the

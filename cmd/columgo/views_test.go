@@ -42,12 +42,13 @@ func TestDashboardReadsStore(t *testing.T) {
 // leaves only the header.
 func TestPigeonsViewReadsStore(t *testing.T) {
 	cat := i18n.New("pt-PT")
-	view := pigeonsTab(cat, seededDB(t))
+	w := test.NewWindow(nil)
+	view := pigeonsTab(w, cat, seededDB(t), PigeonActions{})
 	waitDone(t, view.reload("Alcance"))
 	if rows, cols := view.Table.Length(); rows != 2 || cols != 5 {
 		t.Fatalf("table = %dx%d, want 2x5", rows, cols)
 	}
-	label := widget.NewLabel("")
+	label := &pigeonCell{}
 	view.Table.UpdateCell(widget.TableCellID{Row: 1, Col: 1}, label)
 	if label.Text != "Alcance" {
 		t.Fatalf("name cell = %q, want Alcance", label.Text)
@@ -61,7 +62,7 @@ func TestPigeonsViewReadsStore(t *testing.T) {
 // Limit case: overlapping searches leave the newest query in the table, even
 // when an older query finishes later.
 func TestPigeonsViewKeepsNewestQuery(t *testing.T) {
-	view := pigeonsTab(i18n.New("pt-PT"), seededDB(t))
+	view := pigeonsTab(test.NewWindow(nil), i18n.New("pt-PT"), seededDB(t), PigeonActions{})
 	first := view.reload("")
 	second := view.reload("sem-tal-pombo")
 	waitDone(t, first)
@@ -89,4 +90,50 @@ func TestPedigreeViewReadsStore(t *testing.T) {
 		t.Fatalf("subjects = %d, want 0", len(empty.Subject.Options))
 	}
 	waitDone(t, empty.generate("save"))
+}
+
+// Typical case: the right-click menu offers every action for the row and its
+// edit, tree and photo entries call the real handlers. Invalid case: a row
+// outside the table has no menu.
+func TestPigeonsContextMenu(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	db := seededDB(t)
+	var treeRing, photoRing string
+	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{
+		ShowTree: func(ring string) { treeRing = ring },
+	})
+	waitDone(t, view.reload("Alcance"))
+	if len(view.rows) != 1 {
+		t.Fatalf("rows = %d, want 1", len(view.rows))
+	}
+	ring := view.rows[0].Ring
+	items := view.menuFor(0).Items
+	if len(items) != 5 {
+		t.Fatalf("menu items = %d, want 5", len(items))
+	}
+
+	view.photoPicker = func(got string) { photoRing = got }
+	items[0].Action()
+	if view.editing != view.rows[0].ID || view.Ring.Text != ring {
+		t.Fatalf("edit action left editing=%q ring=%q", view.editing, view.Ring.Text)
+	}
+	items[1].Action()
+	if treeRing != ring {
+		t.Fatalf("tree action ring = %q, want %q", treeRing, ring)
+	}
+	items[2].Action()
+	if photoRing != ring {
+		t.Fatalf("photo action ring = %q, want %q", photoRing, ring)
+	}
+
+	waitDone(t, view.archiveRow(0))
+	rows, err := service.Pigeons(db, "Alcance")
+	if err != nil || len(rows) != 1 || rows[0].Status != "arquivado" {
+		t.Fatalf("archived rows = %+v, %v", rows, err)
+	}
+
+	if items := view.menuFor(-1).Items; len(items) != 0 {
+		t.Fatalf("menu outside the table has %d items", len(items))
+	}
 }

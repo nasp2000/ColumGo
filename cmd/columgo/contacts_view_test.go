@@ -4,6 +4,7 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2/test"
@@ -28,8 +29,8 @@ func TestContactsViewTypical(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("seeded contacts = %+v, %v", rows, err)
 	}
-	if n, cols := v.Table.Length(); n != 2 || cols != 5 {
-		t.Fatalf("table = %dx%d, want 2x5", n, cols)
+	if n, cols := v.Table.Length(); n != 2 || cols != 7 {
+		t.Fatalf("table = %dx%d, want 2x7", n, cols)
 	}
 	label := widget.NewLabel("")
 	v.Table.UpdateCell(widget.TableCellID{Row: 1, Col: 0}, label)
@@ -41,6 +42,7 @@ func TestContactsViewTypical(t *testing.T) {
 	}
 
 	v.Name.SetText("Ana")
+	v.Team.SetText("Equipa Norte")
 	v.Phone.SetText("111")
 	v.Loft.SetSelectedIndex(1)
 	waitDone(t, v.save())
@@ -54,7 +56,8 @@ func TestContactsViewTypical(t *testing.T) {
 			added = row
 		}
 	}
-	if added.ID == "" || added.Phone != "111" || added.Entity != "loft" || added.EntityID == "" {
+	if added.ID == "" || added.Phone != "111" || added.Team != "Equipa Norte" ||
+		added.Entity != "loft" || added.EntityID == "" {
 		t.Fatalf("added contact = %+v", added)
 	}
 	if got := v.Message.Text; got != cat.Tf("contacts.saved", "Ana") {
@@ -165,5 +168,53 @@ func TestContactsViewInvalid(t *testing.T) {
 	rows, err = service.Contacts(db)
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("referenced contact was removed: %+v, %v", rows, err)
+	}
+}
+
+// Typical case: a photo imported for the selected contact is stored and shown
+// in the photo column. Limit case: no selection asks for one; invalid bytes
+// are rejected without losing the contact.
+func TestContactsViewPhoto(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	w := test.NewWindow(nil)
+	db := seededDB(t)
+	v := contactsTab(w, cat, db)
+	waitDone(t, v.refresh())
+	if len(v.rows) == 0 {
+		t.Fatal("seeded contact missing")
+	}
+	contact := v.rows[0]
+	v.selectedID = contact.ID
+	path, data := photoViewFile(t, "equipa.png", 900, 700)
+	outcome := waitPhoto(t, v.importPhoto(contact.ID, path, data))
+	if outcome.err != nil || outcome.imported == nil {
+		t.Fatalf("outcome = %+v", outcome)
+	}
+	rows, err := service.Contacts(db)
+	if err != nil || len(rows) != 1 || rows[0].PhotoID == "" {
+		t.Fatalf("contacts after photo = %+v, %v", rows, err)
+	}
+	label := widget.NewLabel("")
+	v.Table.UpdateCell(widget.TableCellID{Row: 1, Col: 6}, label)
+	if label.Text != "✓" {
+		t.Fatalf("photo cell = %q, want a check mark", label.Text)
+	}
+	if !strings.Contains(v.Message.Text, "equipa.png") {
+		t.Fatalf("message = %q", v.Message.Text)
+	}
+
+	v.selectedID = ""
+	v.choosePhoto()
+	if v.Message.Text != cat.T("contacts.photo.required") {
+		t.Fatalf("no-selection message = %q", v.Message.Text)
+	}
+	outcome = waitPhoto(t, v.importPhoto(contact.ID, "nao-imagem.txt", []byte("texto")))
+	if outcome.err == nil {
+		t.Fatal("non-image accepted")
+	}
+	rows, err = service.Contacts(db)
+	if err != nil || len(rows) != 1 || rows[0].PhotoID == "" {
+		t.Fatalf("invalid import lost the stored photo: %+v, %v", rows, err)
 	}
 }

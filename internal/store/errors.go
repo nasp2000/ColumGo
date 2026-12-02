@@ -80,6 +80,7 @@ const (
 	KeyAttachmentInUse   = "store.attachment.in.use"
 	KeyPhotoNotImage     = "store.photo.not.image"
 	KeyPhotoWrongBird    = "store.photo.wrong.bird"
+	KeyPhotoWrongContact = "store.photo.wrong.contact"
 
 	KeyImportEmpty           = "store.import.empty"
 	KeyImportMappingMissing  = "store.import.mapping.missing"

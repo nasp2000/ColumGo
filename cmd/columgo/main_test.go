@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -15,18 +16,18 @@ import (
 	"github.com/nasp2000/columgo/internal/store"
 )
 
-// The window must expose the Concursos tab built by internal/ui. The tab is
-// created with a temporary database, so no real data is touched.
-func TestShellIncludesRacesTab(t *testing.T) {
+// The window must expose the races tab when the View menu keeps it visible,
+// and omit it when hidden. The document generators live in the menu bar.
+func TestShellTabGroups(t *testing.T) {
 	app := test.NewApp()
 	w := test.NewWindow(nil)
-	content := shell(w, app, i18n.New("pt-PT"),
-		filepath.Join(t.TempDir(), "data.sqlite"), func(string) {})
+	cat := i18n.New("pt-PT")
+	db := filepath.Join(t.TempDir(), "data.sqlite")
+	content := shell(w, app, cat, db, func(string) {}, true)
 	tabs, ok := content.(*container.AppTabs)
 	if !ok {
 		t.Fatalf("shell content = %T, want AppTabs", content)
 	}
-	cat := i18n.New("pt-PT")
 	want := cat.T("nav.races")
 	found := false
 	for _, item := range tabs.Items {
@@ -37,10 +38,17 @@ func TestShellIncludesRacesTab(t *testing.T) {
 	if !found {
 		t.Fatalf("tabs = %v, want %q", tabTexts(tabs), want)
 	}
-	if len(tabs.Items) != 8 {
-		t.Fatalf("tabs = %d, want 8", len(tabs.Items))
+	if len(tabs.Items) != 6 {
+		t.Fatalf("tabs = %v, want 6", tabTexts(tabs))
 	}
-	for _, want := range []string{cat.T("nav.flyer"), cat.T("nav.contacts"), cat.T("nav.family.tree")} {
+	for _, removed := range []string{cat.T("nav.pedigree"), cat.T("nav.flyer")} {
+		for _, item := range tabs.Items {
+			if item.Text == removed {
+				t.Fatalf("tabs = %v, document tab %q still present", tabTexts(tabs), removed)
+			}
+		}
+	}
+	for _, want := range []string{cat.T("nav.contacts"), cat.T("nav.family.tree")} {
 		found = false
 		for _, item := range tabs.Items {
 			if item.Text == want {
@@ -51,6 +59,95 @@ func TestShellIncludesRacesTab(t *testing.T) {
 			t.Fatalf("tabs = %v, want %q", tabTexts(tabs), want)
 		}
 	}
+
+	hidden := shell(w, app, cat, db, func(string) {}, false)
+	hiddenTabs := hidden.(*container.AppTabs)
+	if len(hiddenTabs.Items) != 5 {
+		t.Fatalf("hidden tabs = %v, want 5", tabTexts(hiddenTabs))
+	}
+	for _, item := range hiddenTabs.Items {
+		if item.Text == cat.T("nav.races") {
+			t.Fatalf("hidden tabs = %v still contain races", tabTexts(hiddenTabs))
+		}
+	}
+}
+
+// Typical case: the grouped menu bar calls every real action. Limit case: the
+// samples entry disappears from File when the View menu hides it.
+func TestMainMenuGroups(t *testing.T) {
+	cat := i18n.New("pt-PT")
+	w := test.NewWindow(nil)
+	var samples, races, sampleToggle, quit, pedigree, flyer, help, github, about int
+	installMenu(w, cat, menuActions{
+		Samples:       func() { samples++ },
+		ShowRaces:     true,
+		ToggleRaces:   func() { races++ },
+		ShowSamples:   true,
+		ToggleSamples: func() { sampleToggle++ },
+		Pedigree:      func() { pedigree++ },
+		Flyer:         func() { flyer++ },
+		Help:          func() { help++ },
+		GitHub:        func() { github++ },
+		About:         func() { about++ },
+		Quit:          func() { quit++ },
+	})
+	menu := w.MainMenu()
+	if menu == nil || len(menu.Items) != 4 {
+		t.Fatalf("menu = %+v, want four top-level groups", menu)
+	}
+	for i, want := range []string{cat.T("menu.file"), cat.T("menu.view"), cat.T("menu.documents"), cat.T("menu.help")} {
+		if menu.Items[i].Label != want {
+			t.Fatalf("menu %d = %q, want %q", i, menu.Items[i].Label, want)
+		}
+	}
+	file := menu.Items[0]
+	if len(file.Items) != 3 || !file.Items[1].IsSeparator {
+		t.Fatalf("file items = %+v", file.Items)
+	}
+	file.Items[0].Action()
+	file.Items[2].Action()
+	view := menu.Items[1]
+	if !view.Items[0].Checked || !view.Items[1].Checked {
+		t.Fatalf("view checks = %+v", view.Items)
+	}
+	view.Items[0].Action()
+	view.Items[1].Action()
+	menu.Items[2].Items[0].Action()
+	menu.Items[2].Items[1].Action()
+	menu.Items[3].Items[0].Action()
+	menu.Items[3].Items[1].Action()
+	menu.Items[3].Items[3].Action()
+	if samples != 1 || quit != 1 || races != 1 || sampleToggle != 1 ||
+		pedigree != 1 || flyer != 1 || help != 1 || github != 1 || about != 1 {
+		t.Fatalf("actions = samples %d quit %d races %d samples-toggle %d pedigree %d flyer %d help %d github %d about %d",
+			samples, quit, races, sampleToggle, pedigree, flyer, help, github, about)
+	}
+
+	hidden := test.NewWindow(nil)
+	installMenu(hidden, cat, menuActions{ShowSamples: false, ShowRaces: false, Quit: func() {}})
+	if got := len(hidden.MainMenu().Items[0].Items); got != 1 {
+		t.Fatalf("hidden file items = %d, want only quit", got)
+	}
+	if hidden.MainMenu().Items[1].Items[0].Checked || hidden.MainMenu().Items[1].Items[1].Checked {
+		t.Fatal("hidden view toggles are still checked")
+	}
+}
+
+// The About/Help group opens the help text and the repository link through
+// the platform seam; a failed open is reported, not swallowed.
+func TestHelpAndGitHubActions(t *testing.T) {
+	cat := i18n.New("pt-PT")
+	w := test.NewWindow(nil)
+	original := openExternal
+	t.Cleanup(func() { openExternal = original })
+	var opened string
+	openExternal = func(target string) error { opened = target; return nil }
+	openGitHub(w, cat)
+	if opened != githubURL {
+		t.Fatalf("opened %q, want %q", opened, githubURL)
+	}
+	openExternal = func(string) error { return errors.New("no browser") }
+	openGitHub(w, cat)
 }
 
 func tabTexts(tabs *container.AppTabs) []string {
@@ -107,20 +204,6 @@ func TestThemeChoicePersisted(t *testing.T) {
 }
 
 // Typical case: the only menu item calls the sample loader.
-func TestSamplesMenu(t *testing.T) {
-	w := test.NewWindow(nil)
-	called := 0
-	installMenu(w, i18n.New("pt-PT"), func() { called++ })
-	menu := w.MainMenu()
-	if menu == nil || len(menu.Items) != 1 || len(menu.Items[0].Items) != 1 {
-		t.Fatalf("menu = %+v, want one item", menu)
-	}
-	menu.Items[0].Items[0].Action()
-	if called != 1 {
-		t.Fatalf("sample action called %d times, want 1", called)
-	}
-}
-
 // Typical case: the menu action writes real rows. Invalid case: an existing
 // database is left untouched.
 func TestSamplesMenuLoadsRealRows(t *testing.T) {

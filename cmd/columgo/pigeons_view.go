@@ -1,0 +1,530 @@
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"errors"
+	"io"
+	"path/filepath"
+	"strconv"
+	"sync/atomic"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/widget"
+
+	"github.com/nasp2000/columgo/internal/i18n"
+	"github.com/nasp2000/columgo/internal/platform"
+	"github.com/nasp2000/columgo/internal/service"
+	"github.com/nasp2000/columgo/internal/store"
+)
+
+// PigeonActions are the cross-tab actions the shell wires to the pigeon list.
+// A nil callback means the entry is not offered, so no menu item is ever dead.
+type PigeonActions struct {
+	ShowTree func(ring string)
+}
+
+// PigeonsView lists, filters, adds and edits the stored birds. The table is
+// wrapped in cells that open a context menu with the actions for one bird.
+type PigeonsView struct {
+	Content fyne.CanvasObject
+	Table   *widget.Table
+	Search  *widget.Entry
+	Ring    *widget.Entry
+	Name    *widget.Entry
+	Sex     *widget.Select
+	Loft    *widget.Select
+	Message *widget.Label
+	Buttons map[string]*widget.Button
+
+	w        fyne.Window
+	cat      *i18n.Catalog
+	dbPath   string
+	actions  PigeonActions
+	rows     []store.Pigeon
+	lofts    []store.Loft
+	header   []string
+	selected string
+	editing  string
+	seq      uint64
+
+	// Seams used by headless tests for the two dialogs that cannot run there.
+	photoPicker func(ring string)
+	printer     func(path string) error
+}
+
+func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonActions) *PigeonsView {
+	v := &PigeonsView{
+		w: w, cat: cat, dbPath: dbPath, actions: actions,
+		header: []string{
+			cat.T("pigeons.column.ring"), cat.T("pigeons.column.name"),
+			cat.T("pigeons.column.sex"), cat.T("pigeons.column.year"),
+			cat.T("pigeons.column.status"),
+		},
+		Buttons: map[string]*widget.Button{},
+	}
+	v.Table = widget.NewTable(
+		func() (int, int) { return len(v.rows) + 1, len(v.header) },
+		func() fyne.CanvasObject { return &pigeonCell{view: v, row: -1} },
+		func(id widget.TableCellID, o fyne.CanvasObject) {
+			cell := o.(*pigeonCell)
+			cell.view = v
+			cell.row = id.Row - 1
+			if id.Row == 0 {
+				cell.TextStyle = fyne.TextStyle{Bold: true}
+				cell.SetText(v.header[id.Col])
+				return
+			}
+			cell.TextStyle = fyne.TextStyle{}
+			cell.SetText(v.cell(id.Row-1, id.Col))
+		},
+	)
+	v.Table.SetColumnWidth(0, 190)
+	v.Table.SetColumnWidth(1, 160)
+	v.Table.SetColumnWidth(2, 70)
+	v.Table.SetColumnWidth(3, 70)
+	v.Table.SetColumnWidth(4, 150)
+	v.Table.SetRowHeight(0, 34)
+	v.Table.OnSelected = func(id widget.TableCellID) {
+		if id.Row > 0 && id.Row <= len(v.rows) {
+			v.selected = v.rows[id.Row-1].ID
+		}
+	}
+
+	v.Search = widget.NewEntry()
+	v.Search.SetPlaceHolder(cat.T("pigeons.search"))
+	v.Search.OnChanged = func(query string) { v.reload(query) }
+
+	v.Ring = widget.NewEntry()
+	v.Ring.SetPlaceHolder(cat.T("pigeons.field.ring"))
+	v.Name = widget.NewEntry()
+	v.Name.SetPlaceHolder(cat.T("pigeons.field.name"))
+	v.Sex = widget.NewSelect([]string{
+		cat.T("sex.unknown"), cat.T("sex.male"), cat.T("sex.female"),
+	}, func(string) {})
+	v.Sex.SetSelectedIndex(0)
+	v.Loft = widget.NewSelect([]string{}, func(string) {})
+	v.Message = widget.NewLabel("")
+	v.Message.Wrapping = fyne.TextWrapWord
+
+	v.Buttons["new"] = widget.NewButton(cat.T("pigeons.new"), func() { v.startNew() })
+	v.Buttons["save"] = widget.NewButton(cat.T("common.save"), func() { v.save() })
+	v.Buttons["menu"] = widget.NewButton(cat.T("pigeons.actions"), func() { v.showSelectedMenu() })
+
+	title := widget.NewLabelWithStyle(cat.T("pigeons.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	hint := widget.NewLabel(cat.T("pigeons.menu.hint"))
+	hint.Wrapping = fyne.TextWrapWord
+
+	form := container.NewVBox(
+		widget.NewForm(
+			widget.NewFormItem(cat.T("pigeons.field.ring"), v.Ring),
+			widget.NewFormItem(cat.T("pigeons.field.name"), v.Name),
+			widget.NewFormItem(cat.T("pigeons.field.sex"), v.Sex),
+			widget.NewFormItem(cat.T("pigeons.field.loft"), v.Loft),
+		),
+		container.NewHBox(v.Buttons["new"], v.Buttons["save"], v.Buttons["menu"]),
+		v.Message,
+	)
+	top := container.NewVBox(title, v.Search, hint, widget.NewSeparator())
+	v.Content = container.NewPadded(container.NewBorder(top, form, nil, nil, v.Table))
+	v.reload("")
+	return v
+}
+
+func (v *PigeonsView) cell(row, col int) string {
+	if row < 0 || row >= len(v.rows) {
+		return ""
+	}
+	bird := v.rows[row]
+	switch col {
+	case 0:
+		return bird.Ring
+	case 1:
+		return bird.Name
+	case 2:
+		switch bird.Sex {
+		case "M":
+			return v.cat.T("sex.male")
+		case "F":
+			return v.cat.T("sex.female")
+		default:
+			return v.cat.T("sex.unknown")
+		}
+	case 3:
+		if bird.RingYear == 0 {
+			return ""
+		}
+		return strconv.Itoa(bird.RingYear)
+	case 4:
+		keys := map[string]string{
+			"ativo": "status.active", "reprodutor": "status.breeder",
+			"voador": "status.flyer", "vendido": "status.sold",
+			"oferecido": "status.offered", "perdido": "status.lost",
+			"falecido": "status.dead", "arquivado": "status.archived",
+		}
+		if key := keys[bird.Status]; key != "" {
+			return v.cat.T(key)
+		}
+		return ""
+	default:
+		return ""
+	}
+}
+
+// load reads the birds and the lofts offered by the form.
+func (v *PigeonsView) load(query string) ([]store.Pigeon, []store.Loft, error) {
+	rows, err := service.Pigeons(v.dbPath, query)
+	if err != nil {
+		return nil, nil, err
+	}
+	lofts, err := service.Lofts(v.dbPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	return rows, lofts, nil
+}
+
+func (v *PigeonsView) apply(rows []store.Pigeon, lofts []store.Loft) {
+	v.rows = rows
+	v.lofts = lofts
+	options := make([]string, 0, len(lofts))
+	for _, loft := range lofts {
+		options = append(options, loft.Name)
+	}
+	if len(options) == 0 {
+		options = []string{v.cat.T("pigeons.loft.default")}
+	}
+	v.Loft.Options = options
+	if v.Loft.SelectedIndex() < 0 {
+		v.Loft.SetSelectedIndex(0)
+	}
+	v.Loft.Refresh()
+	v.Table.Refresh()
+}
+
+// reload queries the store off the window goroutine and refreshes the table
+// only on the window goroutine. Only the newest query may update the table: a
+// slower earlier search must not overwrite the text the user is now seeing.
+func (v *PigeonsView) reload(query string) <-chan struct{} {
+	done := make(chan struct{})
+	seq := atomic.AddUint64(&v.seq, 1)
+	go func() {
+		rows, lofts, err := v.load(query)
+		fyne.Do(func() {
+			if err == nil && seq == atomic.LoadUint64(&v.seq) {
+				v.apply(rows, lofts)
+			}
+			close(done)
+		})
+	}()
+	return done
+}
+
+func (v *PigeonsView) startNew() {
+	v.Ring.SetText("")
+	v.Name.SetText("")
+	v.Sex.SetSelectedIndex(0)
+	if len(v.lofts) > 0 {
+		v.Loft.SetSelectedIndex(0)
+	}
+	v.selected = ""
+	v.editing = ""
+	v.Message.SetText("")
+	v.Ring.Refresh()
+	if canvas := fyne.CurrentApp().Driver().CanvasForObject(v.Ring); canvas != nil {
+		canvas.Focus(v.Ring)
+	}
+}
+
+func (v *PigeonsView) editRow(row int) {
+	if row < 0 || row >= len(v.rows) {
+		v.Message.SetText(v.cat.T("pigeons.select.required"))
+		return
+	}
+	bird := v.rows[row]
+	v.Ring.SetText(bird.Ring)
+	v.Name.SetText(bird.Name)
+	v.setSex(bird.Sex)
+	v.setLoft(bird.LoftID)
+	v.selected = bird.ID
+	v.editing = bird.ID
+	v.Message.SetText("")
+}
+
+func (v *PigeonsView) setSex(code string) {
+	switch code {
+	case "M":
+		v.Sex.SetSelectedIndex(1)
+	case "F":
+		v.Sex.SetSelectedIndex(2)
+	default:
+		v.Sex.SetSelectedIndex(0)
+	}
+}
+
+func (v *PigeonsView) sexCode() string {
+	switch v.Sex.SelectedIndex() {
+	case 1:
+		return "M"
+	case 2:
+		return "F"
+	default:
+		return "?"
+	}
+}
+
+func (v *PigeonsView) setLoft(id string) {
+	for i, loft := range v.lofts {
+		if loft.ID == id {
+			v.Loft.SetSelectedIndex(i)
+			return
+		}
+	}
+	v.Loft.SetSelectedIndex(0)
+}
+
+func (v *PigeonsView) input() store.PigeonInput {
+	in := store.PigeonInput{Ring: v.Ring.Text, Name: v.Name.Text, Sex: v.sexCode()}
+	if index := v.Loft.SelectedIndex(); index >= 0 && index < len(v.lofts) {
+		in.LoftID = v.lofts[index].ID
+	}
+	return in
+}
+
+func (v *PigeonsView) showError(err error) {
+	text := service.ErrorText(v.cat, err)
+	v.Message.SetText(text)
+	dialog.ShowError(errors.New(text), v.w)
+}
+
+// save adds a manually entered bird or updates the edited one, then reloads
+// the table. A database without lofts gets one default loft on the first
+// manual bird, so the first-run screen is never a dead end.
+func (v *PigeonsView) save() <-chan struct{} {
+	done := make(chan struct{})
+	in := v.input()
+	editing := v.editing
+	query := v.Search.Text
+	defaultLoft := v.cat.T("pigeons.loft.default")
+	go func() {
+		var saved *store.Pigeon
+		var err error
+		if editing != "" {
+			var bird *store.Pigeon
+			for i := range v.rows {
+				if v.rows[i].ID == editing {
+					copy := v.rows[i]
+					bird = &copy
+					break
+				}
+			}
+			if bird == nil {
+				err = errors.New("pigeons: edited row vanished")
+			} else {
+				bird.Ring = in.Ring
+				bird.Name = in.Name
+				bird.Sex = in.Sex
+				if in.LoftID != "" {
+					bird.LoftID = in.LoftID
+				}
+				saved, err = service.UpdatePigeon(v.dbPath, *bird)
+			}
+		} else {
+			if in.LoftID == "" {
+				loft, loftErr := service.AddLoft(v.dbPath, store.LoftInput{Name: defaultLoft})
+				if loftErr != nil {
+					err = loftErr
+				} else {
+					in.LoftID = loft.ID
+				}
+			}
+			if err == nil {
+				saved, err = service.AddPigeon(v.dbPath, in)
+			}
+		}
+		var rows []store.Pigeon
+		var lofts []store.Loft
+		if err == nil {
+			rows, lofts, err = v.load(query)
+		}
+		fyne.Do(func() {
+			if err != nil {
+				v.showError(err)
+			} else {
+				v.apply(rows, lofts)
+				v.startNew()
+				v.Message.SetText(v.cat.Tf("pigeons.saved", saved.Ring))
+			}
+			close(done)
+		})
+	}()
+	return done
+}
+
+// archiveRow keeps the bird and its history but marks it archived.
+func (v *PigeonsView) archiveRow(row int) <-chan struct{} {
+	done := make(chan struct{})
+	if row < 0 || row >= len(v.rows) {
+		v.Message.SetText(v.cat.T("pigeons.select.required"))
+		close(done)
+		return done
+	}
+	ring := v.rows[row].Ring
+	query := v.Search.Text
+	go func() {
+		err := service.ArchivePigeon(v.dbPath, ring)
+		var rows []store.Pigeon
+		var lofts []store.Loft
+		if err == nil {
+			rows, lofts, err = v.load(query)
+		}
+		fyne.Do(func() {
+			if err != nil {
+				v.showError(err)
+			} else {
+				v.apply(rows, lofts)
+				v.Message.SetText(v.cat.Tf("pigeons.archived", ring))
+			}
+			close(done)
+		})
+	}()
+	return done
+}
+
+// menuFor builds the context menu for one stored bird. Tests call it directly
+// to exercise every entry without a real pointer device.
+func (v *PigeonsView) menuFor(row int) *fyne.Menu {
+	if row < 0 || row >= len(v.rows) {
+		return fyne.NewMenu("")
+	}
+	bird := v.rows[row]
+	items := []*fyne.MenuItem{
+		fyne.NewMenuItem(v.cat.T("pigeons.edit"), func() { v.editRow(row) }),
+	}
+	if v.actions.ShowTree != nil {
+		items = append(items, fyne.NewMenuItem(v.cat.T("pigeons.tree"), func() {
+			v.actions.ShowTree(bird.Ring)
+		}))
+	}
+	items = append(items,
+		fyne.NewMenuItem(v.cat.T("pigeons.photo"), func() { v.choosePhoto(bird.Ring) }),
+		fyne.NewMenuItem(v.cat.T("pigeons.print"), func() { v.printPedigree(bird.Ring) }),
+		fyne.NewMenuItem(v.cat.T("pigeons.archive"), func() { v.archiveRow(row) }),
+	)
+	return fyne.NewMenu("", items...)
+}
+
+func (v *PigeonsView) showSelectedMenu() {
+	row := -1
+	for i := range v.rows {
+		if v.rows[i].ID == v.selected {
+			row = i
+			break
+		}
+	}
+	if row < 0 {
+		v.Message.SetText(v.cat.T("pigeons.select.required"))
+		return
+	}
+	canvas := fyne.CurrentApp().Driver().CanvasForObject(v.Table)
+	if canvas == nil {
+		return
+	}
+	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(v.Table)
+	widget.ShowPopUpMenuAtPosition(v.menuFor(row), canvas, pos.Add(fyne.NewPos(0, 40)))
+}
+
+func (v *PigeonsView) showMenu(row int, pos fyne.Position) {
+	canvas := fyne.CurrentApp().Driver().CanvasForObject(v.Table)
+	if canvas == nil {
+		return
+	}
+	v.selected = v.rows[row].ID
+	widget.ShowPopUpMenuAtPosition(v.menuFor(row), canvas, pos)
+}
+
+// choosePhoto asks for an image for the bird. The import seam keeps the
+// dialog out of the headless test path.
+func (v *PigeonsView) choosePhoto(ring string) {
+	if v.photoPicker != nil {
+		v.photoPicker(ring)
+		return
+	}
+	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+		if err != nil || reader == nil {
+			return
+		}
+		path := reader.URI().Path()
+		data, readErr := io.ReadAll(reader)
+		_ = reader.Close()
+		if readErr != nil {
+			v.showError(readErr)
+			return
+		}
+		v.importPhoto(ring, path, data)
+	}, v.w).Show()
+}
+
+func (v *PigeonsView) importPhoto(ring, path string, data []byte) <-chan photoOutcome {
+	done := make(chan photoOutcome, 1)
+	go func() {
+		outcome := photoOutcome{}
+		outcome.imported, outcome.err = service.ImportPigeonPhoto(
+			v.dbPath, ring, filepath.Base(path), data)
+		fyne.Do(func() {
+			if outcome.err != nil {
+				v.showError(outcome.err)
+			} else {
+				v.Message.SetText(v.cat.Tf("pigeons.photo.imported",
+					outcome.imported.Attachment.OriginalName, outcome.imported.Width,
+					outcome.imported.Height))
+			}
+			done <- outcome
+			close(done)
+		})
+	}()
+	return done
+}
+
+// printPedigree renders the bird's pedigree and sends it to the platform
+// printer. The printer seam lets tests observe the exported path.
+func (v *PigeonsView) printPedigree(ring string) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		out, err := pdfPath(v.cat, v.dbPath, ring, 4)
+		if err == nil {
+			printer := v.printer
+			if printer == nil {
+				printer = platform.Print
+			}
+			err = printer(out)
+		}
+		fyne.Do(func() {
+			if err != nil {
+				v.showError(err)
+			} else {
+				v.Message.SetText(v.cat.Tf("pigeons.printed", out))
+			}
+			close(done)
+		})
+	}()
+	return done
+}
+
+// pigeonCell is a text cell that also reacts to the secondary mouse button.
+// Fyne's Table only reports primary selection, so the cell owns the context
+// menu without changing the table behaviour.
+type pigeonCell struct {
+	widget.Label
+	view *PigeonsView
+	row  int
+}
+
+func (c *pigeonCell) SecondaryTapped(ev *fyne.PointEvent) {
+	if c.view == nil || c.row < 0 || c.row >= len(c.view.rows) {
+		return
+	}
+	c.view.showMenu(c.row, ev.AbsolutePosition)
+}

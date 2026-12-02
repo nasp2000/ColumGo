@@ -30,35 +30,10 @@ type PhotoImport struct {
 // it to the pigeon named by ring. Oversized and non-image inputs are rejected
 // with the existing neutral store keys, so GUI and CLI share one rule.
 func ImportPigeonPhoto(dbPath, ring, name string, data []byte) (*PhotoImport, error) {
-	if name == "" {
-		return nil, &store.Error{Key: store.KeyAttachmentName}
-	}
-	if len(data) == 0 {
-		return nil, &store.Error{Key: store.KeyAttachmentEmpty, Value: name}
-	}
-	if len(data) > store.MaxAttachmentBytes {
-		return nil, &store.Error{Key: store.KeyAttachmentLarge, Value: strconv.Itoa(len(data))}
-	}
-	decoded, _, err := image.Decode(bytes.NewReader(data))
+	encoded, resized, inputBytes, err := preparePhoto(name, data)
 	if err != nil {
-		return nil, &store.Error{Key: store.KeyPhotoNotImage, Value: name, Cause: err}
+		return nil, err
 	}
-	resized := photo.Resize(decoded, photo.TargetSide)
-	if resized == nil {
-		return nil, &store.Error{Key: store.KeyPhotoNotImage, Value: name}
-	}
-
-	// The PDF draws a square JPEG-derived image onto white; flattening here
-	// keeps transparent PNG input from turning dark at the edges.
-	flat := image.NewRGBA(resized.Bounds())
-	draw.Draw(flat, flat.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
-	draw.Draw(flat, flat.Bounds(), resized, image.Point{}, draw.Over)
-
-	var encoded bytes.Buffer
-	if err := jpeg.Encode(&encoded, flat, &jpeg.Options{Quality: photo.JPEGQuality}); err != nil {
-		return nil, &store.Error{Key: store.KeyPhotoNotImage, Value: name, Cause: err}
-	}
-
 	s, err := store.Open(dbPath)
 	if err != nil {
 		return nil, err
@@ -73,18 +48,83 @@ func ImportPigeonPhoto(dbPath, ring, name string, data []byte) (*PhotoImport, er
 		EntityID:     bird.ID,
 		OriginalName: name,
 		MIME:         "image/jpeg",
-		Data:         encoded.Bytes(),
+		Data:         encoded,
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &PhotoImport{
 		Attachment:  attachment,
-		Width:       resized.Bounds().Dx(),
-		Height:      resized.Bounds().Dy(),
-		InputBytes:  len(data),
-		OutputBytes: encoded.Len(),
+		Width:       resized.X,
+		Height:      resized.Y,
+		InputBytes:  inputBytes,
+		OutputBytes: len(encoded),
 	}, nil
+}
+
+// ImportContactPhoto stores a photo for a fancier's contact card. It shares the
+// same decode, resize and compression rules as the bird photo.
+func ImportContactPhoto(dbPath, contactID, name string, data []byte) (*PhotoImport, error) {
+	encoded, resized, inputBytes, err := preparePhoto(name, data)
+	if err != nil {
+		return nil, err
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	attachment, err := s.AddContactPhoto(contactID, store.AddAttachmentInput{
+		EntityType:   store.AttachmentContact,
+		EntityID:     contactID,
+		OriginalName: name,
+		MIME:         "image/jpeg",
+		Data:         encoded,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &PhotoImport{
+		Attachment:  attachment,
+		Width:       resized.X,
+		Height:      resized.Y,
+		InputBytes:  inputBytes,
+		OutputBytes: len(encoded),
+	}, nil
+}
+
+// preparePhoto validates and normalises the bytes once, so both import paths
+// accept exactly the same files and produce the same JPEG.
+func preparePhoto(name string, data []byte) ([]byte, image.Point, int, error) {
+	if name == "" {
+		return nil, image.Point{}, 0, &store.Error{Key: store.KeyAttachmentName}
+	}
+	if len(data) == 0 {
+		return nil, image.Point{}, 0, &store.Error{Key: store.KeyAttachmentEmpty, Value: name}
+	}
+	if len(data) > store.MaxAttachmentBytes {
+		return nil, image.Point{}, 0, &store.Error{Key: store.KeyAttachmentLarge, Value: strconv.Itoa(len(data))}
+	}
+	decoded, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, image.Point{}, 0, &store.Error{Key: store.KeyPhotoNotImage, Value: name, Cause: err}
+	}
+	resized := photo.Resize(decoded, photo.TargetSide)
+	if resized == nil {
+		return nil, image.Point{}, 0, &store.Error{Key: store.KeyPhotoNotImage, Value: name}
+	}
+
+	// The PDF draws a square JPEG-derived image onto white; flattening here
+	// keeps transparent PNG input from turning dark at the edges.
+	flat := image.NewRGBA(resized.Bounds())
+	draw.Draw(flat, flat.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	draw.Draw(flat, flat.Bounds(), resized, image.Point{}, draw.Over)
+
+	var encoded bytes.Buffer
+	if err := jpeg.Encode(&encoded, flat, &jpeg.Options{Quality: photo.JPEGQuality}); err != nil {
+		return nil, image.Point{}, 0, &store.Error{Key: store.KeyPhotoNotImage, Value: name, Cause: err}
+	}
+	return encoded.Bytes(), resized.Bounds().Size(), len(data), nil
 }
 
 // PhotoImage decodes the attachment linked to a pigeon. A missing, unreadable

@@ -68,6 +68,11 @@ func main() {
 		dialog.ShowError(err, w)
 	}
 
+	state := struct {
+		races   bool
+		samples bool
+	}{races: true, samples: true}
+
 	var build func()
 	build = func() {
 		applyTheme(a, prefs)
@@ -75,18 +80,122 @@ func main() {
 			prefs.SetString(prefLanguage, next)
 			cat = i18n.New(next)
 			build()
-		}))
-		installMenu(w, cat, func() { sampleAction(w, cat, dbPath, build) })
+		}, state.races))
+		installMenu(w, cat, menuActions{
+			Samples:     func() { sampleAction(w, cat, dbPath, build) },
+			ShowRaces:   state.races,
+			ToggleRaces: func() { state.races = !state.races; build() },
+			ShowSamples: state.samples,
+			ToggleSamples: func() {
+				state.samples = !state.samples
+				build()
+			},
+			Pedigree: func() { openDocumentWindow(a, cat, dbPath, documentPedigree) },
+			Flyer:    func() { openDocumentWindow(a, cat, dbPath, documentFlyer) },
+			Help:     func() { showHelp(w, cat) },
+			GitHub:   func() { openGitHub(w, cat) },
+			About:    func() { showAbout(w, cat) },
+			Quit:     func() { a.Quit() },
+		})
 	}
 	build()
 
 	w.ShowAndRun()
 }
 
-// installMenu exposes only actions with real logic.
-func installMenu(w fyne.Window, cat *i18n.Catalog, onSamples func()) {
-	w.SetMainMenu(fyne.NewMainMenu(fyne.NewMenu(cat.T("menu.samples"),
-		fyne.NewMenuItem(cat.T("menu.samples.load"), onSamples))))
+// installMenu exposes only actions with real logic. The entries are grouped
+// the way desktop applications usually are: File, View, Documents and Help.
+type menuActions struct {
+	Samples       func()
+	ShowRaces     bool
+	ToggleRaces   func()
+	ShowSamples   bool
+	ToggleSamples func()
+	Pedigree      func()
+	Flyer         func()
+	Help          func()
+	GitHub        func()
+	About         func()
+	Quit          func()
+}
+
+func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions) {
+	file := fyne.NewMenu(cat.T("menu.file"))
+	if a.ShowSamples && a.Samples != nil {
+		file.Items = append(file.Items, fyne.NewMenuItem(cat.T("menu.samples.load"), a.Samples))
+	}
+	if a.Quit != nil {
+		if len(file.Items) > 0 {
+			file.Items = append(file.Items, fyne.NewMenuItemSeparator())
+		}
+		file.Items = append(file.Items, fyne.NewMenuItem(cat.T("menu.file.quit"), a.Quit))
+	}
+
+	races := fyne.NewMenuItem(cat.T("menu.view.races"), a.ToggleRaces)
+	races.Checked = a.ShowRaces
+	samples := fyne.NewMenuItem(cat.T("menu.view.samples"), a.ToggleSamples)
+	samples.Checked = a.ShowSamples
+	view := fyne.NewMenu(cat.T("menu.view"), races, samples)
+
+	documents := fyne.NewMenu(cat.T("menu.documents"),
+		fyne.NewMenuItem(cat.T("menu.documents.pedigree"), a.Pedigree),
+		fyne.NewMenuItem(cat.T("menu.documents.flyer"), a.Flyer),
+	)
+
+	help := fyne.NewMenu(cat.T("menu.help"),
+		fyne.NewMenuItem(cat.T("menu.help"), a.Help),
+		fyne.NewMenuItem(cat.T("menu.help.github"), a.GitHub),
+		fyne.NewMenuItemSeparator(),
+		fyne.NewMenuItem(cat.T("menu.about"), a.About),
+	)
+
+	w.SetMainMenu(fyne.NewMainMenu(file, view, documents, help))
+}
+
+const githubURL = "https://github.com/nasp2000/ColumGo"
+
+// openExternal is a seam so the headless tests never start a browser.
+var openExternal = platform.Open
+
+// documentWindow is a seam so the menu tests can observe the document action
+// without opening a second operating-system window.
+var documentWindow = func(a fyne.App, title string) fyne.Window { return a.NewWindow(title) }
+
+const (
+	documentPedigree = "pedigree"
+	documentFlyer    = "flyer"
+)
+
+// openDocumentWindow shows the pedigree or flyer in its own window, so the
+// document generators live in a menu instead of taking permanent tab space.
+func openDocumentWindow(a fyne.App, cat *i18n.Catalog, dbPath, kind string) fyne.Window {
+	title := cat.T("menu.documents.pedigree")
+	if kind == documentFlyer {
+		title = cat.T("menu.documents.flyer")
+	}
+	win := documentWindow(a, title)
+	win.Resize(fyne.NewSize(760, 560))
+	if kind == documentFlyer {
+		win.SetContent(flyerTab(win, cat, dbPath).Content)
+	} else {
+		win.SetContent(pedigreeTab(win, cat, dbPath).Content)
+	}
+	win.Show()
+	return win
+}
+
+func showHelp(w fyne.Window, cat *i18n.Catalog) {
+	dialog.ShowInformation(cat.T("menu.help.title"), cat.T("menu.help.text"), w)
+}
+
+func showAbout(w fyne.Window, cat *i18n.Catalog) {
+	dialog.ShowInformation(cat.T("menu.about"), cat.T("menu.about.text"), w)
+}
+
+func openGitHub(w fyne.Window, cat *i18n.Catalog) {
+	if err := openExternal(githubURL); err != nil {
+		dialog.ShowError(errors.New(cat.Tf("menu.help.github.failed", err)), w)
+	}
 }
 
 // sampleAction loads the samples off the window goroutine and rebuilds the
@@ -107,18 +216,33 @@ func sampleAction(w fyne.Window, cat *i18n.Catalog, dbPath string, refreshed fun
 	}()
 }
 
-// shell builds the whole window for the current language.
-func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string)) fyne.CanvasObject {
-	tabs := container.NewAppTabs(
+// shell builds the whole window for the current language. The races tab is
+// optional because the View menu can hide it.
+func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), showRaces bool) fyne.CanvasObject {
+	tree := familyTreeTab(w, cat, dbPath)
+	treeItem := container.NewTabItemWithIcon(cat.T("nav.family.tree"), theme.GridIcon(), tree.Content)
+	var tabs *container.AppTabs
+	actions := PigeonActions{ShowTree: func(ring string) {
+		if tabs != nil {
+			tabs.Select(treeItem)
+		}
+		tree.selectRing(ring)
+	}}
+	pigeons := pigeonsTab(w, cat, dbPath, actions)
+
+	items := []*container.TabItem{
 		container.NewTabItemWithIcon(cat.T("nav.dashboard"), theme.HomeIcon(), dashboardTab(cat, dbPath).Content),
-		container.NewTabItemWithIcon(cat.T("nav.pigeons"), theme.ListIcon(), pigeonsTab(cat, dbPath).Content),
-		container.NewTabItemWithIcon(cat.T("nav.pedigree"), theme.DocumentIcon(), pedigreeTab(w, cat, dbPath).Content),
-		container.NewTabItemWithIcon(cat.T("nav.flyer"), theme.DocumentIcon(), flyerTab(w, cat, dbPath).Content),
-		container.NewTabItemWithIcon(cat.T("nav.races"), theme.CalendarIcon(), ui.NewRacesTab(w, cat, dbPath).Content),
+		container.NewTabItemWithIcon(cat.T("nav.pigeons"), theme.ListIcon(), pigeons.Content),
+	}
+	if showRaces {
+		items = append(items, container.NewTabItemWithIcon(cat.T("nav.races"), theme.CalendarIcon(), ui.NewRacesTab(w, cat, dbPath).Content))
+	}
+	items = append(items,
 		container.NewTabItemWithIcon(cat.T("nav.contacts"), theme.AccountIcon(), contactsTab(w, cat, dbPath).Content),
-		container.NewTabItemWithIcon(cat.T("nav.family.tree"), theme.GridIcon(), familyTreeTab(w, cat, dbPath).Content),
+		treeItem,
 		container.NewTabItemWithIcon(cat.T("nav.settings"), theme.SettingsIcon(), settingsTab(w, a, cat, onLang)),
 	)
+	tabs = container.NewAppTabs(items...)
 	tabs.SetTabLocation(container.TabLocationTop)
 	return tabs
 }

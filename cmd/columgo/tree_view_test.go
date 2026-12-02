@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
 
@@ -15,34 +16,28 @@ import (
 	"github.com/nasp2000/columgo/internal/store"
 )
 
-func chooseSubject(t *testing.T, v *FamilyTreeView, ring string) {
+// selectRing drives the same path as clicking the row in the left list.
+func selectRing(t *testing.T, v *FamilyTreeView, ring string) {
 	t.Helper()
-	for _, label := range v.Subject.Options {
-		if strings.HasPrefix(label, ring) {
-			v.Subject.SetSelected(label)
-			return
-		}
-	}
-	t.Fatalf("subject %q not offered in %v", ring, v.Subject.Options)
+	waitDone(t, v.selectRing(ring))
 }
 
-// Typical case: the tree reads real ancestors, offers four generation groups
-// and shows the selected entry with its stored ring.
+// Typical case: the left list holds every stored bird, the first one is
+// selected from the store and four generations are shown.
 func TestFamilyTreeViewTypical(t *testing.T) {
 	test.NewApp()
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
 	v := familyTreeTab(w, cat, seededDB(t))
-	waitDone(t, v.refreshSubjects())
-	if len(v.Subject.Options) != 20 {
-		t.Fatalf("subjects = %d, want 20", len(v.Subject.Options))
+	waitDone(t, v.boot)
+	if got := v.List.Length(); got != 20 {
+		t.Fatalf("list rows = %d, want 20", got)
 	}
-	chooseSubject(t, v, "POR 2024 1234567")
-	v.Direction.SetSelectedIndex(0)
-	v.Generations.SetSelectedIndex(1)
-	waitDone(t, v.load())
-	if v.data == nil || len(v.data.Entries) == 0 || v.data.Generations != 4 {
-		t.Fatalf("tree data = %+v", v.data)
+	if len(v.labels) != 20 || !strings.Contains(v.labels[0], "POR") {
+		t.Fatalf("labels = %v", v.labels)
+	}
+	if v.subject == "" || v.data == nil || len(v.data.Entries) == 0 || v.data.Generations != 4 {
+		t.Fatalf("subject = %q, tree data = %+v", v.subject, v.data)
 	}
 	if got := len(v.childUIDs("")); got != 4 {
 		t.Fatalf("generation groups = %d, want 4", got)
@@ -62,32 +57,52 @@ func TestFamilyTreeViewTypical(t *testing.T) {
 	if !strings.Contains(v.Selected.Text, first.Ring) {
 		t.Fatalf("selected label = %q", v.Selected.Text)
 	}
-	if !strings.Contains(v.Message.Text, "4") {
+	if v.Message.Text != cat.Tf("tree.loaded", len(v.data.Entries)) {
 		t.Fatalf("loaded message = %q", v.Message.Text)
 	}
 	if !strings.Contains(v.Header.Text, "0.") {
 		t.Fatalf("COI header = %q", v.Header.Text)
 	}
+	// The node template is as wide as the widest stored label, so the tree
+	// does not clip a full ring to an empty placeholder.
+	if len([]rune(v.createNode(true).(*widget.Label).Text)) < len([]rune(v.labels[0])) {
+		t.Fatalf("template %q is narrower than %q", v.createNode(true).(*widget.Label).Text, v.labels[0])
+	}
 }
 
-// Limit case: three generations shrink the tree, descendants use the other
-// direction, and an isolated bird offers an empty tree.
+// Limit case: three generations shrink the list tree, descendants use the
+// other direction, and the choice survives a new view on the same database.
 func TestFamilyTreeViewLimits(t *testing.T) {
 	test.NewApp()
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
-	v := familyTreeTab(w, cat, seededDB(t))
-	waitDone(t, v.refreshSubjects())
-	chooseSubject(t, v, "POR 2024 1234567")
+	db := seededDB(t)
+	v := familyTreeTab(w, cat, db)
+	waitDone(t, v.boot)
+	selectRing(t, v, "POR 2024 1234567")
 	v.Generations.SetSelectedIndex(0)
+	v.Direction.SetSelectedIndex(1)
 	waitDone(t, v.load())
 	if got := len(v.childUIDs("")); got != 3 {
 		t.Fatalf("generation groups = %d, want 3", got)
 	}
-	v.Direction.SetSelectedIndex(1)
-	waitDone(t, v.load())
 	if v.data.Direction != service.TreeDescending {
 		t.Fatalf("direction = %q", v.data.Direction)
+	}
+
+	prefs, err := service.LoadTreePrefs(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefs.Ring != "POR 2024 1234567" || prefs.Direction != service.TreeDescending || prefs.Generations != 3 {
+		t.Fatalf("stored prefs = %+v", prefs)
+	}
+
+	restarted := familyTreeTab(w, cat, db)
+	waitDone(t, restarted.boot)
+	if restarted.subject != prefs.Ring || restarted.direction() != prefs.Direction || restarted.generations() != 3 {
+		t.Fatalf("restored subject=%q direction=%q generations=%d",
+			restarted.subject, restarted.direction(), restarted.generations())
 	}
 
 	single := filepath.Join(t.TempDir(), "single.sqlite")
@@ -106,9 +121,7 @@ func TestFamilyTreeViewLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	empty := familyTreeTab(w, cat, single)
-	waitDone(t, empty.refreshSubjects())
-	chooseSubject(t, empty, "POR 2024 9999999")
-	waitDone(t, empty.load())
+	waitDone(t, empty.boot)
 	if len(empty.data.Entries) != 0 || empty.Message.Text != cat.T("tree.empty") {
 		t.Fatalf("empty tree = %+v, message = %q", empty.data, empty.Message.Text)
 	}
@@ -120,24 +133,81 @@ func TestFamilyTreeViewInvalid(t *testing.T) {
 	test.NewApp()
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
-	empty := familyTreeTab(w, cat, filepath.Join(t.TempDir(), "empty.sqlite"))
-	waitDone(t, empty.refreshSubjects())
-	if len(empty.Subject.Options) != 0 {
-		t.Fatalf("subjects = %v", empty.Subject.Options)
-	}
-	waitDone(t, empty.load())
-	if empty.Message.Text != cat.T("tree.select.required") {
-		t.Fatalf("message = %q", empty.Message.Text)
-	}
-
 	v := familyTreeTab(w, cat, seededDB(t))
-	waitDone(t, v.refreshSubjects())
-	chooseSubject(t, v, "POR 2024 1234567")
-	waitDone(t, v.load())
+	waitDone(t, v.boot)
+	selectRing(t, v, "POR 2024 1234567")
 	previous := v.data
-	v.byLabel[v.Subject.Selected] = "POR 2024 0000000"
+	v.subject = "POR 2024 0000000"
 	waitDone(t, v.load())
 	if v.Message.Text != cat.T("store.pigeon.missing") || v.data != previous {
 		t.Fatalf("message = %q, data replaced = %v", v.Message.Text, v.data != previous)
+	}
+
+	empty := familyTreeTab(w, cat, filepath.Join(t.TempDir(), "empty.sqlite"))
+	waitDone(t, empty.boot)
+	if len(empty.labels) != 0 {
+		t.Fatalf("labels = %v", empty.labels)
+	}
+	if empty.Message.Text != cat.T("tree.select.required") {
+		t.Fatalf("message = %q", empty.Message.Text)
+	}
+}
+
+// Typical drag case: releasing a dragged list row over the tree opens that
+// bird. Limit case: releasing away from the tree changes nothing.
+func TestFamilyTreeViewDragPersists(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	w := test.NewWindow(nil)
+	db := seededDB(t)
+	v := familyTreeTab(w, cat, db)
+	waitDone(t, v.boot)
+	selectRing(t, v, "POR 2024 1234567")
+	before := v.subject
+	row := 0
+	for i := range v.subjects {
+		if v.subjects[i].Ring != before {
+			row = i
+			break
+		}
+	}
+	if row < 0 || v.subjects[row].Ring == before {
+		t.Fatal("need a different second subject")
+	}
+	v.Tree.Resize(fyne.NewSize(640, 480))
+	origin := fyne.CurrentApp().Driver().AbsolutePositionForObject(v.Tree)
+
+	item := &treeListItem{view: v, row: row}
+	item.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{
+		AbsolutePosition: origin.Add(fyne.NewPos(4, 4)),
+	}})
+	item.DragEnd()
+	waitDone(t, v.ready)
+	if v.subject != v.subjects[row].Ring {
+		t.Fatalf("drop subject = %q, want %q", v.subject, v.subjects[row].Ring)
+	}
+	prefs, err := service.LoadTreePrefs(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefs.Ring != v.subjects[row].Ring {
+		t.Fatalf("stored ring = %q, want %q", prefs.Ring, v.subjects[row].Ring)
+	}
+
+	second := v.subject
+	item.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{
+		AbsolutePosition: origin.Add(fyne.NewPos(-40, -40)),
+	}})
+	item.DragEnd()
+	if v.subject != second {
+		t.Fatalf("release outside changed subject to %q", v.subject)
+	}
+}
+
+// A list row must offer the drag interface that the desktop driver looks for.
+func TestTreeListItemIsDraggable(t *testing.T) {
+	var item fyne.CanvasObject = &treeListItem{}
+	if _, ok := item.(fyne.Draggable); !ok {
+		t.Fatalf("%T is not draggable", item)
 	}
 }

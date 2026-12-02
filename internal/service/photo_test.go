@@ -194,3 +194,126 @@ func TestPedigreeDataCarriesPhotos(t *testing.T) {
 		t.Fatal("pedigree with photos is not A4")
 	}
 }
+
+func contactPhotoFixture(t *testing.T) (string, string, string) {
+	t.Helper()
+	db := filepath.Join(t.TempDir(), "data.sqlite")
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.AddContact(store.ContactInput{Name: "Ana", Team: "Equipa Norte"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.AddContact(store.ContactInput{Name: "Rui"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return db, first.ID, second.ID
+}
+
+// Typical case: a contact photo is resized, stored and linked to the contact.
+func TestImportContactPhotoTypical(t *testing.T) {
+	db, contactID, _ := contactPhotoFixture(t)
+	result, err := ImportContactPhoto(db, contactID, "equipa.png", photoBytes(t, 1000, 700))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Width != photo.TargetSide || result.Height != photo.TargetSide {
+		t.Fatalf("size = %dx%d", result.Width, result.Height)
+	}
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	rows, err := s.AllContacts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.ID == contactID {
+			if row.PhotoID != result.Attachment.ID || row.Team != "Equipa Norte" {
+				t.Fatalf("contact = %+v", row)
+			}
+			if PhotoImage(s, row.PhotoID) == nil {
+				t.Fatal("stored contact photo does not decode")
+			}
+			return
+		}
+	}
+	t.Fatalf("contact %q not found", contactID)
+}
+
+// Limit case: a second import replaces the link and keeps both attachments.
+func TestImportContactPhotoTwice(t *testing.T) {
+	db, contactID, _ := contactPhotoFixture(t)
+	first, err := ImportContactPhoto(db, contactID, "um.png", photoBytes(t, 40, 40))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := ImportContactPhoto(db, contactID, "dois.png", photoBytes(t, 50, 50))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Attachment.ID == second.Attachment.ID {
+		t.Fatal("second import reused the first attachment")
+	}
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	rows, err := s.AllContacts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.ID == contactID && row.PhotoID != second.Attachment.ID {
+			t.Fatalf("photo link = %q, want %q", row.PhotoID, second.Attachment.ID)
+		}
+	}
+}
+
+// Invalid case: bad bytes, an empty file and an unknown contact keep the
+// neutral store keys; a photo belonging to another contact is refused.
+func TestImportContactPhotoInvalid(t *testing.T) {
+	db, contactID, otherID := contactPhotoFixture(t)
+	cases := []struct {
+		name      string
+		contactID string
+		file      string
+		data      []byte
+		key       string
+	}{
+		{"non-image", contactID, "x.png", []byte("texto"), store.KeyPhotoNotImage},
+		{"empty", contactID, "x.png", []byte{}, store.KeyAttachmentEmpty},
+		{"missing name", contactID, "", photoBytes(t, 8, 8), store.KeyAttachmentName},
+		{"unknown contact", "ausente", "x.png", photoBytes(t, 8, 8), store.KeyAttachmentEntity},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ImportContactPhoto(db, tc.contactID, tc.file, tc.data)
+			if key := errorKey(err); key != tc.key {
+				t.Fatalf("error key = %q, want %q", key, tc.key)
+			}
+		})
+	}
+
+	photo, err := ImportContactPhoto(db, contactID, "ok.png", photoBytes(t, 20, 20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.SetContactPhoto(otherID, photo.Attachment.ID); errorKey(err) != store.KeyPhotoWrongContact {
+		t.Fatalf("wrong-owner error = %v", err)
+	}
+}

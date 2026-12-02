@@ -16,10 +16,12 @@ import (
 )
 
 const (
-	// AttachmentPigeon and AttachmentLoft are the entity types that can own
-	// files. Unknown types are rejected instead of leaving orphan rows.
-	AttachmentPigeon = "pigeon"
-	AttachmentLoft   = "loft"
+	// AttachmentPigeon, AttachmentLoft and AttachmentContact are the entity
+	// types that can own files. Unknown types are rejected instead of leaving
+	// orphan rows.
+	AttachmentPigeon  = "pigeon"
+	AttachmentLoft    = "loft"
+	AttachmentContact = "contact"
 
 	// MaxAttachmentBytes keeps a portable database folder manageable.
 	MaxAttachmentBytes = 20 << 20
@@ -125,7 +127,8 @@ func (s *Store) AttachmentPath(a *Attachment) string {
 // addAttachment validates and stores a file, then inserts its row in tx.
 // The caller owns the transaction and removes the file if it rolls back.
 func (s *Store) addAttachment(tx *sql.Tx, in AddAttachmentInput) (*Attachment, error) {
-	if in.EntityType != AttachmentPigeon && in.EntityType != AttachmentLoft {
+	if in.EntityType != AttachmentPigeon && in.EntityType != AttachmentLoft &&
+		in.EntityType != AttachmentContact {
 		return nil, invalid(KeyAttachmentTypeInvalid, in.EntityType)
 	}
 	name, err := safeName(in.OriginalName)
@@ -143,8 +146,11 @@ func (s *Store) addAttachment(tx *sql.Tx, in AddAttachmentInput) (*Attachment, e
 		return nil, invalid(KeyAttachmentLarge, name)
 	}
 	table := "pigeon"
-	if in.EntityType == AttachmentLoft {
+	switch in.EntityType {
+	case AttachmentLoft:
 		table = "loft"
+	case AttachmentContact:
+		table = "contact"
 	}
 	found, err := existsIn(tx, table, in.EntityID)
 	if err != nil {
@@ -336,6 +342,72 @@ func (s *Store) ClearPigeonPhoto(pigeonID string) error {
 	return nil
 }
 
+// setContactPhoto points a contact at one of its own image attachments.
+func (s *Store) setContactPhoto(tx *sql.Tx, contactID, attachmentID string) error {
+	found, err := existsIn(tx, "contact", contactID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return invalid(KeyContactMissing, contactID)
+	}
+	var entityType, entityID, mediaType string
+	err = tx.QueryRow(`SELECT entity_type, entity_id, mime FROM attachment WHERE id = ?`,
+		attachmentID).Scan(&entityType, &entityID, &mediaType)
+	if err == sql.ErrNoRows {
+		return invalid(KeyAttachmentMissing, attachmentID)
+	}
+	if err != nil {
+		return err
+	}
+	if entityType != AttachmentContact || entityID != contactID {
+		return invalid(KeyPhotoWrongContact, attachmentID)
+	}
+	if !imageMIME[mediaType] {
+		return invalid(KeyPhotoNotImage, mediaType)
+	}
+	_, err = tx.Exec(`UPDATE contact SET photo_id = ? WHERE id = ?`, attachmentID, contactID)
+	return err
+}
+
+// SetContactPhoto uses an existing image attachment as the contact's photo.
+func (s *Store) SetContactPhoto(contactID, attachmentID string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	if err := s.setContactPhoto(tx, contactID, attachmentID); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// AddContactPhoto stores an image and makes it the contact's photo in one
+// transaction. If the second step fails, the file is removed again.
+func (s *Store) AddContactPhoto(contactID string, in AddAttachmentInput) (*Attachment, error) {
+	in.EntityType, in.EntityID = AttachmentContact, contactID
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	a, err := s.addAttachment(tx, in)
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if err := s.setContactPhoto(tx, contactID, a.ID); err != nil {
+		tx.Rollback()
+		os.Remove(s.AttachmentPath(a))
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		os.Remove(s.AttachmentPath(a))
+		return nil, err
+	}
+	return a, nil
+}
+
 // DeleteAttachment removes a file record and its bytes. A photo in use by a
 // pigeon must be unlinked first.
 func (s *Store) DeleteAttachment(id string) error {
@@ -345,6 +417,14 @@ func (s *Store) DeleteAttachment(id string) error {
 	}
 	var inUse int
 	if err := tx.QueryRow(`SELECT count(*) FROM pigeon WHERE photo_id = ?`, id).Scan(&inUse); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if inUse > 0 {
+		tx.Rollback()
+		return invalid(KeyAttachmentInUse, id)
+	}
+	if err := tx.QueryRow(`SELECT count(*) FROM contact WHERE photo_id = ?`, id).Scan(&inUse); err != nil {
 		tx.Rollback()
 		return err
 	}

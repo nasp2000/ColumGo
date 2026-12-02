@@ -142,10 +142,12 @@ type Contact struct {
 	Entity   string
 	EntityID string
 	Role     string
+	Team     string
 	Phone    string
 	Email    string
 	Address  string
 	Notes    string
+	PhotoID  string
 }
 
 // ContactInput is the data supplied when adding a contact.
@@ -154,6 +156,7 @@ type ContactInput struct {
 	Entity   string
 	EntityID string
 	Role     string
+	Team     string
 	Phone    string
 	Email    string
 	Address  string
@@ -161,13 +164,13 @@ type ContactInput struct {
 }
 
 const contactColumns = `id, name, COALESCE(entity,''), COALESCE(entity_id,''),
-	COALESCE(role,''), COALESCE(phone,''), COALESCE(email,''),
-	COALESCE(address,''), COALESCE(notes,'')`
+	COALESCE(role,''), COALESCE(team,''), COALESCE(phone,''), COALESCE(email,''),
+	COALESCE(address,''), COALESCE(notes,''), COALESCE(photo_id,'')`
 
 func (s *Store) scanContact(row interface{ Scan(...any) error }) (*Contact, error) {
 	var c Contact
 	err := row.Scan(&c.ID, &c.Name, &c.Entity, &c.EntityID, &c.Role,
-		&c.Phone, &c.Email, &c.Address, &c.Notes)
+		&c.Team, &c.Phone, &c.Email, &c.Address, &c.Notes, &c.PhotoID)
 	if err != nil {
 		return nil, err
 	}
@@ -191,9 +194,10 @@ func (s *Store) AddContact(in ContactInput) (*Contact, error) {
 	}
 	id := newID()
 	_, err = s.db.Exec(`INSERT INTO contact
-		(id, name, entity, entity_id, role, phone, email, address, notes)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, name, in.Entity, in.EntityID, in.Role, in.Phone, in.Email, in.Address, in.Notes)
+		(id, name, entity, entity_id, role, team, phone, email, address, notes)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, name, in.Entity, in.EntityID, in.Role, in.Team, in.Phone,
+		in.Email, in.Address, in.Notes)
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +263,8 @@ func (s *Store) UpdateContact(id string, in ContactInput) error {
 		}
 	}
 	result, err := s.db.Exec(`UPDATE contact SET name=?, entity=?, entity_id=?,
-		role=?, phone=?, email=?, address=?, notes=? WHERE id=?`,
-		name, in.Entity, in.EntityID, in.Role, in.Phone, in.Email,
+		role=?, team=?, phone=?, email=?, address=?, notes=? WHERE id=?`,
+		name, in.Entity, in.EntityID, in.Role, in.Team, in.Phone, in.Email,
 		in.Address, in.Notes, id)
 	if err != nil {
 		return err

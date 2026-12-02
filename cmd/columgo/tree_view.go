@@ -22,11 +22,13 @@ import (
 // no other generation count.
 var treeGenerations = []int{3, 4, 5, 6}
 
-// FamilyTreeView shows 3 to 6 real generations from internal/store with an
-// expandable tree and a selection label.
+// FamilyTreeView is the master-detail tree: the full stored list on the left
+// and the generations of the chosen bird on the right. Dragging a ring from
+// the list onto the tree opens that bird's ancestors or descendants, and the
+// choice is stored so the tree is already filled on the next start.
 type FamilyTreeView struct {
 	Content     fyne.CanvasObject
-	Subject     *widget.Select
+	List        *widget.List
 	Direction   *widget.Select
 	Generations *widget.Select
 	Tree        *widget.Tree
@@ -39,15 +41,18 @@ type FamilyTreeView struct {
 	cat      *i18n.Catalog
 	dbPath   string
 	subjects []store.Pigeon
-	byLabel  map[string]string
+	labels   []string
 	data     *service.FamilyTreeData
+	subject  string
+	template string
+	dragging string
+	dragPos  fyne.Position
+	boot     <-chan struct{}
+	ready    <-chan struct{}
 }
 
 func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeView {
-	v := &FamilyTreeView{
-		w: w, cat: cat, dbPath: dbPath, byLabel: map[string]string{},
-	}
-	v.Subject = widget.NewSelect([]string{}, func(string) {})
+	v := &FamilyTreeView{w: w, cat: cat, dbPath: dbPath}
 	v.Direction = widget.NewSelect([]string{
 		cat.T("tree.direction.asc"), cat.T("tree.direction.desc"),
 	}, func(string) {})
@@ -62,6 +67,23 @@ func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeV
 	v.Selected = widget.NewLabel("")
 	v.Message = widget.NewLabel("")
 	v.Message.Wrapping = fyne.TextWrapWord
+
+	v.List = widget.NewList(
+		func() int { return len(v.subjects) },
+		func() fyne.CanvasObject { return &treeListItem{view: v, row: -1} },
+		func(id widget.ListItemID, o fyne.CanvasObject) {
+			item := o.(*treeListItem)
+			item.view = v
+			item.row = int(id)
+			if int(id) < len(v.labels) {
+				item.SetText(v.labels[id])
+			} else {
+				item.SetText("")
+			}
+		},
+	)
+	v.List.OnSelected = func(id widget.ListItemID) { v.selected(int(id)) }
+
 	v.Tree = widget.NewTree(v.childUIDs, v.isBranch, v.createNode, v.updateNode)
 	v.Tree.OnSelected = func(uid widget.TreeNodeID) {
 		if text := v.nodeText(uid); text != "" {
@@ -72,14 +94,28 @@ func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeV
 
 	title := widget.NewLabelWithStyle(cat.T("tree.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	controls := widget.NewForm(
-		widget.NewFormItem(cat.T("tree.subject"), v.Subject),
 		widget.NewFormItem(cat.T("tree.direction"), v.Direction),
 		widget.NewFormItem(cat.T("tree.generations"), v.Generations),
 	)
+	hint := widget.NewLabel(cat.T("tree.drop"))
+	hint.Wrapping = fyne.TextWrapWord
 	info := container.NewVBox(v.Header, v.Selected, v.Message)
-	top := container.NewVBox(title, controls, container.NewHBox(v.Load), info, widget.NewSeparator())
-	v.Content = container.NewPadded(container.NewBorder(top, nil, nil, nil, v.Tree))
-	v.refreshSubjects()
+	top := container.NewVBox(
+		title,
+		controls,
+		v.Load,
+		hint,
+		info,
+		widget.NewSeparator(),
+	)
+
+	sideTitle := widget.NewLabelWithStyle(cat.T("tree.list"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	side := container.NewBorder(sideTitle, nil, nil, nil, v.List)
+	body := container.NewHSplit(side, v.Tree)
+	body.SetOffset(0.28)
+
+	v.Content = container.NewPadded(container.NewBorder(top, nil, nil, nil, body))
+	v.boot = v.refreshSubjects()
 	return v
 }
 
@@ -98,35 +134,160 @@ func (v *FamilyTreeView) generations() int {
 	return treeGenerations[index]
 }
 
-// refreshSubjects reads the bird list from the store and fills the selector.
+// refreshSubjects reads the bird list and the last stored selection, fills the
+// left list and starts loading the pre-filled tree. It closes the channel once
+// the list shows the stored rows.
 func (v *FamilyTreeView) refreshSubjects() <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		rows, err := service.Pigeons(v.dbPath, "")
-		fyne.Do(func() {
-			if err == nil {
-				v.subjects = rows
-				v.byLabel = make(map[string]string, len(rows))
-				labels := make([]string, 0, len(rows))
-				for _, bird := range rows {
-					label := service.PigeonLabel(bird)
-					labels = append(labels, label)
-					v.byLabel[label] = bird.Ring
+		prefs, prefErr := service.LoadTreePrefs(v.dbPath)
+		if err == nil {
+			fyne.DoAndWait(func() {
+				v.applySubjects(rows)
+				if prefErr != nil {
+					prefs = service.TreePrefs{}
 				}
-				v.Subject.Options = labels
-				v.Subject.Refresh()
+				v.applyPrefs(prefs)
+			})
+			// applyPrefs starts the pre-filled tree load; wait so callers see
+			// the list and the tree in a settled state.
+			if loading := v.ready; loading != nil {
+				<-loading
 			}
-			close(done)
-		})
+		}
+		close(done)
 	}()
 	return done
 }
 
+func (v *FamilyTreeView) applySubjects(rows []store.Pigeon) {
+	v.subjects = rows
+	v.labels = make([]string, 0, len(rows))
+	longest := 0
+	for _, bird := range rows {
+		label := service.PigeonLabel(bird)
+		v.labels = append(v.labels, label)
+		// The tree measures its node template, not the live label, so a
+		// placeholder as long as the widest stored label keeps full rings in
+		// view instead of clipping them to the template's empty size.
+		if w := len([]rune(label)); w > longest {
+			longest = w
+		}
+	}
+	if longest < 12 {
+		longest = 12
+	}
+	v.template = strings.Repeat("W", longest)
+	v.List.Refresh()
+	v.List.UnselectAll()
+}
+
+func (v *FamilyTreeView) applyPrefs(prefs service.TreePrefs) {
+	switch prefs.Direction {
+	case service.TreeDescending:
+		v.Direction.SetSelectedIndex(1)
+	default:
+		v.Direction.SetSelectedIndex(0)
+	}
+	for i, n := range treeGenerations {
+		if n == prefs.Generations {
+			v.Generations.SetSelectedIndex(i)
+		}
+	}
+	ring := prefs.Ring
+	if v.indexOf(ring) < 0 && len(v.subjects) > 0 {
+		ring = v.subjects[0].Ring
+	}
+	v.subject = ring
+	if index := v.indexOf(ring); index >= 0 {
+		v.List.Select(widget.ListItemID(index))
+	}
+	v.load()
+}
+
+func (v *FamilyTreeView) indexOf(ring string) int {
+	for i := range v.subjects {
+		if v.subjects[i].Ring == ring {
+			return i
+		}
+	}
+	return -1
+}
+
+// selected reacts to a list click. The tree is derived from the stored parent
+// links, so selecting a bird is enough to fill it.
+func (v *FamilyTreeView) selected(id int) {
+	if id < 0 || id >= len(v.subjects) {
+		return
+	}
+	ring := v.subjects[id].Ring
+	if ring == v.subject {
+		return
+	}
+	v.subject = ring
+	v.load()
+}
+
+// selectRing is used by the pigeon context menu: it selects the bird in the
+// left list and loads its tree.
+func (v *FamilyTreeView) selectRing(ring string) <-chan struct{} {
+	index := v.indexOf(ring)
+	if index < 0 {
+		v.Message.SetText(v.cat.T("tree.select.required"))
+		done := make(chan struct{})
+		close(done)
+		return done
+	}
+	v.subject = ring
+	v.List.Select(widget.ListItemID(index))
+	return v.load()
+}
+
+// dropRing is the result of dragging one list row onto the tree area.
+func (v *FamilyTreeView) dropRing(ring string) <-chan struct{} {
+	return v.selectRing(ring)
+}
+
+// drag remembers the ring under the pointer while the primary button is held.
+func (v *FamilyTreeView) drag(row int, pos fyne.Position) {
+	if row < 0 || row >= len(v.subjects) {
+		return
+	}
+	v.dragging = v.subjects[row].Ring
+	v.dragPos = pos
+}
+
+// drop completes a drag. The ring is only accepted when the pointer is still
+// over the tree: releasing anywhere else must not change the selection.
+func (v *FamilyTreeView) drop() {
+	ring, pos := v.dragging, v.dragPos
+	v.dragging = ""
+	if ring == "" || !v.insideTree(pos) {
+		return
+	}
+	v.dropRing(ring)
+}
+
+func (v *FamilyTreeView) insideTree(pos fyne.Position) bool {
+	if v.Tree == nil {
+		return false
+	}
+	origin := fyne.CurrentApp().Driver().AbsolutePositionForObject(v.Tree)
+	size := v.Tree.Size()
+	return pos.X >= origin.X && pos.X <= origin.X+size.Width &&
+		pos.Y >= origin.Y && pos.Y <= origin.Y+size.Height
+}
+
 // load reads the chosen generation window and replaces the displayed tree.
+// The selection is written to the store so the next start is pre-filled. Each
+// call waits for the previous one, so a slow earlier read cannot replace a
+// newer selection.
 func (v *FamilyTreeView) load() <-chan struct{} {
+	previous := v.ready
 	done := make(chan struct{})
-	label := v.Subject.Selected
-	ring := v.byLabel[label]
+	v.ready = done
+	ring := v.subject
 	if ring == "" {
 		v.Message.SetText(v.cat.T("tree.select.required"))
 		close(done)
@@ -135,7 +296,15 @@ func (v *FamilyTreeView) load() <-chan struct{} {
 	direction := v.direction()
 	generations := v.generations()
 	go func() {
+		if previous != nil {
+			<-previous
+		}
 		data, err := service.FamilyTree(v.dbPath, ring, direction, generations)
+		if err == nil {
+			_ = service.SaveTreePrefs(v.dbPath, service.TreePrefs{
+				Ring: ring, Direction: direction, Generations: generations,
+			})
+		}
 		fyne.Do(func() {
 			if err != nil {
 				v.showError(err)
@@ -193,8 +362,10 @@ func (v *FamilyTreeView) isBranch(uid widget.TreeNodeID) bool {
 	return uid == "" || strings.HasPrefix(uid, "g")
 }
 
+// createNode sizes every tree row to the widest stored label. updateNode then
+// replaces the placeholder with the real ring and name.
 func (v *FamilyTreeView) createNode(bool) fyne.CanvasObject {
-	return widget.NewLabel("")
+	return widget.NewLabel(v.template)
 }
 
 func (v *FamilyTreeView) updateNode(uid widget.TreeNodeID, branch bool, o fyne.CanvasObject) {
@@ -225,4 +396,25 @@ func (v *FamilyTreeView) nodeText(uid widget.TreeNodeID) string {
 		}
 	}
 	return ""
+}
+
+// treeListItem is a list row that can be dragged onto the tree. Fyne reports
+// the pointer during the drag, so DragEnd can decide whether the drop landed
+// on the tree without a separate drop target interface.
+type treeListItem struct {
+	widget.Label
+	view *FamilyTreeView
+	row  int
+}
+
+func (i *treeListItem) Dragged(ev *fyne.DragEvent) {
+	if i.view != nil {
+		i.view.drag(i.row, ev.AbsolutePosition)
+	}
+}
+
+func (i *treeListItem) DragEnd() {
+	if i.view != nil {
+		i.view.drop()
+	}
 }
