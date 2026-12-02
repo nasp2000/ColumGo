@@ -22,8 +22,11 @@ func (s *Store) SetPigeonParents(id, sireID, damID string) error {
 	if err := s.validateParentLinks(id, sireID, damID); err != nil {
 		return err
 	}
-	result, err := s.db.Exec(`UPDATE pigeon SET sire_id=?, dam_id=?, updated_at=? WHERE id=?`,
-		nullableText(sireID), nullableText(damID), nowStamp(), id)
+	result, err := s.db.Exec(`UPDATE pigeon SET sire_id=?, dam_id=?,
+		sire_origin=CASE WHEN ? = '' THEN sire_origin ELSE NULL END,
+		dam_origin=CASE WHEN ? = '' THEN dam_origin ELSE NULL END,
+		updated_at=? WHERE id=?`,
+		nullableText(sireID), nullableText(damID), sireID, damID, nowStamp(), id)
 	if err != nil {
 		return err
 	}

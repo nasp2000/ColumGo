@@ -25,6 +25,9 @@ const (
 	KeyGenerationsInvalid   = "store.generations.invalid"
 	KeyTreeDirectionInvalid = "store.tree.direction.invalid"
 	KeyStatusInvalid        = "store.status.invalid"
+	KeyPhenotypeInvalid     = "store.phenotype.invalid"
+	KeySireOriginLinked     = "store.origin.sire.linked"
+	KeyDamOriginLinked      = "store.origin.dam.linked"
 
 	KeySeasonNameRequired = "store.season.name.required"
 	KeySeasonMissing      = "store.season.missing"

@@ -30,8 +30,16 @@ type Pigeon struct {
 	Colour         string
 	Pattern        string
 	Strain         string
+	Race           string
+	Eyes           string
+	Feather        string
+	Wing           string
+	Aspect         string
+	OriginCountry  string
 	SireID         string
 	DamID          string
+	SireOrigin     string
+	DamOrigin      string
 	Status         string
 	EntryDate      string
 	ExitDate       string
@@ -54,8 +62,16 @@ type PigeonInput struct {
 	Colour         string
 	Pattern        string
 	Strain         string
+	Race           string
+	Eyes           string
+	Feather        string
+	Wing           string
+	Aspect         string
+	OriginCountry  string
 	SireID         string
 	DamID          string
+	SireOrigin     string
+	DamOrigin      string
 	Notes          string
 }
 
@@ -71,8 +87,11 @@ const pigeonColumns = `id, loft_id, COALESCE(code,''), COALESCE(ring,''),
 	COALESCE(ring_country,''), COALESCE(ring_year,0), COALESCE(ring_series,''),
 	COALESCE(ring_number,''), COALESCE(e_ring,''), COALESCE(name,''), sex,
 	COALESCE(birth_date,''), birth_precision, COALESCE(colour,''),
-	COALESCE(pattern,''), COALESCE(strain,''), COALESCE(sire_id,''),
-	COALESCE(dam_id,''), status, COALESCE(entry_date,''),
+	COALESCE(pattern,''), COALESCE(strain,''), COALESCE(race,''),
+	COALESCE(eyes,''), COALESCE(feather,''), COALESCE(wing,''),
+	COALESCE(aspect,''), COALESCE(origin_country,''), COALESCE(sire_id,''),
+	COALESCE(dam_id,''), COALESCE(sire_origin,''), COALESCE(dam_origin,''),
+	status, COALESCE(entry_date,''),
 	COALESCE(exit_date,''), COALESCE(photo_id,''), COALESCE(notes,''),
 	created_at, updated_at`
 
@@ -160,6 +179,9 @@ func (s *Store) preparePigeon(in PigeonInput, status, excludeID string) (*pigeon
 	if err := s.validateParentLinks(excludeID, in.SireID, in.DamID); err != nil {
 		return nil, err
 	}
+	if err := preparePedigreeFields(&in); err != nil {
+		return nil, err
+	}
 
 	return &pigeonValues{
 		input:     in,
@@ -178,18 +200,57 @@ type sqlExecer interface {
 	Exec(query string, args ...any) (sql.Result, error)
 }
 
+// preparePedigreeFields normalises the D17 fields. A textual parent origin is
+// only kept while that parent is unlinked: a linked bird is the single source
+// of its own origin, so supplying both is rejected instead of silently
+// choosing one.
+func preparePedigreeFields(in *PigeonInput) error {
+	in.OriginCountry = strings.TrimSpace(in.OriginCountry)
+	in.SireOrigin = strings.TrimSpace(in.SireOrigin)
+	in.DamOrigin = strings.TrimSpace(in.DamOrigin)
+	if strings.TrimSpace(in.SireID) != "" && in.SireOrigin != "" {
+		return invalid(KeySireOriginLinked, in.SireOrigin)
+	}
+	if strings.TrimSpace(in.DamID) != "" && in.DamOrigin != "" {
+		return invalid(KeyDamOriginLinked, in.DamOrigin)
+	}
+	for _, field := range []struct {
+		dimension string
+		value     *string
+	}{
+		{PhenotypeRace, &in.Race},
+		{PhenotypeEyes, &in.Eyes},
+		{PhenotypeFeather, &in.Feather},
+		{PhenotypeWing, &in.Wing},
+		{PhenotypeAspect, &in.Aspect},
+	} {
+		code, err := normalisePhenotype(field.dimension, *field.value)
+		if err != nil {
+			return err
+		}
+		*field.value = code
+	}
+	return nil
+}
+
 // insertPigeon writes an already validated bird. Both *sql.DB and *sql.Tx
 // satisfy sqlExecer, so a clutch of offspring is written atomically.
 func insertPigeon(exec sqlExecer, v *pigeonValues, id, now string) error {
 	_, err := exec.Exec(`INSERT INTO pigeon
 		(id, loft_id, ring, ring_country, ring_year, ring_series, ring_number,
 		 e_ring, name, sex, birth_date, birth_precision, colour, pattern,
-		 strain, sire_id, dam_id, status, notes, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 strain, race, eyes, feather, wing, aspect, origin_country,
+		 sire_id, dam_id, sire_origin, dam_origin, status, notes,
+		 created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+		 ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		id, v.input.LoftID, v.ringText, v.country, v.year, v.series, v.number,
 		v.input.ERing, v.input.Name, v.sex, v.input.BirthDate, v.precision,
-		v.input.Colour, v.input.Pattern, v.input.Strain, nullableText(v.input.SireID),
-		nullableText(v.input.DamID), v.status, v.input.Notes, now, now)
+		v.input.Colour, v.input.Pattern, v.input.Strain, v.input.Race,
+		v.input.Eyes, v.input.Feather, v.input.Wing, v.input.Aspect,
+		v.input.OriginCountry, nullableText(v.input.SireID),
+		nullableText(v.input.DamID), v.input.SireOrigin, v.input.DamOrigin,
+		v.status, v.input.Notes, now, now)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
 		return invalid(KeyRingDuplicate, v.input.Ring)
 	}
@@ -215,8 +276,9 @@ func (s *Store) scanPigeon(row interface{ Scan(...any) error }) (*Pigeon, error)
 	err := row.Scan(&p.ID, &p.LoftID, &p.Code, &p.Ring, &p.RingCountry,
 		&p.RingYear, &p.RingSeries, &p.RingNumber, &p.ERing, &p.Name, &p.Sex,
 		&p.BirthDate, &p.BirthPrecision, &p.Colour, &p.Pattern, &p.Strain,
-		&p.SireID, &p.DamID, &p.Status, &p.EntryDate, &p.ExitDate, &p.PhotoID,
-		&p.Notes, &created, &updated)
+		&p.Race, &p.Eyes, &p.Feather, &p.Wing, &p.Aspect, &p.OriginCountry,
+		&p.SireID, &p.DamID, &p.SireOrigin, &p.DamOrigin, &p.Status, &p.EntryDate,
+		&p.ExitDate, &p.PhotoID, &p.Notes, &created, &updated)
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +314,32 @@ func (s *Store) GetPigeonByRing(raw string) (*Pigeon, error) {
 	return p, nil
 }
 
+// ParentOrigins resolves the origin of a bird's sire and dam for display. A
+// linked parent supplies its own origin_country, so the textual field is only
+// read while that parent stays unlinked (D17).
+func (s *Store) ParentOrigins(p *Pigeon) (sireOrigin, damOrigin string, err error) {
+	sireOrigin, err = s.parentOrigin(p.SireID, p.SireOrigin)
+	if err != nil {
+		return "", "", err
+	}
+	damOrigin, err = s.parentOrigin(p.DamID, p.DamOrigin)
+	if err != nil {
+		return "", "", err
+	}
+	return sireOrigin, damOrigin, nil
+}
+
+func (s *Store) parentOrigin(parentID, text string) (string, error) {
+	if strings.TrimSpace(parentID) == "" {
+		return text, nil
+	}
+	parent, err := s.GetPigeon(parentID)
+	if err != nil {
+		return "", err
+	}
+	return parent.OriginCountry, nil
+}
+
 // UpdatePigeon replaces the editable fields of an existing bird, including
 // its code and status. Use ArchivePigeon for the conventional archive path.
 func (s *Store) UpdatePigeon(p Pigeon) error {
@@ -259,7 +347,10 @@ func (s *Store) UpdatePigeon(p Pigeon) error {
 		LoftID: p.LoftID, Ring: p.Ring, ERing: p.ERing, Name: p.Name,
 		Sex: p.Sex, BirthDate: p.BirthDate, BirthPrecision: p.BirthPrecision,
 		Colour: p.Colour, Pattern: p.Pattern, Strain: p.Strain,
-		SireID: p.SireID, DamID: p.DamID, Notes: p.Notes,
+		Race: p.Race, Eyes: p.Eyes, Feather: p.Feather, Wing: p.Wing,
+		Aspect: p.Aspect, OriginCountry: p.OriginCountry,
+		SireID: p.SireID, DamID: p.DamID, SireOrigin: p.SireOrigin,
+		DamOrigin: p.DamOrigin, Notes: p.Notes,
 	}
 	v, err := s.preparePigeon(in, p.Status, p.ID)
 	if err != nil {
@@ -268,11 +359,16 @@ func (s *Store) UpdatePigeon(p Pigeon) error {
 	result, err := s.db.Exec(`UPDATE pigeon SET code=?, loft_id=?, ring=?, ring_country=?,
 		ring_year=?, ring_series=?, ring_number=?, e_ring=?, name=?, sex=?,
 		birth_date=?, birth_precision=?, colour=?, pattern=?, strain=?,
-		sire_id=?, dam_id=?, status=?, notes=?, updated_at=? WHERE id=?`,
+		race=?, eyes=?, feather=?, wing=?, aspect=?, origin_country=?,
+		sire_id=?, dam_id=?, sire_origin=?, dam_origin=?, status=?, notes=?,
+		updated_at=? WHERE id=?`,
 		nullableText(p.Code), v.input.LoftID, v.ringText, v.country, v.year, v.series, v.number,
 		v.input.ERing, v.input.Name, v.sex, v.input.BirthDate, v.precision,
-		v.input.Colour, v.input.Pattern, v.input.Strain, nullableText(v.input.SireID),
-		nullableText(v.input.DamID), v.status, v.input.Notes, nowStamp(), p.ID)
+		v.input.Colour, v.input.Pattern, v.input.Strain, v.input.Race,
+		v.input.Eyes, v.input.Feather, v.input.Wing, v.input.Aspect,
+		v.input.OriginCountry, nullableText(v.input.SireID),
+		nullableText(v.input.DamID), v.input.SireOrigin, v.input.DamOrigin,
+		v.status, v.input.Notes, nowStamp(), p.ID)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return invalid(KeyRingDuplicate, in.Ring)

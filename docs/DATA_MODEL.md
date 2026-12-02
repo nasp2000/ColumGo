@@ -9,7 +9,7 @@ the application; the ring number is data, never a key.
 |---|---|
 | `loft` | One loft: name, owner, address, coordinates, contacts |
 | `contact` | Breeders, buyers, clubs, associations, vets |
-| `pigeon` | The bird, its ring parts, ancestry, sex, status, photo |
+| `pigeon` | The bird, its ring parts, ancestry, origin, phenotype, sex, status, photo |
 | `attachment` | Files linked to any entity, with hash and MIME |
 | `transfer` | Ownership history (purchase, sale, gift, transfer) |
 | `season` | Breeding, competition or general season |
@@ -50,6 +50,12 @@ the application; the ring number is data, never a key.
 - Operations that touch several tables run in one transaction.
 - Unknown parents are empty links, not placeholder rows: the pedigree prints
   them as gaps and the completeness metric counts them.
+- A linked parent supplies its own origin country; `sire_origin` and
+  `dam_origin` hold a parent's origin only while that parent exists as text,
+  and the store rejects both at once. Phenotype columns (`race`, `eyes`,
+  `feather`, `wing`, `aspect`) store canonical catalogue codes; unknown
+  legacy text kept by a migration belongs in `notes` with its original field
+  name.
 
 ## Units and dates
 

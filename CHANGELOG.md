@@ -7,6 +7,11 @@ Keep a Changelog and the project uses semantic versioning.
 
 ### Added
 
+- Schema migration 0005 for the D17 pedigree metadata: optional origin country
+  and text parent origins (`sire_origin`, `dam_origin`), plus
+  catalogue-controlled phenotype fields (`race`, `eyes`, `feather`, `wing`,
+  `aspect`). A linked parent is the single source of its origin, and an
+  unknown phenotype code is rejected instead of stored.
 - Portable Windows archive from a green CI run: `ColumGo.exe`,
   `columgo-cli.exe` and a Portuguese `LEIA-ME.md` in a fixed-manifest zip,
   with checks for forbidden toolchain DLLs, the GUI subsystem, embedded
