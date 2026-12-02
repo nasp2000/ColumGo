@@ -185,6 +185,9 @@ func TestContactsViewPhoto(t *testing.T) {
 		t.Fatal("seeded contact missing")
 	}
 	contact := v.rows[0]
+	if v.Photo.Image != nil {
+		t.Fatal("contact without a photo already shows a preview")
+	}
 	v.selectedID = contact.ID
 	path, data := photoViewFile(t, "equipa.png", 900, 700)
 	outcome := waitPhoto(t, v.importPhoto(contact.ID, path, data))
@@ -202,6 +205,9 @@ func TestContactsViewPhoto(t *testing.T) {
 	}
 	if !strings.Contains(v.Message.Text, "equipa.png") {
 		t.Fatalf("message = %q", v.Message.Text)
+	}
+	if v.Photo.Image == nil {
+		t.Fatal("imported photo is not shown beside the form")
 	}
 
 	v.selectedID = ""

@@ -186,7 +186,9 @@ The **Contactos** tab lists the stored address book. Fill the form and press
 it. *Remover* deletes the selected contact; a contact referenced as a breeder,
 owner or transfer party is kept so the records stay intact. A contact can be
 bound to a loft through the *Pombal* selector; the pedigree footer reads the
-loft's contacts, so their name, phone and email reach the A4 document.
+loft's contacts, so their name, phone and email reach the A4 document. The
+*Equipa* field names the fancier's team, and *Adicionar foto* stores a photo
+that is shown beside the form when the contact is selected.
 
 The same operations are available headlessly:
 
@@ -197,10 +199,11 @@ columgo-cli contactos edit --id ID [--nome name] [--pombal loft] [--db path]
 columgo-cli contactos remove --id ID [--db path]
 ```
 
-The **Árvore** tab picks a stored pigeon, a direction (ancestors or
-descendants) and 3 to 6 generations. *Carregar* reads the rows from the
-database; the tree expands by generation and the selected bird is shown above
-it. The same data is available with `columgo-cli pombos arvore --anilha ANILHA
+The **Árvore** tab lists every stored ring on the left and shows the chosen
+bird's tree on the right, with a direction (ancestors or descendants) and 3 to
+6 generations. Choose a bird in the list, or drag its ring onto the tree area;
+the choice is stored and restored on the next start. The tree expands by
+generation and the selected bird is shown above it. The same data is available with `columgo-cli pombos arvore --anilha ANILHA
 --geracoes N --direcao asc|desc|ambas`.
 
 ## Backup and restore
