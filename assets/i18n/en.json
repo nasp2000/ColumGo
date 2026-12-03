@@ -735,5 +735,7 @@
   "tip.breeding.activate": "Activate the selected pair with nest and date.",
   "tip.breeding.clutch": "Record a clutch for the selected pair.",
   "tip.breeding.offspring": "Create pigeons from the listed rings.",
-  "tip.tree.load": "Load the chosen pigeon tree."
+  "tip.tree.load": "Load the chosen pigeon tree.",
+  "mcp.tool.ui.manifest": "List menus, tabs and dashboard cards.",
+  "mcp.tool.ui.audit": "Audit every interface option and translation."
 }

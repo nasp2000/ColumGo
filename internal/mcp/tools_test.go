@@ -470,3 +470,30 @@ func TestToolPigeonSurfaceInvalid(t *testing.T) {
 		t.Fatal("bad CSV payload was accepted")
 	}
 }
+
+// The UI catalogue is exposed to the assistant and audits cleanly.
+func TestToolUIManifestAndAudit(t *testing.T) {
+	s := testServer(t, "pt-PT")
+	var manifest struct {
+		Menus []menuGroupView     `json:"menus"`
+		Tabs  []map[string]string `json:"tabs"`
+		Cards []map[string]string `json:"cards"`
+	}
+	if err := json.Unmarshal(resultText(t, callTool(t, s, ToolUIManifest, nil)), &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if len(manifest.Menus) != 5 || len(manifest.Tabs) != 7 || len(manifest.Cards) != 4 {
+		t.Fatalf("manifest = %d menus, %d tabs, %d cards", len(manifest.Menus), len(manifest.Tabs), len(manifest.Cards))
+	}
+	var audit struct {
+		OK      bool     `json:"ok"`
+		Issues  []string `json:"issues"`
+		Actions int      `json:"actions"`
+	}
+	if err := json.Unmarshal(resultText(t, callTool(t, s, ToolUIAudit, nil)), &audit); err != nil {
+		t.Fatal(err)
+	}
+	if !audit.OK || len(audit.Issues) != 0 || audit.Actions == 0 {
+		t.Fatalf("audit = %+v", audit)
+	}
+}

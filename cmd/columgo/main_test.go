@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"github.com/nasp2000/columgo/internal/i18n"
+	"github.com/nasp2000/columgo/internal/nav"
 	"github.com/nasp2000/columgo/internal/service"
 	"github.com/nasp2000/columgo/internal/store"
 )
@@ -145,12 +146,15 @@ func TestMainMenuGroups(t *testing.T) {
 	}
 
 	hidden := test.NewWindow(nil)
-	installMenu(hidden, cat, menuActions{ShowSamples: false, ShowRaces: false, Quit: func() {}})
+	installMenu(hidden, cat, menuActions{
+		ShowSamples: false, ShowRaces: false, Quit: func() {},
+		ToggleRaces: func() {}, ToggleSamples: func() {},
+	})
 	if got := len(hidden.MainMenu().Items[0].Items); got != 1 {
 		t.Fatalf("hidden file items = %d, want only quit", got)
 	}
-	if len(hidden.MainMenu().Items) != 4 {
-		t.Fatalf("hidden menus = %+v, want data menu omitted", hidden.MainMenu().Items)
+	if len(hidden.MainMenu().Items) != 2 {
+		t.Fatalf("hidden menus = %+v, want file and view", hidden.MainMenu().Items)
 	}
 	if hidden.MainMenu().Items[1].Items[0].Checked || hidden.MainMenu().Items[1].Items[1].Checked {
 		t.Fatal("hidden view toggles are still checked")
@@ -259,5 +263,48 @@ func TestSamplesMenuLoadsRealRows(t *testing.T) {
 	rows, err = service.Pigeons(blocked, "")
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("rows = %d, %v; want none", len(rows), err)
+	}
+}
+
+// The window must build exactly the tabs, cards and menu actions in the
+// shared catalogue, so the MCP audit describes the real interface.
+func TestInterfaceMatchesNavCatalogue(t *testing.T) {
+	app := test.NewApp()
+	cat := i18n.New("pt-PT")
+	w := test.NewWindow(nil)
+	tabs, keys := shell(w, app, cat, filepath.Join(t.TempDir(), "data.sqlite"), func(string) {}, true)
+	wantTabs := nav.Tabs()
+	if len(keys) != len(wantTabs) || len(tabs.Items) != len(wantTabs) {
+		t.Fatalf("tabs = %v, catalogue = %d", keys, len(wantTabs))
+	}
+	for i, tab := range wantTabs {
+		if keys[i] != tab.Key || tabs.Items[i].Text != cat.T(tab.LabelKey) {
+			t.Fatalf("tab %d = %q/%q, want %q/%q", i, keys[i], tabs.Items[i].Text, tab.Key, cat.T(tab.LabelKey))
+		}
+	}
+	dashboard := dashboardTab(cat, filepath.Join(t.TempDir(), "data.sqlite"), DashboardActions{})
+	for _, card := range nav.Cards() {
+		if dashboard.Cards[card.Key] == nil {
+			t.Fatalf("dashboard card %q missing", card.Key)
+		}
+	}
+
+	var noop = func() {}
+	installMenu(w, cat, menuActions{
+		Backup: noop, Restore: noop, Quit: noop, ToggleRaces: noop,
+		ToggleSamples: noop, Import: noop, Export: noop, DataFolder: noop,
+		Samples: noop, Pedigree: noop, Flyer: noop, Help: noop,
+		GitHub: noop, About: noop, ShowRaces: true, ShowSamples: true,
+	})
+	count := 0
+	for _, group := range w.MainMenu().Items {
+		for _, item := range group.Items {
+			if !item.IsSeparator {
+				count++
+			}
+		}
+	}
+	if count != len(nav.Actions()) {
+		t.Fatalf("menu actions = %d, catalogue = %d", count, len(nav.Actions()))
 	}
 }

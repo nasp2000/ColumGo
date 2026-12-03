@@ -735,5 +735,7 @@
   "tip.breeding.activate": "Activar o casal selecionado com ninho e data.",
   "tip.breeding.clutch": "Registar uma ninhada do casal selecionado.",
   "tip.breeding.offspring": "Criar pombos a partir das anilhas indicadas.",
-  "tip.tree.load": "Carregar a árvore do pombo escolhido."
+  "tip.tree.load": "Carregar a árvore do pombo escolhido.",
+  "mcp.tool.ui.manifest": "Lista menus, separadores, cartões e páginas.",
+  "mcp.tool.ui.audit": "Audita as opções da interface e as traduções."
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/nasp2000/columgo/assets"
 	"github.com/nasp2000/columgo/internal/doc"
 	"github.com/nasp2000/columgo/internal/i18n"
+	"github.com/nasp2000/columgo/internal/nav"
 	"github.com/nasp2000/columgo/internal/platform"
 	"github.com/nasp2000/columgo/internal/service"
 	"github.com/nasp2000/columgo/internal/ui"
@@ -150,64 +151,58 @@ type menuActions struct {
 }
 
 func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions) {
-	file := fyne.NewMenu(cat.T("menu.file"))
-	if a.Backup != nil {
-		file.Items = append(file.Items, fyne.NewMenuItem(cat.T("menu.file.backup"), a.Backup))
+	handlers := map[nav.Action]func(){
+		nav.ActionBackup: a.Backup, nav.ActionRestore: a.Restore, nav.ActionQuit: a.Quit,
+		nav.ActionViewRaces: a.ToggleRaces, nav.ActionViewSamples: a.ToggleSamples,
+		nav.ActionImportCSV: a.Import, nav.ActionExportCSV: a.Export,
+		nav.ActionDataFolder: a.DataFolder, nav.ActionLoadSamples: a.Samples,
+		nav.ActionPedigree: a.Pedigree, nav.ActionFlyer: a.Flyer,
+		nav.ActionHelp: a.Help, nav.ActionGitHub: a.GitHub, nav.ActionAbout: a.About,
 	}
-	if a.Restore != nil {
-		file.Items = append(file.Items, fyne.NewMenuItem(cat.T("menu.file.restore"), a.Restore))
+	checked := map[nav.Action]bool{
+		nav.ActionViewRaces: a.ShowRaces, nav.ActionViewSamples: a.ShowSamples,
 	}
-	if len(file.Items) > 0 && a.Quit != nil {
-		file.Items = append(file.Items, fyne.NewMenuItemSeparator())
-	}
-	if a.Quit != nil {
-		file.Items = append(file.Items, fyne.NewMenuItem(cat.T("menu.file.quit"), a.Quit))
-	}
-
-	races := fyne.NewMenuItem(cat.T("menu.view.races"), a.ToggleRaces)
-	races.Checked = a.ShowRaces
-	samples := fyne.NewMenuItem(cat.T("menu.view.samples"), a.ToggleSamples)
-	samples.Checked = a.ShowSamples
-	view := fyne.NewMenu(cat.T("menu.view"), races, samples)
-
-	data := fyne.NewMenu(cat.T("menu.data"))
-	if a.Import != nil {
-		data.Items = append(data.Items, fyne.NewMenuItem(cat.T("menu.data.import"), a.Import))
-	}
-	if a.Export != nil {
-		data.Items = append(data.Items, fyne.NewMenuItem(cat.T("menu.data.export"), a.Export))
-	}
-	if a.DataFolder != nil {
-		if len(data.Items) > 0 {
-			data.Items = append(data.Items, fyne.NewMenuItemSeparator())
+	var menus []*fyne.Menu
+	for _, group := range nav.Menus() {
+		menu := fyne.NewMenu(cat.T(group.LabelKey))
+		for _, spec := range group.Items {
+			if spec.Separator {
+				menu.Items = append(menu.Items, fyne.NewMenuItemSeparator())
+				continue
+			}
+			handler, ok := handlers[spec.Action]
+			if !ok || handler == nil {
+				continue
+			}
+			if spec.Action == nav.ActionLoadSamples && !a.ShowSamples {
+				continue
+			}
+			item := fyne.NewMenuItem(cat.T(spec.LabelKey), handler)
+			if spec.Checked {
+				item.Checked = checked[spec.Action]
+			}
+			menu.Items = append(menu.Items, item)
 		}
-		data.Items = append(data.Items, fyne.NewMenuItem(cat.T("menu.data.folder"), a.DataFolder))
-	}
-	if a.ShowSamples && a.Samples != nil {
-		if len(data.Items) > 0 {
-			data.Items = append(data.Items, fyne.NewMenuItemSeparator())
+		menu.Items = trimSeparators(menu.Items)
+		if len(menu.Items) > 0 {
+			menus = append(menus, menu)
 		}
-		data.Items = append(data.Items, fyne.NewMenuItem(cat.T("menu.samples.load"), a.Samples))
 	}
-
-	documents := fyne.NewMenu(cat.T("menu.documents"),
-		fyne.NewMenuItem(cat.T("menu.documents.pedigree"), a.Pedigree),
-		fyne.NewMenuItem(cat.T("menu.documents.flyer"), a.Flyer),
-	)
-
-	help := fyne.NewMenu(cat.T("menu.help"),
-		fyne.NewMenuItem(cat.T("menu.help.contents"), a.Help),
-		fyne.NewMenuItem(cat.T("menu.help.github"), a.GitHub),
-		fyne.NewMenuItemSeparator(),
-		fyne.NewMenuItem(cat.T("menu.about"), a.About),
-	)
-
-	menus := []*fyne.Menu{file, view}
-	if len(data.Items) > 0 {
-		menus = append(menus, data)
-	}
-	menus = append(menus, documents, help)
 	w.SetMainMenu(fyne.NewMainMenu(menus...))
+}
+
+func trimSeparators(items []*fyne.MenuItem) []*fyne.MenuItem {
+	out := items[:0]
+	for _, item := range items {
+		if item.IsSeparator && (len(out) == 0 || out[len(out)-1].IsSeparator) {
+			continue
+		}
+		out = append(out, item)
+	}
+	for len(out) > 0 && out[len(out)-1].IsSeparator {
+		out = out[:len(out)-1]
+	}
+	return out
 }
 
 const githubURL = "https://github.com/nasp2000/ColumGo"

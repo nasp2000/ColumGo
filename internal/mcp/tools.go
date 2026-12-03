@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/nasp2000/columgo/internal/nav"
 	"github.com/nasp2000/columgo/internal/service"
 	"github.com/nasp2000/columgo/internal/store"
 )
@@ -42,6 +43,8 @@ const (
 	ToolBreedingActivate  = "breeding_activate"
 	ToolBreedingClutches  = "breeding_clutches"
 	ToolBreedingClutch    = "breeding_record_clutch"
+	ToolUIManifest        = "ui_manifest"
+	ToolUIAudit           = "ui_audit"
 	ToolBreedingOffspring = "breeding_register_offspring"
 	ToolBreedingFertility = "breeding_fertility"
 	ToolBackupBundle      = "backup_bundle"
@@ -206,6 +209,14 @@ func (s *Server) registerTools() {
 		{
 			ToolBreedingFertility, s.cat.T("mcp.tool.breeding.fertility"),
 			objectSchema(map[string]string{"season_id": "string"}), s.toolBreedingFertility,
+		},
+		{
+			ToolUIManifest, s.cat.T("mcp.tool.ui.manifest"),
+			objectSchema(nil), s.toolUIManifest,
+		},
+		{
+			ToolUIAudit, s.cat.T("mcp.tool.ui.audit"),
+			objectSchema(nil), s.toolUIAudit,
 		},
 		{
 			ToolBackupBundle, s.cat.T("mcp.tool.backup"),
@@ -488,6 +499,101 @@ func (s *Server) toolBreedingOffspring(_ context.Context, raw json.RawMessage) (
 
 func (s *Server) toolBreedingFertility(_ context.Context, raw json.RawMessage) (any, error) {
 	return service.FertilityReport(s.dbPath, argString(argsOf(raw), "season_id"))
+}
+
+type menuItemView struct {
+	Action    string `json:"action,omitempty"`
+	Label     string `json:"label,omitempty"`
+	LabelKey  string `json:"label_key,omitempty"`
+	Separator bool   `json:"separator,omitempty"`
+	Checked   bool   `json:"checked,omitempty"`
+}
+
+type menuGroupView struct {
+	Label string         `json:"label"`
+	Key   string         `json:"label_key"`
+	Items []menuItemView `json:"items"`
+}
+
+func (s *Server) toolUIManifest(context.Context, json.RawMessage) (any, error) {
+	groups := make([]menuGroupView, 0)
+	for _, group := range nav.Menus() {
+		view := menuGroupView{Label: s.cat.T(group.LabelKey), Key: group.LabelKey}
+		for _, item := range group.Items {
+			entry := menuItemView{
+				Action: string(item.Action), LabelKey: item.LabelKey,
+				Separator: item.Separator, Checked: item.Checked,
+			}
+			if item.LabelKey != "" {
+				entry.Label = s.cat.T(item.LabelKey)
+			}
+			view.Items = append(view.Items, entry)
+		}
+		groups = append(groups, view)
+	}
+	tabs := make([]map[string]string, 0)
+	for _, tab := range nav.Tabs() {
+		tabs = append(tabs, map[string]string{
+			"key": tab.Key, "label": s.cat.T(tab.LabelKey), "label_key": tab.LabelKey,
+		})
+	}
+	cards := make([]map[string]string, 0)
+	for _, card := range nav.Cards() {
+		cards = append(cards, map[string]string{
+			"key": card.Key, "label": s.cat.T(card.LabelKey),
+			"label_key": card.LabelKey, "tab": card.Tab,
+		})
+	}
+	return struct {
+		Menus []menuGroupView     `json:"menus"`
+		Tabs  []map[string]string `json:"tabs"`
+		Cards []map[string]string `json:"cards"`
+	}{groups, tabs, cards}, nil
+}
+
+// toolUIAudit checks the catalogue used by the window against the translation
+// catalogue, so the assistant can verify every menu/tab/card option exists.
+func (s *Server) toolUIAudit(context.Context, json.RawMessage) (any, error) {
+	var issues []string
+	check := func(key string) {
+		if key == "" || s.cat.T(key) == key {
+			issues = append(issues, "missing translation: "+key)
+		}
+	}
+	for _, group := range nav.Menus() {
+		check(group.LabelKey)
+		if len(group.Items) == 0 {
+			issues = append(issues, "empty menu: "+group.LabelKey)
+		}
+		for _, item := range group.Items {
+			if item.Separator {
+				continue
+			}
+			if item.Action == "" {
+				issues = append(issues, "menu item without action: "+item.LabelKey)
+			}
+			check(item.LabelKey)
+		}
+	}
+	tabs := map[string]bool{}
+	for _, tab := range nav.Tabs() {
+		tabs[tab.Key] = true
+		check(tab.LabelKey)
+	}
+	for _, card := range nav.Cards() {
+		check(card.LabelKey)
+		if !tabs[card.Tab] {
+			issues = append(issues, "card points to unknown tab: "+card.Key)
+		}
+	}
+	return struct {
+		OK      bool     `json:"ok"`
+		Issues  []string `json:"issues"`
+		Actions int      `json:"actions"`
+		Menus   int      `json:"menus"`
+		Tabs    int      `json:"tabs"`
+		Cards   int      `json:"cards"`
+	}{len(issues) == 0, issues, len(nav.Actions()), len(nav.Menus()), len(nav.Tabs()), len(nav.Cards())}, nil
 }
 
 func (s *Server) toolBackupBundle(_ context.Context, raw json.RawMessage) (any, error) {
