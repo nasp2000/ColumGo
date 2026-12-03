@@ -23,7 +23,7 @@ func TestContactsViewTypical(t *testing.T) {
 	w := test.NewWindow(nil)
 	db := seededDB(t)
 	v := contactsTab(w, cat, db)
-	waitDone(t, v.refresh())
+	waitDone(t, v.boot)
 
 	rows, err := service.Contacts(db)
 	if err != nil || len(rows) != 1 {
@@ -97,7 +97,7 @@ func TestContactsViewLimits(t *testing.T) {
 	w := test.NewWindow(nil)
 	db := filepath.Join(t.TempDir(), "empty.sqlite")
 	v := contactsTab(w, cat, db)
-	waitDone(t, v.refresh())
+	waitDone(t, v.boot)
 	if n, _ := v.Table.Length(); n != 1 {
 		t.Fatalf("empty table rows = %d, want 1", n)
 	}
@@ -150,7 +150,7 @@ func TestContactsViewInvalid(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := contactsTab(w, cat, db)
-	waitDone(t, v.refresh())
+	waitDone(t, v.boot)
 	v.Name.SetText("  ")
 	waitDone(t, v.save())
 	if v.Message.Text != cat.T(store.KeyContactNameRequired) {
@@ -180,7 +180,7 @@ func TestContactsViewPhoto(t *testing.T) {
 	w := test.NewWindow(nil)
 	db := seededDB(t)
 	v := contactsTab(w, cat, db)
-	waitDone(t, v.refresh())
+	waitDone(t, v.boot)
 	if len(v.rows) == 0 {
 		t.Fatal("seeded contact missing")
 	}
@@ -232,7 +232,7 @@ func TestContactsViewRemoveConfirm(t *testing.T) {
 	w := test.NewWindow(nil)
 	db := filepath.Join(t.TempDir(), "confirm.sqlite")
 	v := contactsTab(w, cat, db)
-	waitDone(t, v.refresh())
+	waitDone(t, v.boot)
 	v.Name.SetText("Rui")
 	waitDone(t, v.save())
 	if len(v.rows) != 1 {
@@ -267,7 +267,7 @@ func TestContactsViewSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := contactsTab(test.NewWindow(nil), cat, db)
-	waitDone(t, v.refresh())
+	waitDone(t, v.boot)
 	v.Search.SetText("norte")
 	v.applyFilter()
 	if len(v.rows) != 1 || v.rows[0].Name != "Ana" {

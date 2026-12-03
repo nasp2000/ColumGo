@@ -89,7 +89,7 @@ func main() {
 			}
 		}
 		applyTheme(a, prefs)
-		tabs, shellKeys = shell(w, a, cat, dbPath, func(next string) {
+		tabs, shellKeys, _ = shell(w, a, cat, dbPath, func(next string) {
 			prefs.SetString(prefLanguage, next)
 			cat = i18n.New(next)
 			build()
@@ -463,7 +463,7 @@ func sampleAction(w fyne.Window, cat *i18n.Catalog, dbPath string, refreshed fun
 
 // shell builds the whole window for the current language. The races tab is
 // optional because the View menu can hide it.
-func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), showRaces bool) (*container.AppTabs, []string) {
+func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), showRaces bool) (*container.AppTabs, []string, <-chan struct{}) {
 	var tabs *container.AppTabs
 	var dashboardItem, pigeonsItem, breedingItem, racesItem, contactsItem, treeItem *container.TabItem
 
@@ -516,7 +516,18 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 	keys = append(keys, "contacts", "tree", "settings")
 	tabs = container.NewAppTabs(items...)
 	tabs.SetTabLocation(container.TabLocationTop)
-	return tabs, keys
+	ready := make(chan struct{})
+	go func() {
+		for _, load := range []<-chan struct{}{
+			dashboard.boot, pigeons.boot, breeding.boot, contacts.boot, tree.boot,
+		} {
+			if load != nil {
+				<-load
+			}
+		}
+		close(ready)
+	}()
+	return tabs, keys, ready
 }
 
 func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, onLang func(string)) fyne.CanvasObject {

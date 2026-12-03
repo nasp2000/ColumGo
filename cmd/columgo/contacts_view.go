@@ -53,6 +53,7 @@ type ContactsView struct {
 	photoPicker func(contactID string)
 	// confirmDelete is the headless seam for the removal confirmation.
 	confirmDelete func(name string) bool
+	boot          <-chan struct{}
 }
 
 func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView {
@@ -149,7 +150,7 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 	body := container.NewVSplit(v.Table, editor)
 	body.SetOffset(0.55)
 	v.Content = container.NewPadded(container.NewBorder(top, nil, nil, nil, body))
-	v.refresh()
+	v.boot = v.refresh()
 	return v
 }
 

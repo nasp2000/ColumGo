@@ -24,7 +24,8 @@ func TestShellTabGroups(t *testing.T) {
 	w := test.NewWindow(nil)
 	cat := i18n.New("pt-PT")
 	db := filepath.Join(t.TempDir(), "data.sqlite")
-	tabs, keys := shell(w, app, cat, db, func(string) {}, true)
+	tabs, keys, ready := shell(w, app, cat, db, func(string) {}, true)
+	waitDone(t, ready)
 	wantKeys := []string{"dashboard", "pigeons", "breeding", "races", "contacts", "tree", "settings"}
 	if len(keys) != len(wantKeys) {
 		t.Fatalf("keys = %v, want %v", keys, wantKeys)
@@ -66,7 +67,8 @@ func TestShellTabGroups(t *testing.T) {
 		}
 	}
 
-	hiddenTabs, hiddenKeys := shell(w, app, cat, db, func(string) {}, false)
+	hiddenTabs, hiddenKeys, hiddenReady := shell(w, app, cat, db, func(string) {}, false)
+	waitDone(t, hiddenReady)
 	if len(hiddenKeys) != 6 || hiddenKeys[3] != "contacts" {
 		t.Fatalf("hidden keys = %v", hiddenKeys)
 	}
@@ -272,7 +274,8 @@ func TestInterfaceMatchesNavCatalogue(t *testing.T) {
 	app := test.NewApp()
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
-	tabs, keys := shell(w, app, cat, filepath.Join(t.TempDir(), "data.sqlite"), func(string) {}, true)
+	tabs, keys, ready := shell(w, app, cat, filepath.Join(t.TempDir(), "data.sqlite"), func(string) {}, true)
+	waitDone(t, ready)
 	wantTabs := nav.Tabs()
 	if len(keys) != len(wantTabs) || len(tabs.Items) != len(wantTabs) {
 		t.Fatalf("tabs = %v, catalogue = %d", keys, len(wantTabs))

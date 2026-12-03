@@ -29,12 +29,12 @@ func seededDB(t *testing.T) string {
 func TestDashboardReadsStore(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	view := dashboardTab(cat, seededDB(t), DashboardActions{})
-	waitDone(t, view.refresh())
+	waitDone(t, view.boot)
 	if view.Total.Text != "20" || view.Active.Text == "0" || view.Pairs.Text != "0" {
 		t.Fatalf("counters = %q, %q, %q", view.Total.Text, view.Active.Text, view.Pairs.Text)
 	}
 	empty := dashboardTab(cat, filepath.Join(t.TempDir(), "empty.sqlite"), DashboardActions{})
-	waitDone(t, empty.refresh())
+	waitDone(t, empty.boot)
 	if empty.Total.Text != "0" || empty.Active.Text != "0" {
 		t.Fatalf("empty counters = %q, %q", empty.Total.Text, empty.Active.Text)
 	}
@@ -81,13 +81,13 @@ func TestPedigreeViewReadsStore(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
 	view := pedigreeTab(w, cat, seededDB(t))
-	waitDone(t, view.refresh())
+	waitDone(t, view.ready)
 	if len(view.Subject.Options) != 20 || view.selected == "" {
 		t.Fatalf("subjects = %d, selected = %q", len(view.Subject.Options), view.selected)
 	}
 
 	empty := pedigreeTab(w, cat, filepath.Join(t.TempDir(), "empty.sqlite"))
-	waitDone(t, empty.refresh())
+	waitDone(t, empty.ready)
 	if len(empty.Subject.Options) != 0 {
 		t.Fatalf("subjects = %d, want 0", len(empty.Subject.Options))
 	}
@@ -237,7 +237,7 @@ func TestDashboardCardsOpenPages(t *testing.T) {
 		Pairs:    func() { pairs++ },
 		Contacts: func() { contacts++ },
 	})
-	waitDone(t, view.refresh())
+	waitDone(t, view.boot)
 	for _, key := range []string{"total", "active"} {
 		view.Cards[key].Tapped(&fyne.PointEvent{})
 	}

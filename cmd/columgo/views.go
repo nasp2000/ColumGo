@@ -53,6 +53,7 @@ type DashboardView struct {
 
 	cat    *i18n.Catalog
 	dbPath string
+	boot   <-chan struct{}
 }
 
 func dashboardTab(cat *i18n.Catalog, dbPath string, actions DashboardActions) *DashboardView {
@@ -77,7 +78,7 @@ func dashboardTab(cat *i18n.Catalog, dbPath string, actions DashboardActions) *D
 	)
 	names := container.NewGridWithColumns(1, v.Cards["contacts"])
 	v.Content = container.NewPadded(container.NewVBox(title, grid, names))
-	v.refresh()
+	v.boot = v.refresh()
 	return v
 }
 

@@ -60,6 +60,7 @@ type PigeonsView struct {
 	seq         uint64
 	parentIDs   []string
 	pendingLoft string
+	boot        <-chan struct{}
 
 	// Seams used by headless tests for the two dialogs that cannot run there.
 	photoPicker func(ring string)
@@ -166,7 +167,7 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 	)
 	top := container.NewVBox(title, v.Search, hint, widget.NewSeparator())
 	v.Content = container.NewPadded(container.NewBorder(top, form, nil, nil, v.Table))
-	v.reload("")
+	v.boot = v.reload("")
 	return v
 }
 
