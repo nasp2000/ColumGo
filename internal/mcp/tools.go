@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/nasp2000/columgo/internal/i18n"
 	"github.com/nasp2000/columgo/internal/nav"
 	"github.com/nasp2000/columgo/internal/service"
 	"github.com/nasp2000/columgo/internal/store"
@@ -45,6 +46,7 @@ const (
 	ToolBreedingClutch    = "breeding_record_clutch"
 	ToolUIManifest        = "ui_manifest"
 	ToolUIAudit           = "ui_audit"
+	ToolSelfTest          = "self_test"
 	ToolBreedingOffspring = "breeding_register_offspring"
 	ToolBreedingFertility = "breeding_fertility"
 	ToolBackupBundle      = "backup_bundle"
@@ -217,6 +219,10 @@ func (s *Server) registerTools() {
 		{
 			ToolUIAudit, s.cat.T("mcp.tool.ui.audit"),
 			objectSchema(nil), s.toolUIAudit,
+		},
+		{
+			ToolSelfTest, s.cat.T("mcp.tool.selftest"),
+			objectSchema(nil), s.toolSelfTest,
 		},
 		{
 			ToolBackupBundle, s.cat.T("mcp.tool.backup"),
@@ -553,10 +559,10 @@ func (s *Server) toolUIManifest(context.Context, json.RawMessage) (any, error) {
 
 // toolUIAudit checks the catalogue used by the window against the translation
 // catalogue, so the assistant can verify every menu/tab/card option exists.
-func (s *Server) toolUIAudit(context.Context, json.RawMessage) (any, error) {
+func auditNavigation(cat *i18n.Catalog) []string {
 	var issues []string
 	check := func(key string) {
-		if key == "" || s.cat.T(key) == key {
+		if key == "" || cat.T(key) == key {
 			issues = append(issues, "missing translation: "+key)
 		}
 	}
@@ -586,6 +592,11 @@ func (s *Server) toolUIAudit(context.Context, json.RawMessage) (any, error) {
 			issues = append(issues, "card points to unknown tab: "+card.Key)
 		}
 	}
+	return issues
+}
+
+func (s *Server) toolUIAudit(context.Context, json.RawMessage) (any, error) {
+	issues := auditNavigation(s.cat)
 	return struct {
 		OK      bool     `json:"ok"`
 		Issues  []string `json:"issues"`

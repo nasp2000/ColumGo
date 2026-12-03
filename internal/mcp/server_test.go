@@ -23,7 +23,7 @@ var expectedTools = []string{
 	ToolLoftsAdd, ToolLoftsUpdate, ToolLoftsDelete,
 	ToolBreedingPairs, ToolBreedingPlan, ToolBreedingActivate,
 	ToolBreedingClutches, ToolBreedingClutch, ToolBreedingOffspring,
-	ToolBreedingFertility, ToolUIManifest, ToolUIAudit,
+	ToolBreedingFertility, ToolUIManifest, ToolUIAudit, ToolSelfTest,
 	ToolBackupBundle, ToolRestoreBundle,
 }
 

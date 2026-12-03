@@ -497,3 +497,23 @@ func TestToolUIManifestAndAudit(t *testing.T) {
 		t.Fatalf("audit = %+v", audit)
 	}
 }
+
+// The self test covers the full data path on a throwaway database.
+func TestToolSelfTest(t *testing.T) {
+	s := testServer(t, "pt-PT")
+	var result struct {
+		OK    bool           `json:"ok"`
+		Steps []selfTestStep `json:"steps"`
+	}
+	if err := json.Unmarshal(resultText(t, callTool(t, s, ToolSelfTest, nil)), &result); err != nil {
+		t.Fatal(err)
+	}
+	if !result.OK || len(result.Steps) != 7 {
+		t.Fatalf("self test = %+v", result)
+	}
+	for _, step := range result.Steps {
+		if !step.OK {
+			t.Fatalf("step %q: %s", step.Name, step.Error)
+		}
+	}
+}

@@ -737,5 +737,6 @@
   "tip.breeding.offspring": "Create pigeons from the listed rings.",
   "tip.tree.load": "Load the chosen pigeon tree.",
   "mcp.tool.ui.manifest": "List menus, tabs and dashboard cards.",
-  "mcp.tool.ui.audit": "Audit every interface option and translation."
+  "mcp.tool.ui.audit": "Audit every interface option and translation.",
+  "mcp.tool.selftest": "Run the complete validation on a throwaway database."
 }

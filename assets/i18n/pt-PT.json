@@ -737,5 +737,6 @@
   "tip.breeding.offspring": "Criar pombos a partir das anilhas indicadas.",
   "tip.tree.load": "Carregar a árvore do pombo escolhido.",
   "mcp.tool.ui.manifest": "Lista menus, separadores, cartões e páginas.",
-  "mcp.tool.ui.audit": "Audita as opções da interface e as traduções."
+  "mcp.tool.ui.audit": "Audita as opções da interface e as traduções.",
+  "mcp.tool.selftest": "Executa a validação completa numa base de dados temporária."
 }
