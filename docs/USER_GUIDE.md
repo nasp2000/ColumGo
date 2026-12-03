@@ -151,9 +151,11 @@ The tools include `overview`, `lofts_list`, `lofts_add`, `lofts_update`,
 `family_tree`, `photo_import`, `documents_list`, `document_pedigree`,
 `document_flyer`, `breeding_pairs`, `breeding_plan`, `breeding_activate`,
 `breeding_clutches`, `breeding_record_clutch`, `breeding_register_offspring`,
-`breeding_fertility`, `backup_bundle`, `restore_bundle`, `ui_manifest` and
-`ui_audit`. `ui_manifest` lists every menu, separator, tab and dashboard card;
-`ui_audit` checks that each option has its action and translation. `tools/list` returns the declared arguments of each one;
+`breeding_fertility`, `backup_bundle`, `restore_bundle`, `ui_manifest`,
+`ui_audit` and `self_test`. `ui_manifest` lists every menu, separator, tab and
+dashboard card; `ui_audit` checks that each option has its action and
+translation. `self_test` runs the complete data path on a throwaway database
+and returns one result per step. `tools/list` returns the declared arguments of each one;
 rings, contact details and template names are ordinary strings, and
 `photo_import` takes the image bytes in the `data_base64` argument. Document
 tools generate and record the same A4 PDFs as the window and the CLI.
