@@ -18,6 +18,12 @@ var expectedTools = []string{
 	ToolContactsList, ToolContactsAdd, ToolContactsUpdate, ToolContactsDelete,
 	ToolFamilyTree, ToolPhotoImport, ToolDocumentsList,
 	ToolDocumentPedigree, ToolDocumentFlyer,
+	ToolPigeonsAdd, ToolPigeonsUpdate, ToolPigeonsParents,
+	ToolPigeonsImport, ToolPigeonsExport,
+	ToolLoftsAdd, ToolLoftsUpdate, ToolLoftsDelete,
+	ToolBreedingPairs, ToolBreedingPlan, ToolBreedingActivate,
+	ToolBreedingClutches, ToolBreedingClutch, ToolBreedingOffspring,
+	ToolBreedingFertility, ToolBackupBundle, ToolRestoreBundle,
 }
 
 func envelope(method string, id any, params any) []byte {

@@ -6,8 +6,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -100,6 +103,8 @@ func main() {
 		installMenu(w, cat, menuActions{
 			Backup:      func() { backupAction(w, cat, dbPath) },
 			Restore:     func() { restoreAction(w, cat, dbPath, build) },
+			Import:      func() { importPigeonsAction(w, cat, dbPath, build) },
+			Export:      func() { exportPigeonsAction(w, cat, dbPath) },
 			DataFolder:  func() { openDataFolder(w, cat) },
 			Samples:     func() { sampleAction(w, cat, dbPath, build) },
 			ShowRaces:   state.races,
@@ -128,6 +133,8 @@ func main() {
 type menuActions struct {
 	Backup        func()
 	Restore       func()
+	Import        func()
+	Export        func()
 	DataFolder    func()
 	Samples       func()
 	ShowRaces     bool
@@ -164,10 +171,22 @@ func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions) {
 	view := fyne.NewMenu(cat.T("menu.view"), races, samples)
 
 	data := fyne.NewMenu(cat.T("menu.data"))
+	if a.Import != nil {
+		data.Items = append(data.Items, fyne.NewMenuItem(cat.T("menu.data.import"), a.Import))
+	}
+	if a.Export != nil {
+		data.Items = append(data.Items, fyne.NewMenuItem(cat.T("menu.data.export"), a.Export))
+	}
 	if a.DataFolder != nil {
+		if len(data.Items) > 0 {
+			data.Items = append(data.Items, fyne.NewMenuItemSeparator())
+		}
 		data.Items = append(data.Items, fyne.NewMenuItem(cat.T("menu.data.folder"), a.DataFolder))
 	}
 	if a.ShowSamples && a.Samples != nil {
+		if len(data.Items) > 0 {
+			data.Items = append(data.Items, fyne.NewMenuItemSeparator())
+		}
 		data.Items = append(data.Items, fyne.NewMenuItem(cat.T("menu.samples.load"), a.Samples))
 	}
 
@@ -224,11 +243,113 @@ func openDocumentWindow(a fyne.App, cat *i18n.Catalog, dbPath, kind string) fyne
 }
 
 func showHelp(w fyne.Window, cat *i18n.Catalog) {
-	dialog.ShowInformation(cat.T("menu.help.title"), cat.T("menu.help.text"), w)
+	dialogLines(w, cat, cat.T("menu.help.title"), cat.T("menu.help.text"), true)
 }
 
 func showAbout(w fyne.Window, cat *i18n.Catalog) {
-	dialog.ShowInformation(cat.T("menu.about"), cat.T("menu.about.text"), w)
+	dialogLines(w, cat, cat.T("menu.about"), cat.T("menu.about.text"), true)
+}
+
+// dialogLines renders one labelled line per fact so long help text follows
+// the theme and never collapses into an unreadable paragraph. The repository
+// link is a real hyperlink, not text to copy by hand.
+func dialogLines(w fyne.Window, cat *i18n.Catalog, title, body string, link bool) {
+	box := container.NewVBox()
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			box.Add(widget.NewLabel(""))
+			continue
+		}
+		label := widget.NewLabel(line)
+		label.Wrapping = fyne.TextWrapWord
+		box.Add(label)
+	}
+	if link {
+		if target, err := url.Parse(githubURL); err == nil {
+			box.Add(widget.NewHyperlink(githubURL, target))
+		}
+	}
+	scroll := container.NewVScroll(box)
+	scroll.SetMinSize(fyne.NewSize(560, 300))
+	d := dialog.NewCustom(title, cat.T("common.close"), scroll, w)
+	d.Resize(fyne.NewSize(640, 440))
+	d.Show()
+}
+
+const maxPigeonCSVBytes = 4 << 20
+
+// importPigeonsAction reads the CSV in the window goroutine, applies it off
+// the UI goroutine and reloads every view when rows were written.
+func importPigeonsAction(w fyne.Window, cat *i18n.Catalog, dbPath string, reload func()) {
+	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+		if err != nil {
+			dialog.ShowError(err, w)
+			return
+		}
+		if reader == nil {
+			return
+		}
+		data, readErr := io.ReadAll(io.LimitReader(reader, maxPigeonCSVBytes+1))
+		_ = reader.Close()
+		if readErr != nil {
+			dialog.ShowError(readErr, w)
+			return
+		}
+		if len(data) > maxPigeonCSVBytes {
+			dialog.ShowError(errors.New(cat.T("menu.data.import.too.large")), w)
+			return
+		}
+		go func() {
+			result, err := service.ImportPigeons(dbPath, data)
+			fyne.Do(func() {
+				if err != nil {
+					dialog.ShowError(errors.New(cat.Tf("menu.data.import.failed", err)), w)
+					return
+				}
+				reload()
+				dialog.ShowInformation(cat.T("menu.data.import"),
+					cat.Tf("menu.data.import.done", result.Created, result.Updated, result.MissingParents), w)
+			})
+		}()
+	}, w).Show()
+}
+
+// exportPigeonsAction writes the catalogue through the same save dialog used
+// by the document generators.
+func exportPigeonsAction(w fyne.Window, cat *i18n.Catalog, dbPath string) {
+	save := dialog.NewFileSave(func(writer fyne.URIWriteCloser, err error) {
+		if err != nil {
+			dialog.ShowError(err, w)
+			return
+		}
+		if writer == nil {
+			return
+		}
+		target := writer.URI().Path()
+		if err := writer.Close(); err != nil {
+			dialog.ShowError(err, w)
+			return
+		}
+		go func() {
+			data, err := service.ExportPigeons(dbPath)
+			if err == nil {
+				err = os.WriteFile(target, data, 0o644)
+			}
+			fyne.Do(func() {
+				if err != nil {
+					dialog.ShowError(errors.New(cat.Tf("menu.data.export.failed", err)), w)
+					return
+				}
+				dialog.ShowInformation(cat.T("menu.data.export"),
+					cat.Tf("menu.data.export.done", target), w)
+			})
+		}()
+	}, w)
+	save.SetTitleText(cat.T("menu.data.export"))
+	save.SetFileName(cat.Tf("menu.data.export.name", time.Now().Format("20060102-150405")))
+	save.Resize(fyne.NewSize(760, 520))
+	save.Show()
 }
 
 func openDataFolder(w fyne.Window, cat *i18n.Catalog) {
@@ -349,7 +470,7 @@ func sampleAction(w fyne.Window, cat *i18n.Catalog, dbPath string, refreshed fun
 // optional because the View menu can hide it.
 func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), showRaces bool) (*container.AppTabs, []string) {
 	var tabs *container.AppTabs
-	var dashboardItem, pigeonsItem, loftsItem, breedingItem, racesItem, contactsItem, treeItem *container.TabItem
+	var dashboardItem, pigeonsItem, breedingItem, racesItem, contactsItem, treeItem *container.TabItem
 
 	tree := familyTreeTab(w, cat, dbPath)
 	treeItem = container.NewTabItemWithIcon(cat.T("nav.family.tree"), theme.GridIcon(), tree.Content)
@@ -360,7 +481,6 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 		tree.selectRing(ring)
 	}}
 	pigeons := pigeonsTab(w, cat, dbPath, actions)
-	lofts := loftsTab(w, cat, dbPath)
 	breeding := breedingTab(w, cat, dbPath)
 	contacts := contactsTab(w, cat, dbPath)
 	dashboard := dashboardTab(cat, dbPath, DashboardActions{
@@ -374,11 +494,6 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 				tabs.Select(breedingItem)
 			}
 		},
-		Lofts: func() {
-			if tabs != nil {
-				tabs.Select(loftsItem)
-			}
-		},
 		Contacts: func() {
 			if tabs != nil {
 				tabs.Select(contactsItem)
@@ -388,12 +503,11 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 
 	dashboardItem = container.NewTabItemWithIcon(cat.T("nav.dashboard"), theme.HomeIcon(), dashboard.Content)
 	pigeonsItem = container.NewTabItemWithIcon(cat.T("nav.pigeons"), theme.ListIcon(), pigeons.Content)
-	loftsItem = container.NewTabItemWithIcon(cat.T("nav.lofts"), theme.StorageIcon(), lofts.Content)
 	breedingItem = container.NewTabItemWithIcon(cat.T("nav.breeding"), theme.ContentAddIcon(), breeding.Content)
 	contactsItem = container.NewTabItemWithIcon(cat.T("nav.contacts"), theme.AccountIcon(), contacts.Content)
 
-	items := []*container.TabItem{dashboardItem, pigeonsItem, loftsItem, breedingItem}
-	keys := []string{"dashboard", "pigeons", "lofts", "breeding"}
+	items := []*container.TabItem{dashboardItem, pigeonsItem, breedingItem}
+	keys := []string{"dashboard", "pigeons", "breeding"}
 	if showRaces {
 		racesItem = container.NewTabItemWithIcon(cat.T("nav.races"), theme.CalendarIcon(), ui.NewRacesTab(w, cat, dbPath).Content)
 		items = append(items, racesItem)

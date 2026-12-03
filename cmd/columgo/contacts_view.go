@@ -36,7 +36,7 @@ type ContactsView struct {
 	Photo   *canvas.Image
 	Search  *widget.Entry
 	Message *widget.Label
-	Buttons map[string]*widget.Button
+	Buttons map[string]*tipButton
 
 	w          fyne.Window
 	cat        *i18n.Catalog
@@ -64,7 +64,7 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 			cat.T("contacts.column.email"), cat.T("contacts.column.loft"),
 			cat.T("contacts.column.photo"),
 		},
-		Buttons: map[string]*widget.Button{},
+		Buttons: map[string]*tipButton{},
 	}
 	v.Name = widget.NewEntry()
 	v.Role = widget.NewEntry()
@@ -102,15 +102,16 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 				return
 			}
 			label.TextStyle = fyne.TextStyle{}
+			label.Truncation = fyne.TextTruncateEllipsis
 			label.SetText(v.cell(id.Row-1, id.Col))
 		},
 	)
-	v.Table.SetColumnWidth(0, 150)
-	v.Table.SetColumnWidth(1, 110)
-	v.Table.SetColumnWidth(2, 130)
-	v.Table.SetColumnWidth(3, 110)
-	v.Table.SetColumnWidth(4, 190)
-	v.Table.SetColumnWidth(5, 130)
+	v.Table.SetColumnWidth(0, 170)
+	v.Table.SetColumnWidth(1, 120)
+	v.Table.SetColumnWidth(2, 140)
+	v.Table.SetColumnWidth(3, 160)
+	v.Table.SetColumnWidth(4, 220)
+	v.Table.SetColumnWidth(5, 150)
 	v.Table.SetColumnWidth(6, 60)
 	v.Table.SetRowHeight(0, 34)
 	v.Table.OnSelected = func(id widget.TableCellID) {
@@ -120,11 +121,11 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 		}
 	}
 
-	v.Buttons["new"] = widget.NewButton(cat.T("contacts.new"), func() { v.clearForm() })
-	v.Buttons["edit"] = widget.NewButton(cat.T("contacts.edit"), func() { v.editSelected() })
-	v.Buttons["save"] = widget.NewButton(cat.T("contacts.save"), func() { v.save() })
-	v.Buttons["remove"] = widget.NewButton(cat.T("contacts.remove"), func() { v.removeSelected() })
-	v.Buttons["photo"] = widget.NewButton(cat.T("contacts.photo.import"), func() { v.choosePhoto() })
+	v.Buttons["new"] = newTipButton(cat.T("contacts.new"), cat.T("tip.contacts.new"), func() { v.clearForm() })
+	v.Buttons["edit"] = newTipButton(cat.T("contacts.edit"), cat.T("tip.contacts.edit"), func() { v.editSelected() })
+	v.Buttons["save"] = newTipButton(cat.T("contacts.save"), cat.T("tip.contacts.save"), func() { v.save() })
+	v.Buttons["remove"] = newTipButton(cat.T("contacts.remove"), cat.T("tip.contacts.remove"), func() { v.removeSelected() })
+	v.Buttons["photo"] = newTipButton(cat.T("contacts.photo.import"), cat.T("tip.contacts.photo"), func() { v.choosePhoto() })
 
 	title := widget.NewLabelWithStyle(cat.T("contacts.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	form := container.NewVBox(
@@ -143,8 +144,11 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 		v.Message,
 	)
 	top := container.NewVBox(title, v.Search, widget.NewSeparator())
-	editor := container.NewBorder(nil, nil, nil, v.Photo, form)
-	v.Content = container.NewPadded(container.NewBorder(top, editor, nil, nil, v.Table))
+	editor := container.NewVScroll(container.NewBorder(nil, nil, nil, v.Photo, form))
+	editor.SetMinSize(fyne.NewSize(0, 220))
+	body := container.NewVSplit(v.Table, editor)
+	body.SetOffset(0.55)
+	v.Content = container.NewPadded(container.NewBorder(top, nil, nil, nil, body))
 	v.refresh()
 	return v
 }

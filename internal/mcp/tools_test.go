@@ -366,3 +366,107 @@ func TestToolDocuments(t *testing.T) {
 		}
 	}
 }
+
+// Typical case: lofts, pigeons, parent links, CSV round-trip and the breeding
+// chain all run through the MCP surface the assistant uses.
+func TestToolPigeonAndBreedingSurface(t *testing.T) {
+	s := testServer(t, "pt-PT")
+	loftText := callTool(t, s, ToolLoftsAdd, map[string]any{"name": "Norte", "owner": "Ana"})
+	var loft store.Loft
+	if err := json.Unmarshal(resultText(t, loftText), &loft); err != nil {
+		t.Fatal(err)
+	}
+	male := store.Pigeon{}
+	if err := json.Unmarshal(resultText(t, callTool(t, s, ToolPigeonsAdd, map[string]any{
+		"ring": "POR 24 7900001", "name": "Macho", "sex": "M", "loft_id": loft.ID,
+	})), &male); err != nil {
+		t.Fatal(err)
+	}
+	female := store.Pigeon{}
+	if err := json.Unmarshal(resultText(t, callTool(t, s, ToolPigeonsAdd, map[string]any{
+		"ring": "POR 24 7900002", "name": "Fêmea", "sex": "F", "loft_id": loft.ID,
+	})), &female); err != nil {
+		t.Fatal(err)
+	}
+	child := store.Pigeon{}
+	if err := json.Unmarshal(resultText(t, callTool(t, s, ToolPigeonsAdd, map[string]any{
+		"ring": "POR 24 7900003", "name": "Filho", "sex": "?", "loft_id": loft.ID,
+	})), &child); err != nil {
+		t.Fatal(err)
+	}
+	callTool(t, s, ToolPigeonsParents, map[string]any{
+		"ring": child.Ring, "sire_ring": male.Ring, "dam_ring": female.Ring,
+	})
+	links := resultText(t, callTool(t, s, ToolPigeons, map[string]any{"query": child.Ring}))
+	var listed []store.Pigeon
+	if err := json.Unmarshal(links, &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].SireID != male.ID || listed[0].DamID != female.ID {
+		t.Fatalf("listed = %+v", listed)
+	}
+	callTool(t, s, ToolPigeonsUpdate, map[string]any{"ring": child.Ring, "name": "Filho II"})
+
+	exported := resultText(t, callTool(t, s, ToolPigeonsExport, nil))
+	var bundle struct {
+		DataBase64 string `json:"data_base64"`
+	}
+	if err := json.Unmarshal(exported, &bundle); err != nil || bundle.DataBase64 == "" {
+		t.Fatalf("export = %s, %v", exported, err)
+	}
+	other := testServer(t, "pt-PT")
+	imported := callTool(t, other, ToolPigeonsImport, map[string]any{"data_base64": bundle.DataBase64})
+	if !strings.Contains(string(resultText(t, imported)), `"Created":3`) {
+		t.Fatalf("import = %s", resultText(t, imported))
+	}
+
+	pairText := callTool(t, s, ToolBreedingPlan, map[string]any{
+		"season": "2026", "cock_id": male.ID, "hen_id": female.ID,
+	})
+	var pair store.BreedingPair
+	if err := json.Unmarshal(resultText(t, pairText), &pair); err != nil {
+		t.Fatal(err)
+	}
+	callTool(t, s, ToolBreedingActivate, map[string]any{
+		"id": pair.ID, "nest": "Ninho A", "start_date": "2026-03-01",
+	})
+	clutchText := callTool(t, s, ToolBreedingClutch, map[string]any{
+		"pair_id": pair.ID, "eggs": 2, "lay_date": "2026-03-05",
+	})
+	var clutch store.Clutch
+	if err := json.Unmarshal(resultText(t, clutchText), &clutch); err != nil {
+		t.Fatal(err)
+	}
+	chicks := callTool(t, s, ToolBreedingOffspring, map[string]any{
+		"clutch_id": clutch.ID, "hatch_date": "2026-03-20",
+		"rings": []any{"POR 24 7900004", "POR 24 7900005"},
+	})
+	var hatched []store.Pigeon
+	if err := json.Unmarshal(resultText(t, chicks), &hatched); err != nil || len(hatched) != 2 {
+		t.Fatalf("offspring = %s, %v", resultText(t, chicks), err)
+	}
+	report := resultText(t, callTool(t, s, ToolBreedingFertility, nil))
+	if !strings.Contains(string(report), `"Hatched":2`) {
+		t.Fatalf("fertility = %s", report)
+	}
+	if _, err := service.BreedingPairs(s.dbPath); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Invalid case: a missing loft, a missing pigeon and a bad CSV payload are
+// rejected by the tools, not silently accepted.
+func TestToolPigeonSurfaceInvalid(t *testing.T) {
+	s := testServer(t, "pt-PT")
+	if msg := callToolFails(t, s, ToolPigeonsAdd, map[string]any{"ring": "POR 24 7900010"}); msg == "" {
+		t.Fatal("pigeon without a loft was accepted")
+	}
+	if msg := callToolFails(t, s, ToolPigeonsParents, map[string]any{
+		"ring": "POR 24 0000000", "sire_ring": "POR 24 0000001",
+	}); msg == "" {
+		t.Fatal("missing pigeon was accepted")
+	}
+	if msg := callToolFails(t, s, ToolPigeonsImport, map[string]any{"data_base64": "texto"}); msg == "" {
+		t.Fatal("bad CSV payload was accepted")
+	}
+}

@@ -98,3 +98,47 @@ func ActivateBreedingPair(dbPath, pairID, nest, startDate string) error {
 	})
 	return err
 }
+
+// Clutches lists the recorded clutches of one pair.
+func Clutches(dbPath, pairID string) ([]store.Clutch, error) {
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	return s.Clutches(pairID)
+}
+
+// RecordClutch registers one clutch for an active pair.
+func RecordClutch(dbPath, pairID string, eggs int, layDate, notes string) (*store.Clutch, error) {
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	return s.RecordClutch(pairID, store.ClutchInput{
+		Eggs: eggs, LayDate: layDate, Notes: notes,
+	})
+}
+
+// RegisterOffspring creates the hatched birds of a clutch and links them to
+// the pair as sire and dam. Their sex stays unknown until it can be observed.
+func RegisterOffspring(dbPath, clutchID, hatchDate string, rings []string) ([]store.Pigeon, error) {
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	return s.RegisterOffspring(clutchID, hatchDate, "?", rings)
+}
+
+// FertilityReport summarises every recorded clutch, or one season when its id
+// is given.
+func FertilityReport(dbPath, seasonID string) (*store.FertilityReport, error) {
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	return s.FertilityReport(seasonID)
+}

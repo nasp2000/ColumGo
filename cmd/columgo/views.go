@@ -26,7 +26,6 @@ import (
 type DashboardActions struct {
 	Pigeons  func()
 	Pairs    func()
-	Lofts    func()
 	Contacts func()
 }
 
@@ -49,7 +48,6 @@ type DashboardView struct {
 	Total    *widget.Label
 	Active   *widget.Label
 	Pairs    *widget.Label
-	Lofts    *widget.Label
 	Contacts *widget.Label
 	Cards    map[string]*dashboardCard
 
@@ -60,27 +58,24 @@ type DashboardView struct {
 func dashboardTab(cat *i18n.Catalog, dbPath string, actions DashboardActions) *DashboardView {
 	v := &DashboardView{
 		Total: widget.NewLabel(""), Active: widget.NewLabel(""), Pairs: widget.NewLabel(""),
-		Lofts: widget.NewLabel(""), Contacts: widget.NewLabel(""),
-		cat: cat, dbPath: dbPath, Cards: map[string]*dashboardCard{},
+		Contacts: widget.NewLabel(""),
+		cat:      cat, dbPath: dbPath, Cards: map[string]*dashboardCard{},
 	}
 	for _, label := range []*widget.Label{v.Total, v.Active, v.Pairs} {
 		label.TextStyle = fyne.TextStyle{Bold: true}
 	}
-	for _, label := range []*widget.Label{v.Lofts, v.Contacts} {
+	for _, label := range []*widget.Label{v.Contacts} {
 		label.Wrapping = fyne.TextWrapWord
 	}
 	v.Cards["total"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.total"), "", v.Total), action: actions.Pigeons}
 	v.Cards["active"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.active"), "", v.Active), action: actions.Pigeons}
 	v.Cards["pairs"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.pairs"), "", v.Pairs), action: actions.Pairs}
-	v.Cards["lofts"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.lofts"), "", v.Lofts), action: actions.Lofts}
 	v.Cards["contacts"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.contacts"), "", v.Contacts), action: actions.Contacts}
 	title := widget.NewLabelWithStyle(cat.T("dashboard.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	grid := container.NewGridWithColumns(3,
 		v.Cards["total"], v.Cards["active"], v.Cards["pairs"],
 	)
-	names := container.NewGridWithColumns(2,
-		v.Cards["lofts"], v.Cards["contacts"],
-	)
+	names := container.NewGridWithColumns(1, v.Cards["contacts"])
 	v.Content = container.NewPadded(container.NewVBox(title, grid, names))
 	v.refresh()
 	return v
@@ -92,16 +87,12 @@ func (v *DashboardView) refresh() <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		counts, err := service.Overview(v.dbPath)
-		lofts, loftErr := service.Lofts(v.dbPath)
 		contacts, contactErr := service.Contacts(v.dbPath)
 		fyne.Do(func() {
 			if err == nil {
 				v.Total.SetText(strconv.Itoa(counts.Pigeons))
 				v.Active.SetText(strconv.Itoa(counts.Active))
 				v.Pairs.SetText(strconv.Itoa(counts.Pairs))
-			}
-			if loftErr == nil {
-				v.Lofts.SetText(v.loftNames(lofts))
 			}
 			if contactErr == nil {
 				v.Contacts.SetText(v.contactNames(contacts))

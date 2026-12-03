@@ -28,6 +28,24 @@ const (
 	ToolDocumentsList    = "documents_list"
 	ToolDocumentPedigree = "document_pedigree"
 	ToolDocumentFlyer    = "document_flyer"
+
+	ToolPigeonsAdd        = "pigeons_add"
+	ToolPigeonsUpdate     = "pigeons_update"
+	ToolPigeonsParents    = "pigeons_parents"
+	ToolPigeonsImport     = "pigeons_import_csv"
+	ToolPigeonsExport     = "pigeons_export_csv"
+	ToolLoftsAdd          = "lofts_add"
+	ToolLoftsUpdate       = "lofts_update"
+	ToolLoftsDelete       = "lofts_delete"
+	ToolBreedingPairs     = "breeding_pairs"
+	ToolBreedingPlan      = "breeding_plan"
+	ToolBreedingActivate  = "breeding_activate"
+	ToolBreedingClutches  = "breeding_clutches"
+	ToolBreedingClutch    = "breeding_record_clutch"
+	ToolBreedingOffspring = "breeding_register_offspring"
+	ToolBreedingFertility = "breeding_fertility"
+	ToolBackupBundle      = "backup_bundle"
+	ToolRestoreBundle     = "restore_bundle"
 )
 
 func objectSchema(props map[string]string, required ...string) Schema {
@@ -119,6 +137,84 @@ func (s *Server) registerTools() {
 			objectSchema(map[string]string{"ring": "string", "template": "string"}, "ring"),
 			s.toolDocumentFlyer,
 		},
+		{
+			ToolPigeonsAdd, s.cat.T("mcp.tool.pigeons.add"),
+			objectSchema(pigeonProps(), "ring"), s.toolPigeonsAdd,
+		},
+		{
+			ToolPigeonsUpdate, s.cat.T("mcp.tool.pigeons.update"),
+			objectSchema(pigeonProps(), "ring"), s.toolPigeonsUpdate,
+		},
+		{
+			ToolPigeonsParents, s.cat.T("mcp.tool.pigeons.parents"),
+			objectSchema(map[string]string{"ring": "string", "sire_ring": "string", "dam_ring": "string"}, "ring"),
+			s.toolPigeonsParents,
+		},
+		{
+			ToolPigeonsImport, s.cat.T("mcp.tool.pigeons.import"),
+			objectSchema(map[string]string{"data_base64": "string"}, "data_base64"),
+			s.toolPigeonsImport,
+		},
+		{
+			ToolPigeonsExport, s.cat.T("mcp.tool.pigeons.export"),
+			objectSchema(nil), s.toolPigeonsExport,
+		},
+		{
+			ToolLoftsAdd, s.cat.T("mcp.tool.lofts.add"),
+			objectSchema(loftProps(), "name"), s.toolLoftsAdd,
+		},
+		{
+			ToolLoftsUpdate, s.cat.T("mcp.tool.lofts.update"),
+			objectSchema(loftProps(), "id", "name"), s.toolLoftsUpdate,
+		},
+		{
+			ToolLoftsDelete, s.cat.T("mcp.tool.lofts.delete"),
+			objectSchema(map[string]string{"id": "string"}, "id"), s.toolLoftsDelete,
+		},
+		{
+			ToolBreedingPairs, s.cat.T("mcp.tool.breeding.pairs"),
+			objectSchema(nil), s.toolBreedingPairs,
+		},
+		{
+			ToolBreedingPlan, s.cat.T("mcp.tool.breeding.plan"),
+			objectSchema(map[string]string{
+				"season": "string", "cock_id": "string", "hen_id": "string",
+			}, "cock_id", "hen_id"), s.toolBreedingPlan,
+		},
+		{
+			ToolBreedingActivate, s.cat.T("mcp.tool.breeding.activate"),
+			objectSchema(map[string]string{"id": "string", "nest": "string", "start_date": "string"}, "id"),
+			s.toolBreedingActivate,
+		},
+		{
+			ToolBreedingClutches, s.cat.T("mcp.tool.breeding.clutches"),
+			objectSchema(map[string]string{"pair_id": "string"}, "pair_id"),
+			s.toolBreedingClutches,
+		},
+		{
+			ToolBreedingClutch, s.cat.T("mcp.tool.breeding.record.clutch"),
+			objectSchema(map[string]string{
+				"pair_id": "string", "eggs": "integer", "lay_date": "string", "notes": "string",
+			}, "pair_id"), s.toolBreedingClutch,
+		},
+		{
+			ToolBreedingOffspring, s.cat.T("mcp.tool.breeding.offspring"),
+			objectSchema(map[string]string{
+				"clutch_id": "string", "hatch_date": "string", "rings": "array",
+			}, "clutch_id", "rings"), s.toolBreedingOffspring,
+		},
+		{
+			ToolBreedingFertility, s.cat.T("mcp.tool.breeding.fertility"),
+			objectSchema(map[string]string{"season_id": "string"}), s.toolBreedingFertility,
+		},
+		{
+			ToolBackupBundle, s.cat.T("mcp.tool.backup"),
+			objectSchema(map[string]string{"target": "string"}, "target"), s.toolBackupBundle,
+		},
+		{
+			ToolRestoreBundle, s.cat.T("mcp.tool.restore"),
+			objectSchema(map[string]string{"archive": "string"}, "archive"), s.toolRestoreBundle,
+		},
 	}
 	for _, def := range defs {
 		if err := s.tools.Register(Tool{
@@ -161,6 +257,52 @@ func contactInput(args map[string]any) store.ContactInput {
 		Phone: argString(args, "phone"), Email: argString(args, "email"),
 		Address: argString(args, "address"), Notes: argString(args, "notes"),
 	}
+}
+
+func pigeonProps() map[string]string {
+	return map[string]string{
+		"ring": "string", "name": "string", "sex": "string", "loft_id": "string",
+		"sire_id": "string", "dam_id": "string", "birth_date": "string",
+		"colour": "string", "pattern": "string", "strain": "string", "notes": "string",
+	}
+}
+
+func loftProps() map[string]string {
+	return map[string]string{
+		"id": "string", "name": "string", "owner": "string", "address": "string",
+		"country": "string", "phone": "string", "email": "string", "notes": "string",
+	}
+}
+
+func pigeonInput(args map[string]any) store.PigeonInput {
+	return store.PigeonInput{
+		LoftID: argString(args, "loft_id"), Ring: argString(args, "ring"),
+		Name: argString(args, "name"), Sex: argString(args, "sex"),
+		SireID: argString(args, "sire_id"), DamID: argString(args, "dam_id"),
+		BirthDate: argString(args, "birth_date"), Colour: argString(args, "colour"),
+		Pattern: argString(args, "pattern"), Strain: argString(args, "strain"),
+		Notes: argString(args, "notes"),
+	}
+}
+
+func loftInput(args map[string]any) store.LoftInput {
+	return store.LoftInput{
+		Name: argString(args, "name"), Owner: argString(args, "owner"),
+		Address: argString(args, "address"), Country: argString(args, "country"),
+		Phone: argString(args, "phone"), Email: argString(args, "email"),
+		Notes: argString(args, "notes"),
+	}
+}
+
+func argStrings(args map[string]any, key string) []string {
+	values, _ := args[key].([]any)
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		if text, ok := value.(string); ok && strings.TrimSpace(text) != "" {
+			out = append(out, strings.TrimSpace(text))
+		}
+	}
+	return out
 }
 
 func (s *Server) toolOverview(context.Context, json.RawMessage) (any, error) {
@@ -220,6 +362,154 @@ func (s *Server) toolContactsDelete(_ context.Context, raw json.RawMessage) (any
 		ID      string `json:"id"`
 		Deleted bool   `json:"deleted"`
 	}{id, true}, nil
+}
+
+func (s *Server) toolPigeonsAdd(_ context.Context, raw json.RawMessage) (any, error) {
+	return service.AddPigeon(s.dbPath, pigeonInput(argsOf(raw)))
+}
+
+func (s *Server) toolPigeonsUpdate(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	bird, err := service.GetPigeon(s.dbPath, argString(args, "ring"))
+	if err != nil {
+		return nil, err
+	}
+	in := pigeonInput(args)
+	if in.LoftID != "" {
+		bird.LoftID = in.LoftID
+	}
+	bird.Name, bird.Sex = in.Name, in.Sex
+	bird.BirthDate, bird.Colour = in.BirthDate, in.Colour
+	bird.Pattern, bird.Strain, bird.Notes = in.Pattern, in.Strain, in.Notes
+	saved, err := service.UpdatePigeon(s.dbPath, *bird)
+	if err != nil {
+		return nil, err
+	}
+	return saved, nil
+}
+
+func (s *Server) toolPigeonsParents(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	ring := argString(args, "ring")
+	if err := service.SetPigeonParents(s.dbPath, ring,
+		argString(args, "sire_ring"), argString(args, "dam_ring")); err != nil {
+		return nil, err
+	}
+	return struct {
+		Ring string `json:"ring"`
+		Done bool   `json:"done"`
+	}{ring, true}, nil
+}
+
+func (s *Server) toolPigeonsImport(_ context.Context, raw json.RawMessage) (any, error) {
+	data, err := base64.StdEncoding.DecodeString(argString(argsOf(raw), "data_base64"))
+	if err != nil {
+		return nil, err
+	}
+	return service.ImportPigeons(s.dbPath, data)
+}
+
+func (s *Server) toolPigeonsExport(context.Context, json.RawMessage) (any, error) {
+	data, err := service.ExportPigeons(s.dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return struct {
+		DataBase64 string `json:"data_base64"`
+		Bytes      int    `json:"bytes"`
+	}{base64.StdEncoding.EncodeToString(data), len(data)}, nil
+}
+
+func (s *Server) toolLoftsAdd(_ context.Context, raw json.RawMessage) (any, error) {
+	return service.AddLoft(s.dbPath, loftInput(argsOf(raw)))
+}
+
+func (s *Server) toolLoftsUpdate(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	id := argString(args, "id")
+	if err := service.UpdateLoft(s.dbPath, id, loftInput(args)); err != nil {
+		return nil, err
+	}
+	return struct {
+		ID      string `json:"id"`
+		Updated bool   `json:"updated"`
+	}{id, true}, nil
+}
+
+func (s *Server) toolLoftsDelete(_ context.Context, raw json.RawMessage) (any, error) {
+	id := argString(argsOf(raw), "id")
+	if err := service.DeleteLoft(s.dbPath, id); err != nil {
+		return nil, err
+	}
+	return struct {
+		ID      string `json:"id"`
+		Deleted bool   `json:"deleted"`
+	}{id, true}, nil
+}
+
+func (s *Server) toolBreedingPairs(context.Context, json.RawMessage) (any, error) {
+	return service.BreedingPairs(s.dbPath)
+}
+
+func (s *Server) toolBreedingPlan(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	return service.PlanBreedingPair(s.dbPath, argString(args, "season"),
+		argString(args, "cock_id"), argString(args, "hen_id"))
+}
+
+func (s *Server) toolBreedingActivate(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	id := argString(args, "id")
+	if err := service.ActivateBreedingPair(s.dbPath, id,
+		argString(args, "nest"), argString(args, "start_date")); err != nil {
+		return nil, err
+	}
+	return struct {
+		ID        string `json:"id"`
+		Activated bool   `json:"activated"`
+	}{id, true}, nil
+}
+
+func (s *Server) toolBreedingClutches(_ context.Context, raw json.RawMessage) (any, error) {
+	return service.Clutches(s.dbPath, argString(argsOf(raw), "pair_id"))
+}
+
+func (s *Server) toolBreedingClutch(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	return service.RecordClutch(s.dbPath, argString(args, "pair_id"),
+		argInt(args, "eggs"), argString(args, "lay_date"), argString(args, "notes"))
+}
+
+func (s *Server) toolBreedingOffspring(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	return service.RegisterOffspring(s.dbPath, argString(args, "clutch_id"),
+		argString(args, "hatch_date"), argStrings(args, "rings"))
+}
+
+func (s *Server) toolBreedingFertility(_ context.Context, raw json.RawMessage) (any, error) {
+	return service.FertilityReport(s.dbPath, argString(argsOf(raw), "season_id"))
+}
+
+func (s *Server) toolBackupBundle(_ context.Context, raw json.RawMessage) (any, error) {
+	target := argString(argsOf(raw), "target")
+	if err := service.BackupBundle(s.dbPath, target); err != nil {
+		return nil, err
+	}
+	return struct {
+		Target string `json:"target"`
+		Done   bool   `json:"done"`
+	}{target, true}, nil
+}
+
+func (s *Server) toolRestoreBundle(_ context.Context, raw json.RawMessage) (any, error) {
+	archive := argString(argsOf(raw), "archive")
+	if err := service.RestoreBundle(archive, s.dbPath); err != nil {
+		return nil, err
+	}
+	return struct {
+		Archive string `json:"archive"`
+		Done    bool   `json:"done"`
+	}{archive, true}, nil
 }
 
 func (s *Server) toolFamilyTree(_ context.Context, raw json.RawMessage) (any, error) {

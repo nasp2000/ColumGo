@@ -47,8 +47,8 @@ func TestPigeonsViewReadsStore(t *testing.T) {
 	w := test.NewWindow(nil)
 	view := pigeonsTab(w, cat, seededDB(t), PigeonActions{})
 	waitDone(t, view.reload("Alcance"))
-	if rows, cols := view.Table.Length(); rows != 2 || cols != 5 {
-		t.Fatalf("table = %dx%d, want 2x5", rows, cols)
+	if rows, cols := view.Table.Length(); rows != 2 || cols != 6 {
+		t.Fatalf("table = %dx%d, want 2x6", rows, cols)
 	}
 	label := &pigeonCell{}
 	view.Table.UpdateCell(widget.TableCellID{Row: 1, Col: 1}, label)
@@ -184,6 +184,11 @@ func TestPigeonsViewAssignsParents(t *testing.T) {
 	view.Ring.SetText("POR 24 7200003")
 	view.Name.SetText("Filho")
 	view.Sex.SetSelectedIndex(1)
+	view.Birth.SetText("2024-04-01")
+	view.Colour.SetText("azul")
+	view.Pattern.SetText("malhado")
+	view.Strain.SetText("Norte")
+	view.Notes.SetText("registado à mão")
 	view.Sire.SetSelectedIndex(index(view.Sire, female.ID))
 	view.Dam.SetSelectedIndex(index(view.Dam, male.ID))
 	waitDone(t, view.save())
@@ -201,6 +206,11 @@ func TestPigeonsViewAssignsParents(t *testing.T) {
 	rows, err = service.Pigeons(db, "POR 2024 7200003")
 	if err != nil || len(rows) != 1 || rows[0].SireID != male.ID || rows[0].DamID != female.ID {
 		t.Fatalf("stored bird = %+v, %v", rows, err)
+	}
+	if rows[0].BirthDate != "2024-04-01" || rows[0].Colour != "azul" ||
+		rows[0].Pattern != "malhado" || rows[0].Strain != "Norte" ||
+		rows[0].Notes != "registado à mão" {
+		t.Fatalf("stored details = %+v", rows[0])
 	}
 
 	waitDone(t, view.reload("POR 2024 7200003"))
@@ -221,11 +231,10 @@ func TestPigeonsViewAssignsParents(t *testing.T) {
 func TestDashboardCardsOpenPages(t *testing.T) {
 	test.NewApp()
 	cat := i18n.New("pt-PT")
-	var pigeons, pairs, lofts, contacts int
+	var pigeons, pairs, contacts int
 	view := dashboardTab(cat, seededDB(t), DashboardActions{
 		Pigeons:  func() { pigeons++ },
 		Pairs:    func() { pairs++ },
-		Lofts:    func() { lofts++ },
 		Contacts: func() { contacts++ },
 	})
 	waitDone(t, view.refresh())
@@ -233,11 +242,8 @@ func TestDashboardCardsOpenPages(t *testing.T) {
 		view.Cards[key].Tapped(&fyne.PointEvent{})
 	}
 	view.Cards["pairs"].Tapped(&fyne.PointEvent{})
-	view.Cards["lofts"].Tapped(&fyne.PointEvent{})
 	view.Cards["contacts"].Tapped(&fyne.PointEvent{})
-	if pigeons != 2 || pairs != 1 || lofts != 1 || contacts != 1 {
-		t.Fatalf("clicks = pigeons %d pairs %d lofts %d contacts %d", pigeons, pairs, lofts, contacts)
+	if pigeons != 2 || pairs != 1 || contacts != 1 {
+		t.Fatalf("clicks = pigeons %d pairs %d contacts %d", pigeons, pairs, contacts)
 	}
-	quiet := dashboardTab(cat, seededDB(t), DashboardActions{})
-	quiet.Cards["lofts"].Tapped(&fyne.PointEvent{})
 }

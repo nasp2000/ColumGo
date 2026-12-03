@@ -59,3 +59,44 @@ func AddLoft(dbPath string, in store.LoftInput) (*store.Loft, error) {
 	defer s.Close()
 	return s.CreateLoft(in)
 }
+
+// SetPigeonParents links an existing bird to a sire and dam by ring. An empty
+// ring clears that side, so the call can repair a partial pedigree.
+func SetPigeonParents(dbPath, ring, sireRing, damRing string) error {
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	bird, err := s.GetPigeonByRing(ring)
+	if err != nil {
+		return err
+	}
+	sire := ""
+	if sireRing != "" {
+		parent, err := s.GetPigeonByRing(sireRing)
+		if err != nil {
+			return err
+		}
+		sire = parent.ID
+	}
+	dam := ""
+	if damRing != "" {
+		parent, err := s.GetPigeonByRing(damRing)
+		if err != nil {
+			return err
+		}
+		dam = parent.ID
+	}
+	return s.SetPigeonParents(bird.ID, sire, dam)
+}
+
+// GetPigeon returns one stored bird by its full ring.
+func GetPigeon(dbPath, ring string) (*store.Pigeon, error) {
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	return s.GetPigeonByRing(ring)
+}

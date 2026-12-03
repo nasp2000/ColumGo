@@ -403,6 +403,10 @@ func pombosCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 		return pombosFlyerCommand(args[1:], cat, out)
 	case "documentos":
 		return pombosDocumentosCommand(args[1:], cat, out)
+	case "importar":
+		return pombosImportCommand(args[1:], cat, out)
+	case "exportar":
+		return pombosExportCommand(args[1:], cat, out)
 	default:
 		return errors.New(cat.Tf("cli.pombos.subcommand", args[0]))
 	}

@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"github.com/nasp2000/columgo/internal/i18n"
+	"github.com/nasp2000/columgo/internal/service"
 	"github.com/nasp2000/columgo/internal/store"
 )
 
@@ -36,7 +37,7 @@ func breedingViewFixture(t *testing.T) (*BreedingView, *store.Pigeon, *store.Pig
 		t.Fatal(err)
 	}
 	v := breedingTab(test.NewWindow(nil), i18n.New("pt-PT"), db)
-	waitDone(t, v.refresh())
+	waitDone(t, v.boot)
 	return v, cock, hen
 }
 
@@ -107,5 +108,92 @@ func TestBreedingViewInvalid(t *testing.T) {
 	waitDone(t, v.activate())
 	if v.rows[0].Status != "planeado" {
 		t.Fatalf("invalid date activated the pair: %+v", v.rows[0])
+	}
+}
+
+// Typical case: a clutch is recorded for the selected pair and its rings
+// produce offspring; the fertility line follows the stored counts.
+func TestBreedingViewClutches(t *testing.T) {
+	v, cock, hen := breedingViewFixture(t)
+	v.Season.SetText("2026")
+	v.Cock.SetSelectedIndex(v.indexOf(cock.ID))
+	v.Hen.SetSelectedIndex(v.indexOf(hen.ID))
+	waitDone(t, v.plan())
+	v.selectedID = v.rows[0].ID
+	v.Nest.SetText("Ninho A")
+	v.Start.SetText("2026-03-01")
+	waitDone(t, v.activate())
+	waitDone(t, v.loadDetails(v.selectedID))
+
+	v.Eggs.SetText("2")
+	v.Lay.SetText("2026-03-05")
+	waitDone(t, v.recordClutch())
+	if len(v.clutches) != 1 || v.clutches[0].Eggs != 2 {
+		t.Fatalf("clutches = %+v", v.clutches)
+	}
+	if !strings.Contains(v.Fertility.Text, "2") {
+		t.Fatalf("fertility = %q", v.Fertility.Text)
+	}
+	v.selectedClutch = v.clutches[0].ID
+	v.Hatch.SetText("2026-03-20")
+	v.Rings.SetText("POR 24 7700001, POR 24 7700002")
+	waitDone(t, v.registerOffspring())
+	if len(v.clutches) != 1 || v.clutches[0].Hatched != 2 {
+		t.Fatalf("hatched clutches = %+v", v.clutches)
+	}
+	if !strings.Contains(v.Fertility.Text, "100") {
+		t.Fatalf("fertility after hatch = %q", v.Fertility.Text)
+	}
+	rows, err := service.Pigeons(v.dbPath, "7700001")
+	if err != nil || len(rows) != 1 || rows[0].SireID != cock.ID || rows[0].DamID != hen.ID {
+		t.Fatalf("offspring = %+v, %v", rows, err)
+	}
+}
+
+// Limit case: recording without a selected pair or clutch explains what to
+// choose; a non-numeric egg count is refused before the store.
+func TestBreedingViewClutchLimits(t *testing.T) {
+	v, _, _ := breedingViewFixture(t)
+	cat := i18n.New("pt-PT")
+	waitDone(t, v.recordClutch())
+	if v.Message.Text != cat.T("breeding.select.required") {
+		t.Fatalf("pair message = %q", v.Message.Text)
+	}
+	waitDone(t, v.registerOffspring())
+	if v.Message.Text != cat.T("breeding.clutch.required") {
+		t.Fatalf("clutch message = %q", v.Message.Text)
+	}
+	v.selectedID = "pair"
+	v.Eggs.SetText("dois")
+	waitDone(t, v.recordClutch())
+	if v.Message.Text != cat.T("breeding.eggs.invalid") {
+		t.Fatalf("eggs message = %q", v.Message.Text)
+	}
+}
+
+// Invalid case: an invalid hatch date leaves the clutch open and stores no
+// offspring.
+func TestBreedingViewClutchInvalid(t *testing.T) {
+	v, cock, hen := breedingViewFixture(t)
+	v.Cock.SetSelectedIndex(v.indexOf(cock.ID))
+	v.Hen.SetSelectedIndex(v.indexOf(hen.ID))
+	waitDone(t, v.plan())
+	v.selectedID = v.rows[0].ID
+	v.Nest.SetText("Ninho A")
+	v.Start.SetText("2026-03-01")
+	waitDone(t, v.activate())
+	waitDone(t, v.loadDetails(v.selectedID))
+	v.Eggs.SetText("1")
+	waitDone(t, v.recordClutch())
+	v.selectedClutch = v.clutches[0].ID
+	v.Hatch.SetText("data-errada")
+	v.Rings.SetText("POR 24 7700003")
+	waitDone(t, v.registerOffspring())
+	if v.clutches[0].Hatched != 0 || v.clutches[0].HatchDate != "" {
+		t.Fatalf("invalid hatch updated the clutch: %+v", v.clutches[0])
+	}
+	rows, err := service.Pigeons(v.dbPath, "7700003")
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("invalid offspring stored: %+v, %v", rows, err)
 	}
 }

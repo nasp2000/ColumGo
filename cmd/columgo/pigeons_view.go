@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/nasp2000/columgo/internal/i18n"
@@ -38,21 +39,27 @@ type PigeonsView struct {
 	Loft    *widget.Select
 	Sire    *widget.Select
 	Dam     *widget.Select
+	Birth   *widget.Entry
+	Colour  *widget.Entry
+	Pattern *widget.Entry
+	Strain  *widget.Entry
+	Notes   *widget.Entry
 	Message *widget.Label
-	Buttons map[string]*widget.Button
+	Buttons map[string]*tipButton
 
-	w         fyne.Window
-	cat       *i18n.Catalog
-	dbPath    string
-	actions   PigeonActions
-	rows      []store.Pigeon
-	parents   []store.Pigeon
-	lofts     []store.Loft
-	header    []string
-	selected  string
-	editing   string
-	seq       uint64
-	parentIDs []string
+	w           fyne.Window
+	cat         *i18n.Catalog
+	dbPath      string
+	actions     PigeonActions
+	rows        []store.Pigeon
+	parents     []store.Pigeon
+	lofts       []store.Loft
+	header      []string
+	selected    string
+	editing     string
+	seq         uint64
+	parentIDs   []string
+	pendingLoft string
 
 	// Seams used by headless tests for the two dialogs that cannot run there.
 	photoPicker func(ring string)
@@ -64,10 +71,10 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 		w: w, cat: cat, dbPath: dbPath, actions: actions,
 		header: []string{
 			cat.T("pigeons.column.ring"), cat.T("pigeons.column.name"),
-			cat.T("pigeons.column.sex"), cat.T("pigeons.column.year"),
-			cat.T("pigeons.column.status"),
+			cat.T("pigeons.column.loft"), cat.T("pigeons.column.sex"),
+			cat.T("pigeons.column.year"), cat.T("pigeons.column.status"),
 		},
-		Buttons: map[string]*widget.Button{},
+		Buttons: map[string]*tipButton{},
 	}
 	v.Table = widget.NewTable(
 		func() (int, int) { return len(v.rows) + 1, len(v.header) },
@@ -86,10 +93,11 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 		},
 	)
 	v.Table.SetColumnWidth(0, 190)
-	v.Table.SetColumnWidth(1, 160)
-	v.Table.SetColumnWidth(2, 70)
+	v.Table.SetColumnWidth(1, 150)
+	v.Table.SetColumnWidth(2, 150)
 	v.Table.SetColumnWidth(3, 70)
-	v.Table.SetColumnWidth(4, 150)
+	v.Table.SetColumnWidth(4, 70)
+	v.Table.SetColumnWidth(5, 150)
 	v.Table.SetRowHeight(0, 34)
 	v.Table.OnSelected = func(id widget.TableCellID) {
 		if id.Row > 0 && id.Row <= len(v.rows) {
@@ -112,25 +120,46 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 	v.Loft = widget.NewSelect([]string{}, func(string) {})
 	v.Sire = widget.NewSelect([]string{}, func(string) {})
 	v.Dam = widget.NewSelect([]string{}, func(string) {})
+	v.Birth = widget.NewEntry()
+	v.Birth.SetPlaceHolder(cat.T("pigeons.field.birth"))
+	v.Colour = widget.NewEntry()
+	v.Colour.SetPlaceHolder(cat.T("pigeons.field.colour"))
+	v.Pattern = widget.NewEntry()
+	v.Pattern.SetPlaceHolder(cat.T("pigeons.field.pattern"))
+	v.Strain = widget.NewEntry()
+	v.Strain.SetPlaceHolder(cat.T("pigeons.field.strain"))
+	v.Notes = widget.NewEntry()
+	v.Notes.SetPlaceHolder(cat.T("pigeons.field.notes"))
 	v.Message = widget.NewLabel("")
 	v.Message.Wrapping = fyne.TextWrapWord
 
-	v.Buttons["new"] = widget.NewButton(cat.T("pigeons.new"), func() { v.startNew() })
-	v.Buttons["save"] = widget.NewButton(cat.T("common.save"), func() { v.save() })
-	v.Buttons["menu"] = widget.NewButton(cat.T("pigeons.actions"), func() { v.showSelectedMenu() })
+	v.Buttons["new"] = newTipButton(cat.T("pigeons.new"), cat.T("tip.pigeons.new"), func() { v.startNew() })
+	v.Buttons["loft"] = newTipButton(cat.T("pigeons.loft.new"), cat.T("tip.pigeons.loft"), func() { v.newLoft() })
+	v.Buttons["save"] = newTipButton(cat.T("common.save"), cat.T("tip.pigeons.save"), func() { v.save() })
+	v.Buttons["menu"] = newTipButton(cat.T("pigeons.actions"), cat.T("tip.pigeons.menu"), func() { v.showSelectedMenu() })
 
 	title := widget.NewLabelWithStyle(cat.T("pigeons.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	hint := widget.NewLabel(cat.T("pigeons.menu.hint"))
 	hint.Wrapping = fyne.TextWrapWord
 
 	form := container.NewVBox(
-		widget.NewForm(
-			widget.NewFormItem(cat.T("pigeons.field.ring"), v.Ring),
-			widget.NewFormItem(cat.T("pigeons.field.name"), v.Name),
-			widget.NewFormItem(cat.T("pigeons.field.sex"), v.Sex),
-			widget.NewFormItem(cat.T("pigeons.field.loft"), v.Loft),
-			widget.NewFormItem(cat.T("pigeons.field.sire"), v.Sire),
-			widget.NewFormItem(cat.T("pigeons.field.dam"), v.Dam),
+		container.NewGridWithColumns(2,
+			widget.NewForm(
+				widget.NewFormItem(cat.T("pigeons.field.ring"), v.Ring),
+				widget.NewFormItem(cat.T("pigeons.field.name"), v.Name),
+				widget.NewFormItem(cat.T("pigeons.field.sex"), v.Sex),
+				widget.NewFormItem(cat.T("pigeons.field.loft"),
+					container.NewBorder(nil, nil, nil, v.Buttons["loft"], v.Loft)),
+				widget.NewFormItem(cat.T("pigeons.field.sire"), v.Sire),
+				widget.NewFormItem(cat.T("pigeons.field.dam"), v.Dam),
+			),
+			widget.NewForm(
+				widget.NewFormItem(cat.T("pigeons.field.birth"), v.Birth),
+				widget.NewFormItem(cat.T("pigeons.field.colour"), v.Colour),
+				widget.NewFormItem(cat.T("pigeons.field.pattern"), v.Pattern),
+				widget.NewFormItem(cat.T("pigeons.field.strain"), v.Strain),
+				widget.NewFormItem(cat.T("pigeons.field.notes"), v.Notes),
+			),
 		),
 		container.NewHBox(v.Buttons["new"], v.Buttons["save"], v.Buttons["menu"]),
 		v.Message,
@@ -152,6 +181,16 @@ func (v *PigeonsView) cell(row, col int) string {
 	case 1:
 		return bird.Name
 	case 2:
+		for _, loft := range v.lofts {
+			if loft.ID == bird.LoftID {
+				if loft.Owner != "" {
+					return loft.Name + " — " + loft.Owner
+				}
+				return loft.Name
+			}
+		}
+		return ""
+	case 3:
 		switch bird.Sex {
 		case "M":
 			return v.cat.T("sex.male")
@@ -160,12 +199,12 @@ func (v *PigeonsView) cell(row, col int) string {
 		default:
 			return v.cat.T("sex.unknown")
 		}
-	case 3:
+	case 4:
 		if bird.RingYear == 0 {
 			return ""
 		}
 		return strconv.Itoa(bird.RingYear)
-	case 4:
+	case 5:
 		keys := map[string]string{
 			"ativo": "status.active", "reprodutor": "status.breeder",
 			"voador": "status.flyer", "vendido": "status.sold",
@@ -206,7 +245,11 @@ func (v *PigeonsView) apply(rows, parents []store.Pigeon, lofts []store.Loft) {
 	v.refreshParentOptions()
 	options := make([]string, 0, len(lofts))
 	for _, loft := range lofts {
-		options = append(options, loft.Name)
+		line := loft.Name
+		if loft.Owner != "" {
+			line += " — " + loft.Owner
+		}
+		options = append(options, line)
 	}
 	if len(options) == 0 {
 		options = []string{v.cat.T("pigeons.loft.default")}
@@ -216,7 +259,44 @@ func (v *PigeonsView) apply(rows, parents []store.Pigeon, lofts []store.Loft) {
 		v.Loft.SetSelectedIndex(0)
 	}
 	v.Loft.Refresh()
+	if v.pendingLoft != "" {
+		v.setLoft(v.pendingLoft)
+		v.pendingLoft = ""
+	}
 	v.Table.Refresh()
+}
+
+// newLoft adds a loft/owner directly from the pigeon form, so a bird from
+// another fancier never needs a separate management screen.
+func (v *PigeonsView) newLoft() {
+	name := widget.NewEntry()
+	name.SetPlaceHolder(v.cat.T("pigeons.loft.name"))
+	owner := widget.NewEntry()
+	owner.SetPlaceHolder(v.cat.T("pigeons.loft.owner"))
+	d := dialog.NewForm(v.cat.T("pigeons.loft.new"),
+		v.cat.T("common.save"), v.cat.T("common.cancel"),
+		[]*widget.FormItem{
+			widget.NewFormItem(v.cat.T("pigeons.loft.name"), name),
+			widget.NewFormItem(v.cat.T("pigeons.loft.owner"), owner),
+		}, func(ok bool) {
+			if !ok {
+				return
+			}
+			in := store.LoftInput{Name: name.Text, Owner: owner.Text}
+			go func() {
+				loft, err := service.AddLoft(v.dbPath, in)
+				fyne.Do(func() {
+					if err != nil {
+						v.showError(err)
+						return
+					}
+					v.pendingLoft = loft.ID
+					v.reload(v.Search.Text)
+				})
+			}()
+		}, v.w)
+	d.Resize(fyne.NewSize(460, 260))
+	d.Show()
 }
 
 // refreshParentOptions fills both parent selectors with every stored bird
@@ -289,6 +369,11 @@ func (v *PigeonsView) startNew() {
 	if len(v.lofts) > 0 {
 		v.Loft.SetSelectedIndex(0)
 	}
+	v.Birth.SetText("")
+	v.Colour.SetText("")
+	v.Pattern.SetText("")
+	v.Strain.SetText("")
+	v.Notes.SetText("")
 	v.selected = ""
 	v.editing = ""
 	v.refreshParentOptions()
@@ -311,6 +396,11 @@ func (v *PigeonsView) editRow(row int) {
 	v.Name.SetText(bird.Name)
 	v.setSex(bird.Sex)
 	v.setLoft(bird.LoftID)
+	v.Birth.SetText(bird.BirthDate)
+	v.Colour.SetText(bird.Colour)
+	v.Pattern.SetText(bird.Pattern)
+	v.Strain.SetText(bird.Strain)
+	v.Notes.SetText(bird.Notes)
 	v.selected = bird.ID
 	v.editing = bird.ID
 	v.refreshParentOptions()
@@ -355,6 +445,8 @@ func (v *PigeonsView) input() store.PigeonInput {
 	in := store.PigeonInput{
 		Ring: v.Ring.Text, Name: v.Name.Text, Sex: v.sexCode(),
 		SireID: v.parentID(v.Sire), DamID: v.parentID(v.Dam),
+		BirthDate: v.Birth.Text, Colour: v.Colour.Text, Pattern: v.Pattern.Text,
+		Strain: v.Strain.Text, Notes: v.Notes.Text,
 	}
 	if index := v.Loft.SelectedIndex(); index >= 0 && index < len(v.lofts) {
 		in.LoftID = v.lofts[index].ID
@@ -397,6 +489,11 @@ func (v *PigeonsView) save() <-chan struct{} {
 				bird.Sex = in.Sex
 				bird.SireID = in.SireID
 				bird.DamID = in.DamID
+				bird.BirthDate = in.BirthDate
+				bird.Colour = in.Colour
+				bird.Pattern = in.Pattern
+				bird.Strain = in.Strain
+				bird.Notes = in.Notes
 				if in.LoftID != "" {
 					bird.LoftID = in.LoftID
 				}
@@ -599,3 +696,19 @@ func (c *pigeonCell) SecondaryTapped(ev *fyne.PointEvent) {
 	}
 	c.view.showMenu(c.row, ev.AbsolutePosition)
 }
+
+// MouseDown makes the row itself the mouse target. Some table wrappers keep
+// the secondary click for themselves, so handling it here is the reliable
+// path; a primary press still selects the row.
+func (c *pigeonCell) MouseDown(ev *desktop.MouseEvent) {
+	if c.view == nil || c.row < 0 || c.row >= len(c.view.rows) {
+		return
+	}
+	if ev.Button == desktop.MouseButtonSecondary {
+		c.view.showMenu(c.row, ev.AbsolutePosition)
+		return
+	}
+	c.view.Table.Select(widget.TableCellID{Row: c.row + 1, Col: 0})
+}
+
+func (c *pigeonCell) MouseUp(*desktop.MouseEvent) {}

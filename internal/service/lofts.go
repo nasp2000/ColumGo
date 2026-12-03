@@ -2,9 +2,7 @@
 
 package service
 
-import (
-	"github.com/nasp2000/columgo/internal/store"
-)
+import "github.com/nasp2000/columgo/internal/store"
 
 // UpdateLoft replaces the editable fields of an existing loft.
 func UpdateLoft(dbPath, id string, in store.LoftInput) error {
@@ -16,8 +14,7 @@ func UpdateLoft(dbPath, id string, in store.LoftInput) error {
 	return s.UpdateLoft(id, in)
 }
 
-// DeleteLoft removes an empty loft. The store refuses one that still owns
-// pigeons, so no bird loses its home silently.
+// DeleteLoft removes an empty loft. A loft with birds is kept.
 func DeleteLoft(dbPath, id string) error {
 	s, err := store.Open(dbPath)
 	if err != nil {

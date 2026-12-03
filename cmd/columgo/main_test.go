@@ -24,7 +24,7 @@ func TestShellTabGroups(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	db := filepath.Join(t.TempDir(), "data.sqlite")
 	tabs, keys := shell(w, app, cat, db, func(string) {}, true)
-	wantKeys := []string{"dashboard", "pigeons", "lofts", "breeding", "races", "contacts", "tree", "settings"}
+	wantKeys := []string{"dashboard", "pigeons", "breeding", "races", "contacts", "tree", "settings"}
 	if len(keys) != len(wantKeys) {
 		t.Fatalf("keys = %v, want %v", keys, wantKeys)
 	}
@@ -43,8 +43,8 @@ func TestShellTabGroups(t *testing.T) {
 	if !found {
 		t.Fatalf("tabs = %v, want %q", tabTexts(tabs), want)
 	}
-	if len(tabs.Items) != 8 {
-		t.Fatalf("tabs = %v, want 8", tabTexts(tabs))
+	if len(tabs.Items) != 7 {
+		t.Fatalf("tabs = %v, want 7", tabTexts(tabs))
 	}
 	for _, removed := range []string{cat.T("nav.pedigree"), cat.T("nav.flyer")} {
 		for _, item := range tabs.Items {
@@ -53,7 +53,7 @@ func TestShellTabGroups(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{cat.T("nav.contacts"), cat.T("nav.family.tree"), cat.T("nav.lofts"), cat.T("nav.breeding")} {
+	for _, want := range []string{cat.T("nav.contacts"), cat.T("nav.family.tree"), cat.T("nav.breeding")} {
 		found = false
 		for _, item := range tabs.Items {
 			if item.Text == want {
@@ -66,11 +66,11 @@ func TestShellTabGroups(t *testing.T) {
 	}
 
 	hiddenTabs, hiddenKeys := shell(w, app, cat, db, func(string) {}, false)
-	if len(hiddenKeys) != 7 || hiddenKeys[4] != "contacts" {
+	if len(hiddenKeys) != 6 || hiddenKeys[3] != "contacts" {
 		t.Fatalf("hidden keys = %v", hiddenKeys)
 	}
-	if len(hiddenTabs.Items) != 7 {
-		t.Fatalf("hidden tabs = %v, want 7", tabTexts(hiddenTabs))
+	if len(hiddenTabs.Items) != 6 {
+		t.Fatalf("hidden tabs = %v, want 6", tabTexts(hiddenTabs))
 	}
 	for _, item := range hiddenTabs.Items {
 		if item.Text == cat.T("nav.races") {
@@ -84,10 +84,12 @@ func TestShellTabGroups(t *testing.T) {
 func TestMainMenuGroups(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
-	var backup, restore, folder, samples, races, sampleToggle, quit, pedigree, flyer, help, github, about int
+	var backup, restore, imported, exported, folder, samples, races, sampleToggle, quit, pedigree, flyer, help, github, about int
 	installMenu(w, cat, menuActions{
 		Backup:        func() { backup++ },
 		Restore:       func() { restore++ },
+		Import:        func() { imported++ },
+		Export:        func() { exported++ },
 		DataFolder:    func() { folder++ },
 		Samples:       func() { samples++ },
 		ShowRaces:     true,
@@ -118,11 +120,13 @@ func TestMainMenuGroups(t *testing.T) {
 	file.Items[1].Action()
 	file.Items[3].Action()
 	data := menu.Items[2]
-	if len(data.Items) != 2 {
+	if len(data.Items) != 6 || !data.Items[2].IsSeparator || !data.Items[4].IsSeparator {
 		t.Fatalf("data items = %+v", data.Items)
 	}
 	data.Items[0].Action()
 	data.Items[1].Action()
+	data.Items[3].Action()
+	data.Items[5].Action()
 	view := menu.Items[1]
 	if !view.Items[0].Checked || !view.Items[1].Checked {
 		t.Fatalf("view checks = %+v", view.Items)

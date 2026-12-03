@@ -30,7 +30,7 @@ func TestFamilyTreeViewTypical(t *testing.T) {
 	w := test.NewWindow(nil)
 	v := familyTreeTab(w, cat, seededDB(t))
 	waitDone(t, v.boot)
-	if got := v.List.Length(); got != 20 {
+	if got := len(v.subjects); got != 20 {
 		t.Fatalf("list rows = %d, want 20", got)
 	}
 	if len(v.labels) != 20 || !strings.Contains(v.labels[0], "POR") {
@@ -177,7 +177,7 @@ func TestFamilyTreeViewDragPersists(t *testing.T) {
 	v.Tree.Resize(fyne.NewSize(640, 480))
 	origin := fyne.CurrentApp().Driver().AbsolutePositionForObject(v.Tree)
 
-	item := &treeListItem{view: v, row: row}
+	item := &treeRow{Label: widget.NewLabel(v.labels[row]), view: v, ring: v.subjects[row].Ring}
 	item.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{
 		AbsolutePosition: origin.Add(fyne.NewPos(4, 4)),
 	}})
@@ -206,7 +206,7 @@ func TestFamilyTreeViewDragPersists(t *testing.T) {
 
 // A list row must offer the drag interface that the desktop driver looks for.
 func TestTreeListItemIsDraggable(t *testing.T) {
-	var item fyne.CanvasObject = &treeListItem{}
+	var item fyne.CanvasObject = &treeRow{Label: widget.NewLabel("")}
 	if _, ok := item.(fyne.Draggable); !ok {
 		t.Fatalf("%T is not draggable", item)
 	}

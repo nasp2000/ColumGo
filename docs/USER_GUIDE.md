@@ -71,7 +71,7 @@ PDF for direct use.
 
 ## First run and language
 
-The window opens with eight tabs: dashboard, pigeons, lofts, breeding, races,
+The window opens with seven tabs: dashboard, pigeons, breeding, races,
 contacts, family tree and settings. The menu bar is grouped as **Ficheiro**,
 **Ver**, **Dados**, **Documentos** and **Ajuda**; **Ver** hides or shows the
 races tab and the sample loader. Portuguese (Portugal) and the light theme are
@@ -144,10 +144,14 @@ catalogue with `tools/list`, then call a tool by name:
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"overview","arguments":{}}}
 ```
 
-The tools are `overview`, `lofts_list`, `pigeons_list`, `samples_load`,
+The tools include `overview`, `lofts_list`, `lofts_add`, `lofts_update`,
+`lofts_delete`, `pigeons_list`, `pigeons_add`, `pigeons_update`,
+`pigeons_parents`, `pigeons_import_csv`, `pigeons_export_csv`,
 `contacts_list`, `contacts_add`, `contacts_update`, `contacts_delete`,
-`family_tree`, `photo_import`, `documents_list`, `document_pedigree` and
-`document_flyer`. `tools/list` returns the declared arguments of each one;
+`family_tree`, `photo_import`, `documents_list`, `document_pedigree`,
+`document_flyer`, `breeding_pairs`, `breeding_plan`, `breeding_activate`,
+`breeding_clutches`, `breeding_record_clutch`, `breeding_register_offspring`,
+`breeding_fertility`, `backup_bundle` and `restore_bundle`. `tools/list` returns the declared arguments of each one;
 rings, contact details and template names are ordinary strings, and
 `photo_import` takes the image bytes in the `data_base64` argument. Document
 tools generate and record the same A4 PDFs as the window and the CLI.
@@ -208,13 +212,30 @@ the choice is stored and restored on the next start. The tree expands by
 generation and the selected bird is shown above it. The same data is available with `columgo-cli pombos arvore --anilha ANILHA
 --geracoes N --direcao asc|desc|ambas`.
 
+## Import and export pigeons
+
+**Dados > Importar pombos…** reads a CSV with the header
+`ring,name,sex,birth_date,colour,pattern,strain,loft,sire,dam,notes`. Comma
+or semicolon delimiters and a UTF-8 BOM are accepted. Existing rings are
+updated, new rings are created, and a missing loft name creates that loft.
+Parent rings may point to another loft; an unknown parent is counted and left
+empty. **Dados > Exportar pombos…** writes the same layout.
+
+The same import and export are available without a window:
+
+```sh
+columgo-cli pombos importar --ficheiro pombos.csv [--db caminho]
+columgo-cli pombos exportar --ficheiro pombos.csv [--db caminho]
+```
+
 ## Lofts and breeding
 
-The **Pombais** tab creates, edits and removes lofts. A loft with stored
-pigeons cannot be removed; move those birds first. The **Reprodução** tab
-plans a pair by choosing the cock, the hen and an optional season, then
-activates it with a nest and start date. The status column shows whether the
-pair is planned or active.
+Every pigeon carries its loft and owner. In the pigeon form, choose the loft
+from the list or press **Novo pombal…** to add an outside owner without leaving
+the screen. Parents can belong to any loft. The **Reprodução** tab plans a pair
+by choosing the cock, the hen and an optional season, then activates it with a
+nest and start date. Select a pair to record clutches and hatch the listed
+rings; the fertility line shows eggs, hatchlings and the hatch rate.
 
 ## Backup and restore
 
