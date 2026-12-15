@@ -116,20 +116,47 @@ func flyerInput(s *store.Store, bird *store.Pigeon, style doc.FlyerStyle, labels
 	if contactLines != nil {
 		contacts = append(contacts, contactLines...)
 	}
+	var tree *doc.Tree
+	coi := 0.0
 	if generations == 3 || generations == 4 {
-		details = append(details, pedigreeLines(s, bird, generations)...)
+		tree = pedigreeTree(s, bird, generations)
+		if v, err := s.COI(bird.ID, generations); err == nil {
+			coi = v
+		}
+		details = append(details, offspringLines(s, bird)...)
 	}
 
 	return &doc.FlyerInput{
-		Title:    labels.Title,
-		Name:     bird.Name,
-		Ring:     bird.Ring,
-		Details:  compactLines(details),
-		Contacts: compactLines(contacts),
-		Footer:   labels.Contacts,
-		Photo:    PhotoImage(s, bird.PhotoID),
-		Style:    style,
+		Title:       labels.Title,
+		Name:        bird.Name,
+		Ring:        bird.Ring,
+		Details:     compactLines(details),
+		Contacts:    compactLines(contacts),
+		Footer:      labels.Contacts,
+		Photo:       PhotoImage(s, bird.PhotoID),
+		Style:       style,
+		Tree:        tree,
+		Generations: generations,
+		COI:         coi,
 	}
+}
+
+func offspringLines(s *store.Store, bird *store.Pigeon) []string {
+	kids, err := s.Offspring(bird.ID)
+	if err != nil || len(kids) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(kids))
+	for _, k := range kids {
+		name := k.Name
+		if name == "" {
+			name = k.Ring
+		} else {
+			name = name + " (" + k.Ring + ")"
+		}
+		out = append(out, "Filho: "+name)
+	}
+	return out
 }
 
 func pedigreeLines(s *store.Store, bird *store.Pigeon, generations int) []string {

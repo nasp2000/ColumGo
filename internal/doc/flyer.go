@@ -216,19 +216,24 @@ func (s FlyerStyle) validate() error {
 // FlyerInput is the data a caller supplies to the flyer composer. All visible
 // strings come from the i18n catalogues; this package only places them.
 type FlyerInput struct {
-	Title    string
-	Name     string
-	Ring     string
-	Details  []string
-	Contacts []string
-	Footer   string
-	Photo    image.Image
-	Style    FlyerStyle
+	Title       string
+	Name        string
+	Ring        string
+	Details     []string
+	Contacts    []string
+	Footer      string
+	Photo       image.Image
+	Style       FlyerStyle
+	Tree        *Tree
+	Generations int
+	COI         float64
 }
 
 // Flyer composes the A4 flyer. The photo is drawn in the top-left box and the
 // contacts in the bottom-right box, at ContactSize rather than DetailSize.
 // A missing photo leaves an empty outlined box instead of stopping the page.
+// When a pedigree tree is provided, a genealogical tree is drawn in the lower
+// part of the sheet (ancestors left-to-right, subject at left).
 func Flyer(in FlyerInput) *Document {
 	s := in.Style
 	if err := s.validate(); err != nil {
@@ -274,6 +279,18 @@ func Flyer(in FlyerInput) *Document {
 		})
 	}
 
+	// Genealogical tree area (between photo/details and contacts/footer).
+	if in.Tree != nil && in.Generations > 1 {
+		areaTop := s.PhotoY + s.PhotoH + 6
+		areaBottom := s.ContactY - 4
+		if areaBottom > areaTop+20 {
+			ts := flyerTreeStyle(in.Generations)
+			d.Add(Rect{X: s.Margin, Y: areaTop - 2, W: contentW, H: 0.3, Fill: &rule})
+			area := Rect{X: s.Margin, Y: areaTop, W: contentW, H: areaBottom - areaTop}
+			placeTree(d, in.Tree, 0, 0, ts, area, ts.Line)
+		}
+	}
+
 	contacts := make([]TextLine, 0, s.MaxContacts+1)
 	contacts = append(contacts, TextLine{Text: in.Footer, Font: SansBold, Size: s.ContactSize, Color: muted})
 	for _, line := range boundedLines(in.Contacts, s.MaxContacts) {
@@ -296,6 +313,28 @@ func Flyer(in FlyerInput) *Document {
 
 	d.Add(Line{X1: s.Margin, Y1: s.FooterY - 2, X2: A4.WidthMM - s.Margin, Y2: s.FooterY - 2, Width: 0.2, Color: rule})
 	return d
+}
+
+// flyerTreeStyle builds a compact pedigree style that fits the flyer tree area.
+func flyerTreeStyle(generations int) Style {
+	s := DefaultStyle()
+	s.Generations = generations
+	s.Margin = 0
+	s.Gap = 2
+	s.Padding = 1.2
+	s.Rule = 0.2
+	s.RingSize = 5.5
+	s.NameSize = 4.8
+	s.NoteSize = 4.2
+	s.HeaderSize = 8
+	s.FooterSize = 5
+	s.ShowPhotos = true
+	s.ShowBreeder = false
+	s.MarkUnknown = true
+	s.ShowContacts = false
+	s.ShowDate = false
+	s.ShowApp = false
+	return s
 }
 
 // boundedLines drops empty values, caps the count and shortens each string so

@@ -95,16 +95,15 @@ func TestFlyerInvalid(t *testing.T) {
 	}
 }
 
-// Wizard options: generations add pedigree lines; explicit contacts replace defaults.
+// Wizard options: generations build a pedigree tree; explicit contacts replace defaults.
 func TestFlyerDataWithOptions(t *testing.T) {
 	db := desktopFixture(t)
 	withPedigree, err := FlyerDataWithOptions(db, "POR 2024 1234567", "flyer-a4", flyerLabels(), 3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	joined := strings.Join(withPedigree.Details, "\n")
-	if !strings.Contains(joined, "S:") || !strings.Contains(joined, "D:") {
-		t.Fatalf("missing pedigree lines: %v", withPedigree.Details)
+	if withPedigree.Tree == nil || withPedigree.Generations != 3 {
+		t.Fatalf("expected pedigree tree gens=3, got tree=%v gens=%d", withPedigree.Tree != nil, withPedigree.Generations)
 	}
 	if len(withPedigree.Contacts) == 0 {
 		t.Fatal("default contacts missing")
@@ -117,8 +116,7 @@ func TestFlyerDataWithOptions(t *testing.T) {
 	if len(onlyChosen.Contacts) != 1 || onlyChosen.Contacts[0] != "Meu contacto" {
 		t.Fatalf("contacts = %v", onlyChosen.Contacts)
 	}
-	joined = strings.Join(onlyChosen.Details, "\n")
-	if strings.Contains(joined, "S:") {
-		t.Fatalf("unexpected pedigree lines: %v", onlyChosen.Details)
+	if onlyChosen.Tree != nil {
+		t.Fatalf("unexpected pedigree tree: %+v", onlyChosen.Tree)
 	}
 }
