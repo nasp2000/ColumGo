@@ -24,9 +24,10 @@ import (
 // DashboardActions is the page each card opens. A nil callback leaves the
 // card informative, so the dashboard never offers a dead click.
 type DashboardActions struct {
-	Pigeons  func()
-	Pairs    func()
-	Contacts func()
+	Pigeons   func()
+	Pairs     func()
+	Contacts  func()
+	NewPigeon func()
 }
 
 // dashboardCard makes a card clickable without changing its appearance.
@@ -73,11 +74,22 @@ func dashboardTab(cat *i18n.Catalog, dbPath string, actions DashboardActions) *D
 	v.Cards["pairs"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.pairs"), "", v.Pairs), action: actions.Pairs}
 	v.Cards["contacts"] = &dashboardCard{Card: widget.NewCard(cat.T("dashboard.contacts"), "", v.Contacts), action: actions.Contacts}
 	title := widget.NewLabelWithStyle(cat.T("dashboard.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	var addBtn fyne.CanvasObject
+	if actions.NewPigeon != nil {
+		b := widget.NewButtonWithIcon(cat.T("dashboard.new.pigeon"), theme.ContentAddIcon(), actions.NewPigeon)
+		b.Importance = widget.HighImportance
+		addBtn = b
+	}
 	grid := container.NewGridWithColumns(3,
 		v.Cards["total"], v.Cards["active"], v.Cards["pairs"],
 	)
 	names := container.NewGridWithColumns(1, v.Cards["contacts"])
-	v.Content = container.NewPadded(container.NewVBox(title, grid, names))
+	parts := []fyne.CanvasObject{title}
+	if addBtn != nil {
+		parts = append(parts, addBtn)
+	}
+	parts = append(parts, grid, names)
+	v.Content = container.NewPadded(container.NewVBox(parts...))
 	v.boot = v.refresh()
 	return v
 }

@@ -30,10 +30,11 @@ import (
 )
 
 const (
-	prefLanguage = "language"
-	prefTheme    = "theme"
-	themeLight   = "light"
-	themeDark    = "dark"
+	prefLanguage   = "language"
+	prefTheme      = "theme"
+	prefSimpleMode = "simple_mode"
+	themeLight     = "light"
+	themeDark      = "dark"
 )
 
 var (
@@ -74,9 +75,9 @@ func main() {
 	}
 
 	state := struct {
-		races   bool
-		samples bool
-	}{races: true, samples: true}
+		races  bool
+		simple bool
+	}{races: true, simple: prefs.BoolWithFallback(prefSimpleMode, false)}
 
 	var tabs *container.AppTabs
 	var shellKeys []string
@@ -89,11 +90,12 @@ func main() {
 			}
 		}
 		applyTheme(a, prefs)
+		state.simple = prefs.BoolWithFallback(prefSimpleMode, false)
 		tabs, shellKeys, _ = shell(w, a, cat, dbPath, func(next string) {
 			prefs.SetString(prefLanguage, next)
 			cat = i18n.New(next)
 			build()
-		}, state.races)
+		}, state.races, state.simple)
 		for index, key := range shellKeys {
 			if key == selected {
 				tabs.SelectIndex(index)
@@ -115,7 +117,7 @@ func main() {
 			GitHub:      func() { openGitHub(w, cat) },
 			About:       func() { showAbout(w, cat) },
 			Quit:        func() { a.Quit() },
-		})
+		}, state.simple)
 	}
 	build()
 
@@ -142,7 +144,7 @@ type menuActions struct {
 	Quit        func()
 }
 
-func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions) {
+func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions, simple bool) {
 	handlers := map[nav.Action]func(){
 		nav.ActionBackup: a.Backup, nav.ActionRestore: a.Restore, nav.ActionQuit: a.Quit,
 		nav.ActionViewRaces: a.ToggleRaces,
@@ -156,6 +158,9 @@ func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions) {
 	}
 	var menus []*fyne.Menu
 	for _, group := range nav.Menus() {
+		if simple && (group.LabelKey == "menu.view" || group.LabelKey == "menu.data") {
+			continue
+		}
 		menu := fyne.NewMenu(cat.T(group.LabelKey))
 		for _, spec := range group.Items {
 			if spec.Separator {
@@ -433,8 +438,8 @@ func restoreAction(w fyne.Window, cat *i18n.Catalog, dbPath string, reload func(
 }
 
 // shell builds the whole window for the current language. The races tab is
-// optional because the View menu can hide it.
-func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), showRaces bool) (*container.AppTabs, []string, <-chan struct{}) {
+// optional because the View menu can hide it. Simple mode hides advanced tabs.
+func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), showRaces bool, simple bool) (*container.AppTabs, []string, <-chan struct{}) {
 	var tabs *container.AppTabs
 	var dashboardItem, pigeonsItem, breedingItem, racesItem, contactsItem, treeItem *container.TabItem
 
@@ -456,7 +461,7 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 			}
 		},
 		Pairs: func() {
-			if tabs != nil {
+			if tabs != nil && breedingItem != nil {
 				tabs.Select(breedingItem)
 			}
 		},
@@ -465,6 +470,12 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 				tabs.Select(contactsItem)
 			}
 		},
+		NewPigeon: func() {
+			if tabs != nil {
+				tabs.Select(pigeonsItem)
+			}
+			pigeons.startNew()
+		},
 	})
 
 	dashboardItem = container.NewTabItemWithIcon(cat.T("nav.dashboard"), theme.HomeIcon(), dashboard.Content)
@@ -472,26 +483,34 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 	breedingItem = container.NewTabItemWithIcon(cat.T("nav.breeding"), theme.ContentAddIcon(), breeding.Content)
 	contactsItem = container.NewTabItemWithIcon(cat.T("nav.contacts"), theme.AccountIcon(), contacts.Content)
 
-	items := []*container.TabItem{dashboardItem, pigeonsItem, breedingItem}
-	keys := []string{"dashboard", "pigeons", "breeding"}
-	if showRaces {
-		racesItem = container.NewTabItemWithIcon(cat.T("nav.races"), theme.CalendarIcon(), ui.NewRacesTab(w, cat, dbPath).Content)
-		items = append(items, racesItem)
-		keys = append(keys, "races")
+	items := []*container.TabItem{dashboardItem, pigeonsItem}
+	keys := []string{"dashboard", "pigeons"}
+	loads := []<-chan struct{}{dashboard.boot, pigeons.boot}
+	if !simple {
+		items = append(items, breedingItem)
+		keys = append(keys, "breeding")
+		loads = append(loads, breeding.boot)
+		if showRaces {
+			racesItem = container.NewTabItemWithIcon(cat.T("nav.races"), theme.CalendarIcon(), ui.NewRacesTab(w, cat, dbPath).Content)
+			items = append(items, racesItem)
+			keys = append(keys, "races")
+		}
 	}
-	items = append(items,
-		contactsItem,
-		treeItem,
-		container.NewTabItemWithIcon(cat.T("nav.settings"), theme.SettingsIcon(), settingsTab(w, a, cat, onLang)),
-	)
-	keys = append(keys, "contacts", "tree", "settings")
+	items = append(items, contactsItem)
+	keys = append(keys, "contacts")
+	loads = append(loads, contacts.boot)
+	if !simple {
+		items = append(items, treeItem)
+		keys = append(keys, "tree")
+		loads = append(loads, tree.boot)
+	}
+	items = append(items, container.NewTabItemWithIcon(cat.T("nav.settings"), theme.SettingsIcon(), settingsTab(w, a, cat, onLang, func() { onLang(cat.Lang()) })))
+	keys = append(keys, "settings")
 	tabs = container.NewAppTabs(items...)
 	tabs.SetTabLocation(container.TabLocationTop)
 	ready := make(chan struct{})
 	go func() {
-		for _, load := range []<-chan struct{}{
-			dashboard.boot, pigeons.boot, breeding.boot, contacts.boot, tree.boot,
-		} {
+		for _, load := range loads {
 			if load != nil {
 				<-load
 			}
@@ -501,7 +520,7 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 	return tabs, keys, ready
 }
 
-func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, onLang func(string)) fyne.CanvasObject {
+func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, onLang func(string), rebuild func()) fyne.CanvasObject {
 	names := map[string]string{"pt-PT": "Português", "en": "English"}
 	codes := map[string]string{"Português": "pt-PT", "English": "en"}
 
@@ -513,6 +532,14 @@ func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, onLang func(strin
 	lang.SetSelected(names[cat.Lang()])
 
 	themeSel := themeSelect(a, cat)
+	prefs := a.Preferences()
+	simple := widget.NewCheck(cat.T("settings.simple.on"), func(on bool) {
+		prefs.SetBool(prefSimpleMode, on)
+		if rebuild != nil {
+			rebuild()
+		}
+	})
+	simple.SetChecked(prefs.BoolWithFallback(prefSimpleMode, false))
 
 	dir, err := platform.DataDir()
 	if err != nil {
@@ -522,6 +549,7 @@ func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, onLang func(strin
 	form := widget.NewForm(
 		widget.NewFormItem(cat.T("settings.language"), lang),
 		widget.NewFormItem(cat.T("settings.theme"), themeSel),
+		widget.NewFormItem(cat.T("settings.simple"), simple),
 		widget.NewFormItem(cat.T("settings.data"), widget.NewLabel(dir)),
 	)
 

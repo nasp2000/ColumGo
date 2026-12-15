@@ -21,7 +21,7 @@ func TestShellTabGroups(t *testing.T) {
 	w := test.NewWindow(nil)
 	cat := i18n.New("pt-PT")
 	db := filepath.Join(t.TempDir(), "data.sqlite")
-	tabs, keys, ready := shell(w, app, cat, db, func(string) {}, true)
+	tabs, keys, ready := shell(w, app, cat, db, func(string) {}, true, false)
 	waitDone(t, ready)
 	wantKeys := []string{"dashboard", "pigeons", "breeding", "races", "contacts", "tree", "settings"}
 	if len(keys) != len(wantKeys) {
@@ -64,7 +64,7 @@ func TestShellTabGroups(t *testing.T) {
 		}
 	}
 
-	hiddenTabs, hiddenKeys, hiddenReady := shell(w, app, cat, db, func(string) {}, false)
+	hiddenTabs, hiddenKeys, hiddenReady := shell(w, app, cat, db, func(string) {}, false, false)
 	waitDone(t, hiddenReady)
 	if len(hiddenKeys) != 6 || hiddenKeys[3] != "contacts" {
 		t.Fatalf("hidden keys = %v", hiddenKeys)
@@ -98,7 +98,7 @@ func TestMainMenuGroups(t *testing.T) {
 		GitHub:      func() { github++ },
 		About:       func() { about++ },
 		Quit:        func() { quit++ },
-	})
+	}, false)
 	menu := w.MainMenu()
 	if menu == nil || len(menu.Items) != 5 {
 		t.Fatalf("menu = %+v, want five groups", menu)
