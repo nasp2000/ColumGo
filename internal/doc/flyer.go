@@ -63,7 +63,7 @@ func DefaultFlyerStyle() FlyerStyle {
 		Muted:      MustHex("#6b6b6b"),
 		Accent:     MustHex("#1f4e79"),
 		Rule:       MustHex("#c9c9c9"),
-		MaxDetails: 8, MaxContacts: 5,
+		MaxDetails: 24, MaxContacts: 8,
 	}
 }
 

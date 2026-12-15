@@ -3,8 +3,10 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -24,41 +26,118 @@ var flyerExportsDir = platform.ExportsDir
 // FlyerView generates the A4 flyer from the selected stored pigeon. Its
 // selector and content are exported so tests can drive the real view.
 type FlyerView struct {
-	Content fyne.CanvasObject
-	Subject *widget.Select
+	Content     fyne.CanvasObject
+	Subject     *widget.Select
+	Generations *widget.Select
+	ContactPick *widget.CheckGroup
 
 	w        fyne.Window
 	cat      *i18n.Catalog
 	dbPath   string
 	selected string
 	byLabel  map[string]string
+	contacts []store.Contact
+	step     int
+	body     *fyne.Container
+	status   *widget.Label
+	stepLbl  *widget.Label
 }
 
 func flyerTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FlyerView {
-	v := &FlyerView{
-		w: w, cat: cat, dbPath: dbPath, byLabel: map[string]string{},
-	}
-	v.Subject = widget.NewSelect([]string{}, func(choice string) {
-		v.selected = v.byLabel[choice]
-	})
-	save := widget.NewButtonWithIcon(cat.T("flyer.export"), theme.DocumentSaveIcon(), func() {
-		v.generate("save")
-	})
-	printBtn := widget.NewButtonWithIcon(cat.T("flyer.print"), theme.MediaPlayIcon(), func() {
-		v.generate("print")
-	})
-	open := widget.NewButton(cat.T("flyer.open"), func() { v.generate("open") })
-
+	v := &FlyerView{w: w, cat: cat, dbPath: dbPath, byLabel: map[string]string{}, step: 1}
+	v.Subject = widget.NewSelect([]string{}, func(choice string) { v.selected = v.byLabel[choice]; v.renderStep() })
+	v.Generations = widget.NewSelect([]string{"0", "3", "4"}, nil)
+	v.Generations.SetSelected("3")
+	v.ContactPick = widget.NewCheckGroup([]string{}, nil)
+	v.status = widget.NewLabel("")
+	v.status.Wrapping = fyne.TextWrapWord
+	v.stepLbl = widget.NewLabel("")
 	title := widget.NewLabelWithStyle(cat.T("flyer.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
-	subtitle := widget.NewLabel(cat.T("app.tagline"))
+	subtitle := widget.NewLabel(cat.T("flyer.wizard.subtitle"))
 	subtitle.Wrapping = fyne.TextWrapWord
-	subject := container.NewHBox(widget.NewLabel(cat.T("flyer.subject")), v.Subject)
-	v.Content = container.NewPadded(container.NewVBox(
-		title, subtitle, widget.NewSeparator(), subject,
-		container.NewHBox(save, printBtn, open),
-	))
+	v.body = container.NewVBox()
+	prev := widget.NewButton(cat.T("flyer.wizard.back"), func() {
+		if v.step > 1 {
+			v.step--
+			v.renderStep()
+		}
+	})
+	next := widget.NewButton(cat.T("flyer.wizard.next"), func() {
+		if v.step < 4 {
+			v.step++
+			v.renderStep()
+		}
+	})
+	v.Content = container.NewPadded(container.NewVBox(title, subtitle, widget.NewSeparator(), v.stepLbl, v.body, container.NewHBox(prev, next), v.status))
 	v.refresh()
+	v.renderStep()
 	return v
+}
+
+func (v *FlyerView) renderStep() {
+	v.stepLbl.SetText(v.cat.Tf("flyer.wizard.step", v.step, 4))
+	v.body.Objects = nil
+	switch v.step {
+	case 1:
+		photo := widget.NewButton(v.cat.T("pedigree.photo.import"), func() { v.choosePhoto() })
+		v.body.Add(widget.NewLabel(v.cat.T("flyer.wizard.pick.pigeon")))
+		v.body.Add(container.NewHBox(widget.NewLabel(v.cat.T("flyer.subject")), v.Subject))
+		v.body.Add(photo)
+	case 2:
+		v.body.Add(widget.NewLabel(v.cat.T("flyer.wizard.pick.generations")))
+		v.body.Add(container.NewHBox(widget.NewLabel(v.cat.T("pedigree.generations")), v.Generations))
+	case 3:
+		v.body.Add(widget.NewLabel(v.cat.T("flyer.wizard.pick.contacts")))
+		v.body.Add(widget.NewCard(catText(v.cat, "flyer.contacts"), catText(v.cat, "flyer.contacts.pick"), container.NewVScroll(v.ContactPick)))
+	case 4:
+		save := widget.NewButtonWithIcon(v.cat.T("flyer.export"), theme.DocumentSaveIcon(), func() { v.generate("save") })
+		printBtn := widget.NewButtonWithIcon(v.cat.T("flyer.print"), theme.MediaPlayIcon(), func() { v.generate("print") })
+		open := widget.NewButton(v.cat.T("flyer.open"), func() { v.generate("open") })
+		v.body.Add(widget.NewLabel(v.cat.T("flyer.wizard.review")))
+		v.body.Add(widget.NewLabel(v.summary()))
+		v.body.Add(container.NewHBox(save, printBtn, open))
+	}
+	v.body.Refresh()
+}
+
+func catText(cat *i18n.Catalog, key string) string { return cat.T(key) }
+
+func (v *FlyerView) summary() string {
+	name := v.Subject.Selected
+	gens := v.Generations.Selected
+	if gens == "" {
+		gens = "3"
+	}
+	return v.cat.Tf("flyer.wizard.summary", name, gens, strconv.Itoa(len(v.ContactPick.Selected)))
+}
+
+func (v *FlyerView) choosePhoto() {
+	if v.selected == "" {
+		v.status.SetText(v.cat.T("pedigree.photo.required"))
+		return
+	}
+	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+		if err != nil || reader == nil {
+			return
+		}
+		path := reader.URI().Path()
+		data, readErr := io.ReadAll(reader)
+		_ = reader.Close()
+		if readErr != nil {
+			fyne.Do(func() { v.status.SetText(service.ErrorText(v.cat, readErr)) })
+			return
+		}
+		go func() {
+			imported, impErr := service.ImportPigeonPhoto(v.dbPath, v.selected, filepath.Base(path), data)
+			fyne.Do(func() {
+				if impErr != nil {
+					v.status.SetText(service.ErrorText(v.cat, impErr))
+					return
+				}
+				v.status.SetText(v.cat.Tf("pedigree.photo.imported", imported.Attachment.OriginalName, imported.Width, imported.Height, imported.OutputBytes))
+			})
+		}()
+	}, v.w).Show()
 }
 
 // refresh fills the subject selector from the birds in the database.
@@ -66,6 +145,7 @@ func (v *FlyerView) refresh() <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		rows, err := service.Pigeons(v.dbPath, "")
+		contacts, _ := service.Contacts(v.dbPath)
 		fyne.Do(func() {
 			if err == nil {
 				labels := make([]string, 0, len(rows))
@@ -82,6 +162,21 @@ func (v *FlyerView) refresh() <-chan struct{} {
 					v.selected = v.byLabel[labels[0]]
 				}
 			}
+			v.contacts = contacts
+			opts := make([]string, 0, len(contacts))
+			for _, c := range contacts {
+				line := c.Name
+				if c.Phone != "" {
+					line += " " + c.Phone
+				}
+				if c.Email != "" {
+					line += " " + c.Email
+				}
+				opts = append(opts, line)
+			}
+			v.ContactPick.Options = opts
+			v.ContactPick.Selected = append([]string{}, opts...)
+			v.ContactPick.Refresh()
 			close(done)
 		})
 	}()
@@ -136,7 +231,15 @@ func (v *FlyerView) write() (string, error) {
 		Title:    v.cat.T("flyer.title"),
 		Contacts: v.cat.T("flyer.contacts"),
 	}
-	pdf, err := service.FlyerPDFFor(s, bird, "flyer-a4", labels)
+	gens := 0
+	switch v.Generations.Selected {
+	case "3":
+		gens = 3
+	case "4":
+		gens = 4
+	}
+	contactLines := v.ContactPick.Selected
+	pdf, err := service.FlyerPDFForOptions(s, bird, "flyer-a4", labels, gens, contactLines)
 	if err != nil {
 		return "", err
 	}

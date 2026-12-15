@@ -21,17 +21,31 @@ import (
 func seededServer(t *testing.T) *Server {
 	t.Helper()
 	s := testServer(t, "pt-PT")
-	text := resultText(t, callTool(t, s, ToolSamples, nil))
-	var sample struct {
-		Loft     string `json:"loft"`
-		Pigeons  int    `json:"pigeons"`
-		Contacts int    `json:"contacts"`
-	}
-	if err := json.Unmarshal(text, &sample); err != nil {
+	loft, err := service.AddLoft(s.dbPath, store.LoftInput{Name: "Norte"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if sample.Pigeons < 20 || sample.Contacts < 1 || sample.Loft == "" {
-		t.Fatalf("samples = %+v", sample)
+	if _, err := service.AddContact(s.dbPath, store.ContactInput{Name: "Base", Entity: "loft", EntityID: loft.ID}); err != nil {
+		t.Fatal(err)
+	}
+	sire, err := service.AddPigeon(s.dbPath, store.PigeonInput{LoftID: loft.ID, Ring: "POR 24 1000001", Name: "Pai", Sex: "M"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dam, err := service.AddPigeon(s.dbPath, store.PigeonInput{LoftID: loft.ID, Ring: "POR 24 1000002", Name: "Mae", Sex: "F"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, ring := range []string{"POR 24 1000003", "POR 24 1000004"} {
+		p, err := service.AddPigeon(s.dbPath, store.PigeonInput{LoftID: loft.ID, Ring: ring, Name: "Filho", Sex: "?"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if err := service.SetPigeonParents(s.dbPath, p.Ring, sire.Ring, dam.Ring); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	return s
 }
@@ -42,27 +56,19 @@ func subjectRing(t *testing.T, s *Server, withParents bool) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parentIDs := map[string]bool{}
 	for _, bird := range birds {
-		parentIDs[bird.SireID] = true
-		parentIDs[bird.DamID] = true
-	}
-	for _, bird := range birds {
-		if withParents && bird.SireID == "" {
-			continue
+		if withParents && bird.SireID != "" {
+			return bird.Ring
 		}
-		if !withParents && !parentIDs[bird.ID] {
-			continue
+		if !withParents && bird.SireID == "" && bird.DamID == "" {
+			return bird.Ring
 		}
-		return bird.Ring
 	}
-	t.Fatal("no suitable subject in the sample data")
+	t.Fatal("no suitable subject")
 	return ""
 }
 
-// Typical and limit case: the foundation tools read real counters and birds,
-// loading samples twice is a no-op. Invalid case: samples refuse a database
-// that already holds unrelated records.
+// Typical case: the foundation tools read real counters and birds.
 func TestToolFoundation(t *testing.T) {
 	s := testServer(t, "pt-PT")
 	empty := resultText(t, callTool(t, s, ToolOverview, nil))
@@ -70,13 +76,8 @@ func TestToolFoundation(t *testing.T) {
 		t.Fatalf("empty overview = %s", empty)
 	}
 	seeded := seededServer(t)
-	first := resultText(t, callTool(t, seeded, ToolSamples, nil))
-	second := resultText(t, callTool(t, seeded, ToolSamples, nil))
-	if string(first) != string(second) {
-		t.Fatalf("repeated samples changed from %s to %s", first, second)
-	}
 	overview := resultText(t, callTool(t, seeded, ToolOverview, nil))
-	if !strings.Contains(string(overview), `"Pigeons":20`) {
+	if !strings.Contains(string(overview), `"Pigeons":4`) {
 		t.Fatalf("overview = %s", overview)
 	}
 	ring := subjectRing(t, seeded, false)
@@ -87,19 +88,6 @@ func TestToolFoundation(t *testing.T) {
 	lofts := resultText(t, callTool(t, seeded, ToolLofts, nil))
 	if !strings.Contains(string(lofts), `"ID"`) {
 		t.Fatalf("lofts = %s", lofts)
-	}
-
-	busy := testServer(t, "pt-PT")
-	db, err := store.Open(busy.dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.CreateLoft(store.LoftInput{Name: "Ocupado"}); err != nil {
-		t.Fatal(err)
-	}
-	db.Close()
-	if msg := callToolFails(t, busy, ToolSamples, nil); !strings.Contains(msg, "já contém registos") {
-		t.Fatalf("samples error = %q", msg)
 	}
 }
 

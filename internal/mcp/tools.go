@@ -20,7 +20,6 @@ const (
 	ToolOverview         = "overview"
 	ToolLofts            = "lofts_list"
 	ToolPigeons          = "pigeons_list"
-	ToolSamples          = "samples_load"
 	ToolContactsList     = "contacts_list"
 	ToolContactsAdd      = "contacts_add"
 	ToolContactsUpdate   = "contacts_update"
@@ -84,11 +83,6 @@ func (s *Server) registerTools() {
 			ToolPigeons, s.cat.T("mcp.tool.pigeons"),
 			objectSchema(map[string]string{"query": "string"}),
 			s.toolPigeons,
-		},
-		{
-			ToolSamples, s.cat.T("mcp.tool.samples"),
-			objectSchema(nil),
-			s.toolSamples,
 		},
 		{
 			ToolContactsList, s.cat.T("mcp.tool.contacts.list"),
@@ -332,22 +326,6 @@ func (s *Server) toolLofts(context.Context, json.RawMessage) (any, error) {
 
 func (s *Server) toolPigeons(_ context.Context, raw json.RawMessage) (any, error) {
 	return service.Pigeons(s.dbPath, argString(argsOf(raw), "query"))
-}
-
-func (s *Server) toolSamples(context.Context, json.RawMessage) (any, error) {
-	data, err := service.SeedDemo(s.dbPath)
-	if err != nil {
-		return nil, err
-	}
-	loft := ""
-	if data.Loft != nil {
-		loft = data.Loft.Name
-	}
-	return struct {
-		Loft     string `json:"loft"`
-		Pigeons  int    `json:"pigeons"`
-		Contacts int    `json:"contacts"`
-	}{loft, len(data.Pigeons), len(data.Contacts)}, nil
 }
 
 func (s *Server) toolContactsList(context.Context, json.RawMessage) (any, error) {

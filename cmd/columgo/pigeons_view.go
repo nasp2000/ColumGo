@@ -93,13 +93,8 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 			cell.SetText(v.cell(id.Row-1, id.Col))
 		},
 	)
-	v.Table.SetColumnWidth(0, 190)
-	v.Table.SetColumnWidth(1, 150)
-	v.Table.SetColumnWidth(2, 150)
-	v.Table.SetColumnWidth(3, 70)
-	v.Table.SetColumnWidth(4, 70)
-	v.Table.SetColumnWidth(5, 150)
 	v.Table.SetRowHeight(0, 34)
+	v.autoColumnWidths()
 	v.Table.OnSelected = func(id widget.TableCellID) {
 		if id.Row > 0 && id.Row <= len(v.rows) {
 			v.selected = v.rows[id.Row-1].ID
@@ -264,7 +259,41 @@ func (v *PigeonsView) apply(rows, parents []store.Pigeon, lofts []store.Loft) {
 		v.setLoft(v.pendingLoft)
 		v.pendingLoft = ""
 	}
+	v.autoColumnWidths()
 	v.Table.Refresh()
+}
+
+// autoColumnWidths sizes columns to content (header + cells) so long names are
+// readable while keeping horizontal scroll for wide tables.
+func (v *PigeonsView) autoColumnWidths() {
+	widths := []float32{120, 100, 110, 60, 50, 90}
+	measure := func(s string, bold bool) float32 {
+		l := widget.NewLabel(s)
+		l.TextStyle = fyne.TextStyle{Bold: bold}
+		return l.MinSize().Width + 18
+	}
+	for col, h := range v.header {
+		if col >= len(widths) {
+			break
+		}
+		if w := measure(h, true); w > widths[col] {
+			widths[col] = w
+		}
+	}
+	for row := range v.rows {
+		for col := range widths {
+			if w := measure(v.cell(row, col), false); w > widths[col] {
+				widths[col] = w
+			}
+		}
+	}
+	max := []float32{360, 280, 340, 140, 100, 280}
+	for col, w := range widths {
+		if w > max[col] {
+			w = max[col]
+		}
+		v.Table.SetColumnWidth(col, w)
+	}
 }
 
 // newLoft adds a loft/owner directly from the pigeon form, so a bird from

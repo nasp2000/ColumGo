@@ -9,20 +9,18 @@ package nav
 type Action string
 
 const (
-	ActionBackup      Action = "backup"
-	ActionRestore     Action = "restore"
-	ActionQuit        Action = "quit"
-	ActionViewRaces   Action = "view_races"
-	ActionViewSamples Action = "view_samples"
-	ActionImportCSV   Action = "import_csv"
-	ActionExportCSV   Action = "export_csv"
-	ActionDataFolder  Action = "data_folder"
-	ActionLoadSamples Action = "load_samples"
-	ActionPedigree    Action = "pedigree"
-	ActionFlyer       Action = "flyer"
-	ActionHelp        Action = "help"
-	ActionGitHub      Action = "github"
-	ActionAbout       Action = "about"
+	ActionBackup     Action = "backup"
+	ActionRestore    Action = "restore"
+	ActionQuit       Action = "quit"
+	ActionViewRaces  Action = "view_races"
+	ActionImportCSV  Action = "import_csv"
+	ActionExportCSV  Action = "export_csv"
+	ActionDataFolder Action = "data_folder"
+	ActionPedigree   Action = "pedigree"
+	ActionFlyer      Action = "flyer"
+	ActionHelp       Action = "help"
+	ActionGitHub     Action = "github"
+	ActionAbout      Action = "about"
 )
 
 // Item is one menu entry. Separator entries have no action or label.
@@ -40,7 +38,7 @@ type Group struct {
 }
 
 // Menus is the complete menu catalogue. Items that are conditionally hidden
-// (races, sample loader) are marked Checked and filtered by the window.
+// (races) is marked Checked and filtered by the window.
 func Menus() []Group {
 	return []Group{
 		{LabelKey: "menu.file", Items: []Item{
@@ -51,15 +49,12 @@ func Menus() []Group {
 		}},
 		{LabelKey: "menu.view", Items: []Item{
 			{Action: ActionViewRaces, LabelKey: "menu.view.races", Checked: true},
-			{Action: ActionViewSamples, LabelKey: "menu.view.samples", Checked: true},
 		}},
 		{LabelKey: "menu.data", Items: []Item{
 			{Action: ActionImportCSV, LabelKey: "menu.data.import"},
 			{Action: ActionExportCSV, LabelKey: "menu.data.export"},
 			{Separator: true},
 			{Action: ActionDataFolder, LabelKey: "menu.data.folder"},
-			{Separator: true},
-			{Action: ActionLoadSamples, LabelKey: "menu.samples.load"},
 		}},
 		{LabelKey: "menu.documents", Items: []Item{
 			{Action: ActionPedigree, LabelKey: "menu.documents.pedigree"},

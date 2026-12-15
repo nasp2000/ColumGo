@@ -44,7 +44,7 @@
     "rule": "#c9c9c9"
   },
   "options": {
-    "max_details": 8,
-    "max_contacts": 5
+    "max_details": 24,
+    "max_contacts": 8
   }
 }

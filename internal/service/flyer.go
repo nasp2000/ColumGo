@@ -28,6 +28,12 @@ type FlyerLabels struct {
 // applies the declarative flyer template. Missing optional data simply leaves
 // a line out; the bird itself is required.
 func FlyerData(dbPath, ringName, templateID string, labels FlyerLabels) (*doc.FlyerInput, error) {
+	return FlyerDataWithOptions(dbPath, ringName, templateID, labels, 0, nil)
+}
+
+// FlyerDataWithOptions is FlyerData with pedigree generations and selected
+// contact lines for the wizard flow.
+func FlyerDataWithOptions(dbPath, ringName, templateID string, labels FlyerLabels, generations int, contactLines []string) (*doc.FlyerInput, error) {
 	style, err := flyerStyle(templateID)
 	if err != nil {
 		return nil, err
@@ -41,12 +47,17 @@ func FlyerData(dbPath, ringName, templateID string, labels FlyerLabels) (*doc.Fl
 	if err != nil {
 		return nil, err
 	}
-	return flyerInput(s, bird, style, labels), nil
+	return flyerInput(s, bird, style, labels, generations, contactLines), nil
 }
 
 // FlyerPDF composes the flyer and renders the A4 PDF from stored data.
 func FlyerPDF(dbPath, ringName, templateID string, labels FlyerLabels) ([]byte, error) {
-	input, err := FlyerData(dbPath, ringName, templateID, labels)
+	return FlyerPDFWithOptions(dbPath, ringName, templateID, labels, 0, nil)
+}
+
+// FlyerPDFWithOptions renders a flyer with optional pedigree lines and contacts.
+func FlyerPDFWithOptions(dbPath, ringName, templateID string, labels FlyerLabels, generations int, contactLines []string) ([]byte, error) {
+	input, err := FlyerDataWithOptions(dbPath, ringName, templateID, labels, generations, contactLines)
 	if err != nil {
 		return nil, err
 	}
@@ -56,11 +67,16 @@ func FlyerPDF(dbPath, ringName, templateID string, labels FlyerLabels) ([]byte, 
 // FlyerPDFFor renders a flyer from a store and bird the caller already has, so
 // the command line can record the document on the same connection.
 func FlyerPDFFor(s *store.Store, bird *store.Pigeon, templateID string, labels FlyerLabels) ([]byte, error) {
+	return FlyerPDFForOptions(s, bird, templateID, labels, 0, nil)
+}
+
+// FlyerPDFForOptions renders a flyer with optional pedigree lines and contacts.
+func FlyerPDFForOptions(s *store.Store, bird *store.Pigeon, templateID string, labels FlyerLabels, generations int, contactLines []string) ([]byte, error) {
 	style, err := flyerStyle(templateID)
 	if err != nil {
 		return nil, err
 	}
-	return doc.RenderPDF(doc.Flyer(*flyerInput(s, bird, style, labels)))
+	return doc.RenderPDF(doc.Flyer(*flyerInput(s, bird, style, labels, generations, contactLines)))
 }
 
 // flyerStyle loads and validates one declarative flyer template. Both the
@@ -84,17 +100,25 @@ func flyerStyle(templateID string) (doc.FlyerStyle, error) {
 }
 
 // flyerInput gathers one bird, its loft and its contacts into the layout model.
-func flyerInput(s *store.Store, bird *store.Pigeon, style doc.FlyerStyle, labels FlyerLabels) *doc.FlyerInput {
-	details := make([]string, 0, 5)
+func flyerInput(s *store.Store, bird *store.Pigeon, style doc.FlyerStyle, labels FlyerLabels, generations int, contactLines []string) *doc.FlyerInput {
+	details := make([]string, 0, 16)
 	for _, line := range []string{bird.Strain, bird.Sex, bird.Notes} {
 		details = append(details, line)
 	}
 	contacts := make([]string, 0, 8)
 	if loft, err := s.GetLoft(bird.LoftID); err == nil {
 		details = append(details, loft.Name, loft.Owner, loft.Address)
-		contacts = append(contacts, loft.Phone, loft.Email)
+		if contactLines == nil {
+			contacts = append(contacts, loft.Phone, loft.Email)
+			contacts = append(contacts, contactsFor(s, store.AttachmentLoft, bird.LoftID)...)
+		}
 	}
-	contacts = append(contacts, contactsFor(s, store.AttachmentLoft, bird.LoftID)...)
+	if contactLines != nil {
+		contacts = append(contacts, contactLines...)
+	}
+	if generations == 3 || generations == 4 {
+		details = append(details, pedigreeLines(s, bird, generations)...)
+	}
 
 	return &doc.FlyerInput{
 		Title:    labels.Title,
@@ -106,6 +130,39 @@ func flyerInput(s *store.Store, bird *store.Pigeon, style doc.FlyerStyle, labels
 		Photo:    PhotoImage(s, bird.PhotoID),
 		Style:    style,
 	}
+}
+
+func pedigreeLines(s *store.Store, bird *store.Pigeon, generations int) []string {
+	lines := []string{}
+	var walk func(*store.Pigeon, int, string)
+	walk = func(current *store.Pigeon, depth int, prefix string) {
+		if current == nil || depth >= generations {
+			return
+		}
+		for _, side := range []struct {
+			id    string
+			label string
+		}{{current.SireID, "S"}, {current.DamID, "D"}} {
+			if side.id == "" {
+				continue
+			}
+			parent, err := s.GetPigeon(side.id)
+			if err != nil {
+				continue
+			}
+			mark := prefix + side.label
+			name := parent.Name
+			if name == "" {
+				name = parent.Ring
+			} else {
+				name = name + " (" + parent.Ring + ")"
+			}
+			lines = append(lines, mark+": "+name)
+			walk(parent, depth+1, mark)
+		}
+	}
+	walk(bird, 1, "")
+	return lines
 }
 
 // compactLines drops empty, whitespace-only and repeated lines so an absent

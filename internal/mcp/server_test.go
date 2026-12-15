@@ -14,7 +14,7 @@ import (
 )
 
 var expectedTools = []string{
-	ToolOverview, ToolLofts, ToolPigeons, ToolSamples,
+	ToolOverview, ToolLofts, ToolPigeons,
 	ToolContactsList, ToolContactsAdd, ToolContactsUpdate, ToolContactsDelete,
 	ToolFamilyTree, ToolPhotoImport, ToolDocumentsList,
 	ToolDocumentPedigree, ToolDocumentFlyer,

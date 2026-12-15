@@ -107,20 +107,14 @@ func main() {
 			Import:      func() { importPigeonsAction(w, cat, dbPath, build) },
 			Export:      func() { exportPigeonsAction(w, cat, dbPath) },
 			DataFolder:  func() { openDataFolder(w, cat) },
-			Samples:     func() { sampleAction(w, cat, dbPath, build) },
 			ShowRaces:   state.races,
 			ToggleRaces: func() { state.races = !state.races; build() },
-			ShowSamples: state.samples,
-			ToggleSamples: func() {
-				state.samples = !state.samples
-				build()
-			},
-			Pedigree: func() { openDocumentWindow(a, cat, dbPath, documentPedigree) },
-			Flyer:    func() { openDocumentWindow(a, cat, dbPath, documentFlyer) },
-			Help:     func() { showHelp(w, cat) },
-			GitHub:   func() { openGitHub(w, cat) },
-			About:    func() { showAbout(w, cat) },
-			Quit:     func() { a.Quit() },
+			Pedigree:    func() { openDocumentWindow(a, cat, dbPath, documentPedigree) },
+			Flyer:       func() { openDocumentWindow(a, cat, dbPath, documentFlyer) },
+			Help:        func() { showHelp(w, cat) },
+			GitHub:      func() { openGitHub(w, cat) },
+			About:       func() { showAbout(w, cat) },
+			Quit:        func() { a.Quit() },
 		})
 	}
 	build()
@@ -132,35 +126,33 @@ func main() {
 // the way desktop applications usually are: File, View, Data, Documents and
 // Help.
 type menuActions struct {
-	Backup        func()
-	Restore       func()
-	Import        func()
-	Export        func()
-	DataFolder    func()
-	Samples       func()
-	ShowRaces     bool
-	ToggleRaces   func()
-	ShowSamples   bool
-	ToggleSamples func()
-	Pedigree      func()
-	Flyer         func()
-	Help          func()
-	GitHub        func()
-	About         func()
-	Quit          func()
+	Backup      func()
+	Restore     func()
+	Import      func()
+	Export      func()
+	DataFolder  func()
+	Samples     func()
+	ShowRaces   bool
+	ToggleRaces func()
+	Pedigree    func()
+	Flyer       func()
+	Help        func()
+	GitHub      func()
+	About       func()
+	Quit        func()
 }
 
 func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions) {
 	handlers := map[nav.Action]func(){
 		nav.ActionBackup: a.Backup, nav.ActionRestore: a.Restore, nav.ActionQuit: a.Quit,
-		nav.ActionViewRaces: a.ToggleRaces, nav.ActionViewSamples: a.ToggleSamples,
+		nav.ActionViewRaces: a.ToggleRaces,
 		nav.ActionImportCSV: a.Import, nav.ActionExportCSV: a.Export,
-		nav.ActionDataFolder: a.DataFolder, nav.ActionLoadSamples: a.Samples,
-		nav.ActionPedigree: a.Pedigree, nav.ActionFlyer: a.Flyer,
+		nav.ActionDataFolder: a.DataFolder,
+		nav.ActionPedigree:   a.Pedigree, nav.ActionFlyer: a.Flyer,
 		nav.ActionHelp: a.Help, nav.ActionGitHub: a.GitHub, nav.ActionAbout: a.About,
 	}
 	checked := map[nav.Action]bool{
-		nav.ActionViewRaces: a.ShowRaces, nav.ActionViewSamples: a.ShowSamples,
+		nav.ActionViewRaces: a.ShowRaces,
 	}
 	var menus []*fyne.Menu
 	for _, group := range nav.Menus() {
@@ -172,9 +164,6 @@ func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions) {
 			}
 			handler, ok := handlers[spec.Action]
 			if !ok || handler == nil {
-				continue
-			}
-			if spec.Action == nav.ActionLoadSamples && !a.ShowSamples {
 				continue
 			}
 			item := fyne.NewMenuItem(cat.T(spec.LabelKey), handler)
@@ -441,24 +430,6 @@ func restoreAction(w fyne.Window, cat *i18n.Catalog, dbPath string, reload func(
 	open.SetTitleText(cat.T("menu.file.restore"))
 	open.Resize(fyne.NewSize(760, 520))
 	open.Show()
-}
-
-// sampleAction loads the samples off the window goroutine and rebuilds the
-// tabs so every counter and table shows the stored rows.
-func sampleAction(w fyne.Window, cat *i18n.Catalog, dbPath string, refreshed func()) {
-	go func() {
-		data, err := service.SeedDemo(dbPath)
-		fyne.Do(func() {
-			if err != nil {
-				dialog.ShowError(errors.New(service.ErrorText(cat, err)), w)
-			} else {
-				dialog.ShowInformation(cat.T("menu.samples"), cat.Tf("samples.loaded", len(data.Pigeons)), w)
-			}
-			if refreshed != nil {
-				refreshed()
-			}
-		})
-	}()
 }
 
 // shell builds the whole window for the current language. The races tab is

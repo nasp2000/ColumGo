@@ -74,11 +74,10 @@ PDF for direct use.
 The window opens with seven tabs: dashboard, pigeons, breeding, races,
 contacts, family tree and settings. The menu bar is grouped as **Ficheiro**,
 **Ver**, **Dados**, **Documentos** and **Ajuda**; **Ver** hides or shows the
-races tab and the sample loader. Portuguese (Portugal) and the light theme are
+races tab. Portuguese (Portugal) and the light theme are
 the defaults. In **Definições**, choose *English* to switch the whole
 interface, including the documents, or *Escuro* to change the theme; both
 choices are remembered. The same screen shows the data directory. **Dados >
-Carregar amostras** loads the sample loft, family and contacts into the
 database; the counters and tables then read those stored rows. It refuses to
 run on a database that already holds records. The dashboard cards are
 shortcuts: click a card to open the page it summarises.
