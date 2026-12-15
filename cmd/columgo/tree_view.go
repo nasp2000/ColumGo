@@ -3,7 +3,10 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	"image/jpeg"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -33,29 +36,32 @@ type FamilyTreeView struct {
 	Direction   *widget.Select
 	Generations *widget.Select
 	Tree        *widget.Tree
+	Graph       *treeGraph
 	Header      *widget.Label
 	Selected    *widget.Label
 	Message     *widget.Label
 	Load        *tipButton
 	Search      *widget.Entry
 
-	w        fyne.Window
-	cat      *i18n.Catalog
-	dbPath   string
-	subjects []store.Pigeon
-	labels   []string
-	data     *service.FamilyTreeData
-	subject  string
-	template string
-	dragging string
-	dragPos  fyne.Position
-	seq      uint64
-	boot     <-chan struct{}
-	ready    <-chan struct{}
+	w         fyne.Window
+	cat       *i18n.Catalog
+	dbPath    string
+	subjects  []store.Pigeon
+	labels    []string
+	data      *service.FamilyTreeData
+	graphData *service.FamilyTreeData
+	subject   string
+	template  string
+	dragging  string
+	dragPos   fyne.Position
+	offsets   map[string]fyne.Position
+	seq       uint64
+	boot      <-chan struct{}
+	ready     <-chan struct{}
 }
 
 func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeView {
-	v := &FamilyTreeView{w: w, cat: cat, dbPath: dbPath}
+	v := &FamilyTreeView{w: w, cat: cat, dbPath: dbPath, offsets: map[string]fyne.Position{}}
 	v.Direction = widget.NewSelect([]string{
 		cat.T("tree.direction.asc"), cat.T("tree.direction.desc"),
 	}, func(string) {})
@@ -82,6 +88,7 @@ func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeV
 			v.Selected.SetText(v.cat.Tf("tree.selected", text))
 		}
 	}
+	v.Graph = newTreeGraph(v)
 	v.Load = newTipButtonWithIcon(cat.T("tree.load"), cat.T("tip.tree.load"), theme.VisibilityIcon(), func() { v.load() })
 
 	title := widget.NewLabelWithStyle(cat.T("tree.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
@@ -104,8 +111,11 @@ func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeV
 	sideTitle := widget.NewLabelWithStyle(cat.T("tree.list"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	side := container.NewBorder(container.NewVBox(sideTitle, v.Search), nil, nil, nil,
 		container.NewVScroll(v.Rows))
-	body := container.NewHSplit(side, v.Tree)
-	body.SetOffset(0.28)
+	graphScroll := container.NewScroll(v.Graph)
+	right := container.NewVSplit(graphScroll, v.Tree)
+	right.SetOffset(0.65)
+	body := container.NewHSplit(side, right)
+	body.SetOffset(0.24)
 
 	v.Content = container.NewPadded(container.NewBorder(top, nil, nil, nil, body))
 	v.boot = v.refreshSubjects()
@@ -289,6 +299,10 @@ func (v *FamilyTreeView) load() <-chan struct{} {
 		close(done)
 		return done
 	}
+	// reset manual positions when subject changes
+	if v.data == nil || v.data.Subject == nil || v.data.Subject.Ring != ring {
+		v.offsets = map[string]fyne.Position{}
+	}
 	direction := v.direction()
 	generations := v.generations()
 	go func() {
@@ -296,7 +310,9 @@ func (v *FamilyTreeView) load() <-chan struct{} {
 			<-previous
 		}
 		data, err := service.FamilyTree(v.dbPath, ring, direction, generations)
+		var graph *service.FamilyTreeData
 		if err == nil {
+			graph, _ = service.FamilyTreeGraph(v.dbPath, ring, generations)
 			_ = service.SaveTreePrefs(v.dbPath, service.TreePrefs{
 				Ring: ring, Direction: direction, Generations: generations,
 			})
@@ -308,7 +324,11 @@ func (v *FamilyTreeView) load() <-chan struct{} {
 				v.data = data
 				v.Tree.Refresh()
 				v.Tree.OpenAllBranches()
-				if len(data.Entries) == 0 {
+				if graph != nil {
+					v.graphData = graph
+					v.renderGraph(graph)
+				}
+				if len(data.Entries) == 0 && (graph == nil || len(graph.Nodes) <= 1) {
 					v.Message.SetText(v.cat.T("tree.empty"))
 				} else {
 					v.Message.SetText(v.cat.Tf("tree.loaded", len(data.Entries)))
@@ -418,4 +438,46 @@ func (r *treeRow) DragEnd() {
 	if r.view != nil {
 		r.view.drop()
 	}
+}
+
+func (v *FamilyTreeView) moveCard(id string, delta fyne.Delta) {
+	if v.Graph != nil {
+		v.Graph.moveNode(id, delta)
+	}
+}
+
+func (v *FamilyTreeView) persistPositions() {
+	// session-persisted in v.offsets (updated by graph). Also store to prefs as best-effort.
+	if v.subject == "" || v.Graph == nil {
+		return
+	}
+	// keep in memory only; offsets already updated.
+}
+
+func (v *FamilyTreeView) renderGraph(data *service.FamilyTreeData) {
+	if v.Graph == nil || data == nil {
+		return
+	}
+	// keep offsets across reloads for same subject? reset when subject changes
+	defaults := treeDefaultPositions(data.Nodes)
+	photos := map[string]fyne.Resource{}
+	for _, n := range data.Nodes {
+		if n.PhotoID == "" {
+			continue
+		}
+		img := service.PhotoImageByID(v.dbPath, n.PhotoID)
+		if img == nil {
+			continue
+		}
+		res := fyne.NewStaticResource(n.ID+".jpg", encodeJPEG(img))
+		photos[n.ID] = res
+	}
+	v.Graph.setData(data.Nodes, defaults, photos)
+	v.Graph.Refresh()
+}
+
+func encodeJPEG(img image.Image) []byte {
+	var buf bytes.Buffer
+	_ = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 80})
+	return buf.Bytes()
 }
