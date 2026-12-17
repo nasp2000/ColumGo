@@ -93,3 +93,7 @@ uma CLI sem janela (`cmd/columgo-cli`). Vive em `/home/nasp/Code/ColumGo`.
 - `scripts/check-links.py` — ligações relativas nos documentos.
 - `scripts/check-neutral.py` — vocabulário neutro; a lista de termos privados
   fica num ficheiro local que não é publicado.
+
+## Pull requests (rule)
+
+- Never open a pull request unless the owner (Nuno) explicitly asks. Close the work with commit + push directly to `main` (`gh pr create` is blocked by the guard without `TAREFAS_PR_OK=1`).
