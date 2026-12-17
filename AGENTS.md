@@ -97,3 +97,7 @@ uma CLI sem janela (`cmd/columgo-cli`). Vive em `/home/nasp/Code/ColumGo`.
 ## Pull requests (rule)
 
 - Never open a pull request unless the owner (Nuno) explicitly asks. Close the work with commit + push directly to `main` (`gh pr create` is blocked by the guard without `TAREFAS_PR_OK=1`).
+
+## Commit attribution (rule)
+
+- Never add `Co-authored-by` / `Signed-off-by` / "Generated with ..." AI credit lines to commit messages — the owner does not want AI listed as contributor.
