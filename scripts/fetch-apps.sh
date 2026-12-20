@@ -22,7 +22,8 @@ if [ -z "$run" ] || [ "$run" = "null" ]; then
 fi
 
 case "$(uname -s)-$(uname -m)" in
-  Linux-*) pattern='ColumGo-linux-arm64*'; platform='linux-arm64' ;;
+  Linux-x86_64|Linux-amd64) pattern='ColumGo-linux-amd64-zip*'; platform='linux-amd64' ;;
+  Linux-aarch64|Linux-arm64) pattern='ColumGo-linux-arm64-zip*'; platform='linux-arm64' ;;
   *)       pattern='ColumGo-windows-amd64'; platform='windows' ;;
 esac
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Build and verify the two fixed-manifest portable archives.
+"""Build and verify the fixed-manifest portable archives.
 
 The first run creates ``ColumGoData/`` beside the executables with no setup
 step. Nothing else is copied from the build folder, so an old DLL,
 installer or sample document can never leak into a package. The Windows image is checked for the
 GUI subsystem, embedded resources and clean imports; the arm64 image is checked
-for an AArch64 ELF header and can be smoke-tested on a clean home directory.
+for an corresponding ELF machine header and can be smoke-tested on a clean home.
 """
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ README_SECTIONS = (
 README_TERMS = ("ColumGoData", "database/", "exports/", "A4")
 FORBIDDEN_DLLS = ("libgcc", "libwinpthread", "libstdc++", "libssp")
 AARCH64 = 183
+X86_64 = 62
 
 PLATFORMS = {
     "windows": {
@@ -42,6 +43,16 @@ PLATFORMS = {
         "executables": ("columgo", "columgo-cli"),
         "archive": "ColumGo-linux-arm64",
     },
+    "linux-amd64": {
+        "manifest": ("columgo", "columgo-cli", README),
+        "executables": ("columgo", "columgo-cli"),
+        "archive": "ColumGo-linux-amd64",
+    },
+}
+
+ELF_MACHINES = {
+    "linux-arm64": (AARCH64, "arm64"),
+    "linux-amd64": (X86_64, "x86-64"),
 }
 
 
@@ -148,14 +159,14 @@ def pe_header_problems(data: bytes) -> list[str]:
     return []
 
 
-def elf_header_problems(data: bytes) -> list[str]:
-    """Check the 64-bit little-endian AArch64 header of the Pi executable."""
+def elf_header_problems(data: bytes, machine: int = AARCH64, arch: str = "arm64") -> list[str]:
+    """Check the 64-bit little-endian ELF header for the target architecture."""
     if len(data) < 20 or data[:4] != b"\x7fELF":
         return ["columgo is not an ELF executable"]
     if data[4] != 2 or data[5] != 1:
         return ["columgo is not a 64-bit little-endian executable"]
-    if int.from_bytes(data[18:20], "little") != AARCH64:
-        return ["columgo is not an arm64 executable"]
+    if int.from_bytes(data[18:20], "little") != machine:
+        return [f"columgo is not an {arch} executable"]
     if int.from_bytes(data[16:18], "little") not in (2, 3):
         return ["columgo is not an executable ELF image"]
     return []
@@ -164,8 +175,9 @@ def elf_header_problems(data: bytes) -> list[str]:
 def image_problems(exe: pathlib.Path, objdump: str, platform: str) -> list[str]:
     """Return header/import rejections for the graphical executable."""
     data = exe.read_bytes()
-    if platform == "linux-arm64":
-        return elf_header_problems(data)
+    if platform in ELF_MACHINES:
+        machine, arch = ELF_MACHINES[platform]
+        return elf_header_problems(data, machine, arch)
     return import_problems(_objdump(objdump, exe)) + pe_header_problems(data)
 
 
@@ -248,9 +260,9 @@ def check_readme_file(args: argparse.Namespace) -> int:
 
 
 def smoke(args: argparse.Namespace) -> int:
-    """Start the extracted arm64 CLI on a clean home and check its data."""
-    if args.platform != "linux-arm64":
-        raise RuntimeError("runtime smoke needs a Linux arm64 host")
+    """Start the extracted Linux CLI on a clean home and check its data."""
+    if args.platform not in ELF_MACHINES:
+        raise RuntimeError("runtime smoke needs a Linux host")
     root = pathlib.Path(args.dir).resolve()
     problems = check_manifest([path.name for path in root.iterdir()], args.platform)
     cli = root / "columgo-cli"
@@ -344,9 +356,10 @@ def self_test() -> None:
             }
             for name, path in sources.items():
                 path.parent.mkdir(parents=True, exist_ok=True)
+                machine = ELF_MACHINES[platform][0] if platform in ELF_MACHINES else AARCH64
                 image = (
                     fake_pe(2, True) if platform == "windows" and name == gui
-                    else fake_elf() if name == gui
+                    else fake_elf(machine=machine) if name == gui
                     else b"binary"
                 )
                 path.write_bytes(image if name != README else readme_text.encode("utf-8"))
@@ -414,9 +427,13 @@ def self_test() -> None:
             raise SystemExit(f"self-test failed: broken PE accepted: {broken}")
         if elf_header_problems(fake_elf()):
             raise SystemExit("self-test failed: valid arm64 header rejected")
+        if elf_header_problems(fake_elf(machine=X86_64), X86_64, "x86-64"):
+            raise SystemExit("self-test failed: valid x86-64 header rejected")
         for bad in (fake_elf(machine=62), fake_elf(elf_class=1), b"not elf"):
             if not elf_header_problems(bad):
                 raise SystemExit(f"self-test failed: bad arm64 header accepted: {bad[:8]!r}")
+        if not elf_header_problems(fake_elf(machine=AARCH64), X86_64, "x86-64"):
+            raise SystemExit("self-test failed: arm64 header accepted as x86-64")
         try:
             smoke(argparse.Namespace(platform="windows", dir=str(root)))
         except RuntimeError:
@@ -449,7 +466,7 @@ def parser() -> argparse.ArgumentParser:
     readme = commands.add_parser("check-readme", help="verify the published readme")
     readme.add_argument("--file", required=True)
 
-    smoke_cmd = commands.add_parser("smoke", help="start the extracted arm64 CLI on a clean home")
+    smoke_cmd = commands.add_parser("smoke", help="start the extracted Linux CLI on a clean home")
     smoke_cmd.add_argument("--dir", required=True)
     return p
 

@@ -44,8 +44,8 @@ commit being tagged. Nothing is tagged until the owner explicitly requests it.
       that commit to finish green.
 - [ ] Create the signed/annotated tag `vX.Y.Z` and push it only when the owner
       asks.
-- [ ] Download the exact Windows and Raspberry Pi zip artefacts from the green
-      CI run, generate `SHA256SUMS`, and attach the two zips, their checksums
-      and release notes to the GitHub Release.
-- [ ] Verify the release page lists only the two portable zips, their checksums
-      and the changelog summary; verify `PORTABLE.md` is inside both zips.
+- [ ] Download the exact portable zip artefacts from the green CI run, generate
+      `SHA256SUMS`, and attach the zips, their checksums and release notes to
+      the GitHub Release.
+- [ ] Verify the release page lists only the portable zips, their checksums
+      and the changelog summary; verify `PORTABLE.md` is inside every zip.

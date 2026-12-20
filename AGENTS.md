@@ -9,7 +9,7 @@ lives in `/home/nasp/Code/ColumGo`.
 
 - **CI is the gate, not a mirror.** The `build.yml` workflow has a `test` job
   (formatting, `go vet`, tests, architecture/header/link/neutral guards) and
-  the build jobs (`windows`, `linux-arm64`) have `needs: test`. A red test
+  the build jobs (`windows`, `linux-amd64`, `linux-arm64`) have `needs: test`. A red test
   means zero builds and zero artefacts.
 - Local builds are only for iterating (`go build ./...`, `go test ./...`). Do
   not keep artefacts in the repository or retain old build folders: `dist/`
@@ -29,8 +29,8 @@ lives in `/home/nasp/Code/ColumGo`.
 
 - MIT licence. One portable executable per platform: no installer, no
   administrator rights, no registry, no services and no account.
-- Targets: `windows/amd64` and `linux/arm64` — Raspberry Pi 4 and Raspberry
-  Pi 5 use the same 64-bit build.
+- Targets: `windows/amd64`, `linux/amd64` and `linux/arm64` — Raspberry Pi 4
+  and Raspberry Pi 5 use the same 64-bit build.
 - Architecture: `internal/core` is pure domain (no I/O, no `database/sql`, no
   `fyne`); `internal/doc` produces the layout model and the PDF without UI;
   `internal/ui` is the only layer that imports `fyne.io`; operating-system

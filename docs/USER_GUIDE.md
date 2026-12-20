@@ -45,7 +45,14 @@ No installer, package manager or root access is needed. The first run creates
 `ColumGoData/` beside the binaries. CI checks the archive by extracting it into
 a clean home, starting the CLI and confirming `ColumGoData/exports`.
 
-Only the Windows amd64 and Linux arm64 portable archives are published.
+## Install on Linux (x86-64)
+
+Download `ColumGo-linux-amd64-<sha8>.zip`, extract it into a folder of your
+choice and run `./columgo` from that folder; `columgo-cli` sits beside it. The
+first run creates `ColumGoData/` beside the binaries.
+
+Only the Windows amd64, Linux x86-64 and Linux arm64 portable archives are
+published.
 
 ## First run and language
 

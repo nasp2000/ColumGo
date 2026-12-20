@@ -127,7 +127,14 @@ extract it and run `./columgo` from that folder; `columgo-cli` sits beside it.
 Neither file needs root. The first run creates `ColumGoData/` beside the
 binaries. Raspberry Pi 4 and Raspberry Pi 5 share the same arm64 build.
 
-Only the Windows amd64 and Linux arm64 portable archives are published.
+### Linux (x86-64)
+
+Download `ColumGo-linux-amd64-<sha8>.zip`, extract it and run `./columgo`
+from that folder; `columgo-cli` sits beside it. The first run creates
+`ColumGoData/` beside the binaries.
+
+Only the Windows amd64, Linux x86-64 and Linux arm64 portable archives are
+published.
 
 ## Command line
 

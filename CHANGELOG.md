@@ -5,7 +5,7 @@ Keep a Changelog and the project uses semantic versioning.
 
 ## [1.0.0] — 2026-12-20
 
-First public release: portable Windows amd64 and Raspberry Pi arm64 archives.
+First public release: portable Windows amd64, Linux x86-64 and Linux arm64 archives.
 
 ### Added
 
@@ -30,9 +30,9 @@ First public release: portable Windows amd64 and Raspberry Pi arm64 archives.
 - MCP JSON-RPC 2.0 server over stdio with explicit tool catalogue, input
   schemas, translated errors, UI audit/self-test, photo import, flyer
   generations/contacts options and free-text parent origins.
-- Portable Windows amd64 and Raspberry Pi arm64 archives with fixed manifests,
+- Portable Windows amd64, Linux x86-64 and Linux arm64 archives with fixed manifests,
   data and preferences always in `ColumGoData/` beside the executable and no
-  marker or installer. `PORTABLE.md` travels in both archives.
+  marker or installer. `PORTABLE.md` travels in every archive.
 - Automated clean-machine restore and migration tests, cross-platform CI,
   footprint guard, race tests, vulnerability scan and fuzzing of CSV and photo
   inputs.
