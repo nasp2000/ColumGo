@@ -5,114 +5,134 @@ package platform
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
-func TestDataDirUsesXDG(t *testing.T) {
+// Typical case: data always lives in ColumGoData beside the executable, on
+// both target layouts, and the per-user OS variables are ignored.
+func TestDataDirBesideExecutable(t *testing.T) {
+	dir := t.TempDir()
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	dir, err := DataDir()
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
+	for _, name := range []string{"columgo", "ColumGo.exe"} {
+		got, err := dataDir(filepath.Join(dir, "app", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := filepath.Join(dir, "app", "ColumGoData"); got != want {
+			t.Fatalf("%s: DataDir = %q, want %q", name, got, want)
+		}
+	}
+	got, err := DataDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(dir) != "columgo" {
-		t.Fatalf("DataDir = %q", dir)
+	if filepath.Base(got) != DataFolder {
+		t.Fatalf("DataDir = %q", got)
+	}
+}
+
+// Limit case: a relative executable path is resolved, and a path with a
+// parent component is cleaned. Invalid case: an empty path is rejected instead
+// of resolving against the working directory.
+func TestDataDirLimits(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	got, err := dataDir("columgo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(wd, DataFolder); got != want {
+		t.Fatalf("relative = %q, want %q", got, want)
+	}
+	got, err = dataDir(filepath.Join(dir, "bin", "..", "columgo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, DataFolder); got != want {
+		t.Fatalf("cleaned = %q, want %q", got, want)
+	}
+	if _, err := dataDir(""); err == nil {
+		t.Fatal("empty executable path was accepted")
 	}
 }
 
 func TestExportsDirIsCreated(t *testing.T) {
-	base := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", base)
+	data, err := DataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(data) })
 	dir, err := ExportsDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Base(dir) != "exports" {
-		t.Fatalf("ExportsDir = %q", dir)
+	if want := filepath.Join(data, "exports"); dir != want {
+		t.Fatalf("ExportsDir = %q, want %q", dir, want)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		t.Fatalf("exports directory missing: %v", err)
 	}
 }
 
-// Typical case: the marker shipped in a portable archive selects a data
-// directory beside the executable, ahead of any per-user setting.
-func TestDataDirPrefersPortableMarker(t *testing.T) {
+// Typical case: the GUI toolkit's config and cache directories move inside the
+// data folder on Linux and Windows. Invalid case: an empty data folder fails
+// without touching the process environment.
+func TestRedirectUserDirs(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	marker := filepath.Join(dir, PortableMarker)
-	if err := os.WriteFile(marker, nil, 0o644); err != nil {
-		t.Fatal(err)
+	linux := userDirsEnv(dir, "linux")
+	if linux["XDG_CONFIG_HOME"] != filepath.Join(dir, "config") ||
+		linux["XDG_CACHE_HOME"] != filepath.Join(dir, "cache") {
+		t.Fatalf("linux env = %v", linux)
 	}
-	got, err := dataDir(filepath.Join(dir, "columgo"), "linux")
-	if err != nil {
-		t.Fatal(err)
+	windows := userDirsEnv(dir, "windows")
+	if windows["USERPROFILE"] != dir ||
+		windows["LOCALAPPDATA"] != filepath.Join(dir, "cache") {
+		t.Fatalf("windows env = %v", windows)
 	}
-	if want := filepath.Join(dir, "ColumGoData"); got != want {
-		t.Fatalf("DataDir = %q, want %q", got, want)
-	}
-}
-
-// Limit case: an absent marker keeps the per-user location, and an empty
-// executable path is never treated as a portable package. Invalid case: a
-// directory named like the marker is ignored instead of hijacking the layout.
-func TestDataDirFallsBackWithoutMarker(t *testing.T) {
-	dir := t.TempDir()
-	base := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", base)
-	exe := filepath.Join(dir, "columgo")
-
-	got, err := dataDir(exe, "linux")
-	if err != nil || got != filepath.Join(base, "columgo") {
-		t.Fatalf("without marker: %q, %v", got, err)
-	}
-	got, err = dataDir("", "linux")
-	if err != nil || got != filepath.Join(base, "columgo") {
-		t.Fatalf("without executable: %q, %v", got, err)
-	}
-	if err := os.Mkdir(filepath.Join(dir, PortableMarker), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	got, err = dataDir(exe, "linux")
-	if err != nil || got != filepath.Join(base, "columgo") {
-		t.Fatalf("directory marker: %q, %v", got, err)
-	}
-}
-
-// Typical and limit case: the Windows directories keep working for installed
-// copies, with LOCALAPPDATA preferred over APPDATA. Invalid case: neither
-// variable is set, so the caller gets a clear error instead of a home path.
-func TestDataDirWindowsLayouts(t *testing.T) {
-	dir := t.TempDir()
-	exe := filepath.Join(dir, "ColumGo.exe")
-	t.Setenv("APPDATA", t.TempDir())
-	t.Setenv("LOCALAPPDATA", t.TempDir())
-	got, err := dataDir(exe, "windows")
-	if err != nil || got != filepath.Join(os.Getenv("LOCALAPPDATA"), "ColumGo") {
-		t.Fatalf("LOCALAPPDATA: %q, %v", got, err)
-	}
-	t.Setenv("LOCALAPPDATA", "")
-	got, err = dataDir(exe, "windows")
-	if err != nil || got != filepath.Join(os.Getenv("APPDATA"), "ColumGo") {
-		t.Fatalf("APPDATA: %q, %v", got, err)
-	}
-	t.Setenv("APPDATA", "")
-	if _, err := dataDir(exe, "windows"); err == nil {
-		t.Fatal("missing Windows data variables were accepted")
-	}
-}
-
-// Typical case for a published Windows zip: the shipped marker wins even when
-// the per-user directories are set, so the data is created beside the exe.
-func TestDataDirWindowsPortableMarker(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("LOCALAPPDATA", t.TempDir())
-	t.Setenv("APPDATA", t.TempDir())
-	marker := filepath.Join(dir, PortableMarker)
-	if err := os.WriteFile(marker, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	got, err := dataDir(filepath.Join(dir, "ColumGo.exe"), "windows")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := filepath.Join(dir, "ColumGoData"); got != want {
-		t.Fatalf("DataDir = %q, want %q", got, want)
+	if runtime.GOOS != "windows" {
+		t.Setenv("XDG_CONFIG_HOME", "unchanged")
+		t.Setenv("XDG_CACHE_HOME", "unchanged")
+		if err := RedirectUserDirs(""); err == nil {
+			t.Fatal("empty data folder was accepted")
+		}
+		if os.Getenv("XDG_CONFIG_HOME") != "unchanged" || os.Getenv("XDG_CACHE_HOME") != "unchanged" {
+			t.Fatalf("env changed on invalid input: %q %q", os.Getenv("XDG_CONFIG_HOME"), os.Getenv("XDG_CACHE_HOME"))
+		}
+		if err := RedirectUserDirs(dir); err != nil {
+			t.Fatal(err)
+		}
+		if os.Getenv("XDG_CONFIG_HOME") != linux["XDG_CONFIG_HOME"] ||
+			os.Getenv("XDG_CACHE_HOME") != linux["XDG_CACHE_HOME"] {
+			t.Fatalf("env not redirected: %q %q", os.Getenv("XDG_CONFIG_HOME"), os.Getenv("XDG_CACHE_HOME"))
+		}
+		for _, dir := range []string{linux["XDG_CONFIG_HOME"], linux["XDG_CACHE_HOME"]} {
+			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+				t.Fatalf("redirected directory %q missing: %v", dir, err)
+			}
+		}
+		if cfg, err := os.UserConfigDir(); err != nil || cfg != linux["XDG_CONFIG_HOME"] {
+			t.Fatalf("UserConfigDir = %q, %v", cfg, err)
+		}
+		if cache, err := os.UserCacheDir(); err != nil || cache != linux["XDG_CACHE_HOME"] {
+			t.Fatalf("UserCacheDir = %q, %v", cache, err)
+		}
+	} else {
+		t.Setenv("USERPROFILE", "unchanged")
+		t.Setenv("LOCALAPPDATA", "unchanged")
+		if err := RedirectUserDirs(dir); err != nil {
+			t.Fatal(err)
+		}
+		if home, err := os.UserHomeDir(); err != nil || home != dir {
+			t.Fatalf("UserHomeDir = %q, %v", home, err)
+		}
+		if cache, err := os.UserCacheDir(); err != nil || cache != windows["LOCALAPPDATA"] {
+			t.Fatalf("UserCacheDir = %q, %v", cache, err)
+		}
 	}
 }

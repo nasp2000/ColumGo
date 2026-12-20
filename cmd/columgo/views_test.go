@@ -210,17 +210,8 @@ func TestPigeonsViewAssignsParents(t *testing.T) {
 
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
 	waitDone(t, view.reload(""))
-	index := func(sel *widget.Select, id string) int {
-		for i, candidate := range view.parentIDs {
-			if candidate == id {
-				return i
-			}
-		}
-		t.Fatalf("parent %q not offered", id)
-		return -1
-	}
-	if len(view.Sire.Options) != 3 || view.Sire.Options[0] != cat.T("pigeons.parent.none") {
-		t.Fatalf("sire options = %v", view.Sire.Options)
+	if view.Sire.PlaceHolder != cat.T("pigeons.parent.hint") {
+		t.Fatalf("sire placeholder = %q", view.Sire.PlaceHolder)
 	}
 
 	view.Ring.SetText("POR 24 7200003")
@@ -231,8 +222,8 @@ func TestPigeonsViewAssignsParents(t *testing.T) {
 	view.Pattern.SetText("malhado")
 	view.Strain.SetText("Norte")
 	view.Notes.SetText("registado à mão")
-	view.Sire.SetSelectedIndex(index(view.Sire, female.ID))
-	view.Dam.SetSelectedIndex(index(view.Dam, male.ID))
+	view.Sire.SetText(service.PigeonLabel(*female))
+	view.Dam.SetText(service.PigeonLabel(*male))
 	waitDone(t, view.save())
 	if want := cat.Tf("store.pigeon.sire.female", female.Ring); view.Message.Text != want {
 		t.Fatalf("message = %q, want %q", view.Message.Text, want)
@@ -242,8 +233,8 @@ func TestPigeonsViewAssignsParents(t *testing.T) {
 		t.Fatalf("invalid bird stored: %+v, %v", rows, err)
 	}
 
-	view.Sire.SetSelectedIndex(index(view.Sire, male.ID))
-	view.Dam.SetSelectedIndex(index(view.Dam, female.ID))
+	view.Sire.SetText(service.PigeonLabel(*male))
+	view.Dam.SetText(service.PigeonLabel(*female))
 	waitDone(t, view.save())
 	rows, err = service.Pigeons(db, "POR 2024 7200003")
 	if err != nil || len(rows) != 1 || rows[0].SireID != male.ID || rows[0].DamID != female.ID {
@@ -263,8 +254,55 @@ func TestPigeonsViewAssignsParents(t *testing.T) {
 	if view.parentID(view.Sire) != male.ID || view.parentID(view.Dam) != female.ID {
 		t.Fatalf("edit parents = %q, %q", view.parentID(view.Sire), view.parentID(view.Dam))
 	}
-	if view.Sire.Options[index(view.Sire, male.ID)] == "" {
+	if view.Sire.Text == "" || view.Dam.Text == "" {
 		t.Fatal("parent label is empty")
+	}
+}
+
+// Unlinked parents: a name typed into Pai/Mãe is stored as free text and shown
+// again when the bird is edited. Limit case: clearing a field clears the text.
+func TestPigeonsViewTypesUnlinkedParentNames(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	db := filepath.Join(t.TempDir(), "parents-text.sqlite")
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loft, err := s.CreateLoft(store.LoftInput{Name: "Norte"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreatePigeon(store.PigeonInput{LoftID: loft.ID, Ring: "POR 24 7300001", Name: "Neto", Sex: "M"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.reload(""))
+	view.editRow(0)
+	view.Sire.SetText("  Campeão do Norte  ")
+	view.Dam.SetText("Alemanha - linha sem anilha")
+	waitDone(t, view.save())
+	rows, err := service.Pigeons(db, "POR 2024 7300001")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("stored = %+v, %v", rows, err)
+	}
+	if rows[0].SireID != "" || rows[0].SireOrigin != "Campeão do Norte" ||
+		rows[0].DamID != "" || rows[0].DamOrigin != "Alemanha - linha sem anilha" {
+		t.Fatalf("unlinked parents = %+v", rows[0])
+	}
+	view.editRow(0)
+	if view.Sire.Text != "Campeão do Norte" || view.Dam.Text != "Alemanha - linha sem anilha" {
+		t.Fatalf("edit texts = %q, %q", view.Sire.Text, view.Dam.Text)
+	}
+	view.Sire.SetText(cat.T("pigeons.parent.none"))
+	view.Dam.SetText("  ")
+	waitDone(t, view.save())
+	rows, err = service.Pigeons(db, "POR 2024 7300001")
+	if err != nil || len(rows) != 1 || rows[0].SireOrigin != "" || rows[0].DamOrigin != "" {
+		t.Fatalf("cleared parents = %+v, %v", rows, err)
 	}
 }
 

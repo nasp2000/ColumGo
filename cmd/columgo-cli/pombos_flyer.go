@@ -49,6 +49,8 @@ func pombosFlyerCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 	labels := service.FlyerLabels{
 		Title:    strings.ToUpper(cat.T("flyer.title")),
 		Contacts: cat.T("flyer.contacts"),
+		Owner:    cat.T("pigeons.loft.owner"),
+		Loft:     cat.T("pigeons.field.loft"),
 	}
 	translate := func(err error) error {
 		if errors.Is(err, service.ErrFlyerTemplate) {

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"image"
 	"io"
 	"os"
 	"path/filepath"
@@ -41,6 +42,9 @@ type FlyerView struct {
 	body     *fyne.Container
 	status   *widget.Label
 	stepLbl  *widget.Label
+
+	// previewShown is a test seam for the preview dialog; nil opens it.
+	previewShown func(*image.RGBA)
 }
 
 func flyerTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FlyerView {
@@ -90,12 +94,13 @@ func (v *FlyerView) renderStep() {
 		v.body.Add(widget.NewLabel(v.cat.T("flyer.wizard.pick.contacts")))
 		v.body.Add(widget.NewCard(catText(v.cat, "flyer.contacts"), catText(v.cat, "flyer.contacts.pick"), container.NewVScroll(v.ContactPick)))
 	case 4:
+		preview := widget.NewButtonWithIcon(v.cat.T("flyer.preview"), theme.VisibilityIcon(), func() { v.preview() })
 		save := widget.NewButtonWithIcon(v.cat.T("flyer.export"), theme.DocumentSaveIcon(), func() { v.generate("save") })
 		printBtn := widget.NewButtonWithIcon(v.cat.T("flyer.print"), theme.MediaPlayIcon(), func() { v.generate("print") })
 		open := widget.NewButton(v.cat.T("flyer.open"), func() { v.generate("open") })
 		v.body.Add(widget.NewLabel(v.cat.T("flyer.wizard.review")))
 		v.body.Add(widget.NewLabel(v.summary()))
-		v.body.Add(container.NewHBox(save, printBtn, open))
+		v.body.Add(container.NewHBox(preview, save, printBtn, open))
 	}
 	v.body.Refresh()
 }
@@ -116,7 +121,7 @@ func (v *FlyerView) choosePhoto() {
 		v.status.SetText(v.cat.T("pedigree.photo.required"))
 		return
 	}
-	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+	open := dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 		if err != nil || reader == nil {
 			return
 		}
@@ -137,7 +142,9 @@ func (v *FlyerView) choosePhoto() {
 				v.status.SetText(v.cat.Tf("pedigree.photo.imported", imported.Attachment.OriginalName, imported.Width, imported.Height, imported.OutputBytes))
 			})
 		}()
-	}, v.w).Show()
+	}, v.w)
+	resizeFileDialog(open)
+	open.Show()
 }
 
 // refresh fills the subject selector from the birds in the database.
@@ -181,6 +188,47 @@ func (v *FlyerView) refresh() <-chan struct{} {
 		})
 	}()
 	return done
+}
+
+// flyerGenerations maps the wizard's selector text to the service generation
+// count. Unknown text falls back to the no-tree flyer.
+func flyerGenerations(selected string) int {
+	switch selected {
+	case "3":
+		return 3
+	case "4":
+		return 4
+	default:
+		return 0
+	}
+}
+
+// preview renders the same A4 model as the PDF with the current wizard
+// choices and displays it without writing a file or recording a document.
+func (v *FlyerView) preview() {
+	ring := v.selected
+	gens := flyerGenerations(v.Generations.Selected)
+	contacts := append([]string(nil), v.ContactPick.Selected...)
+	labels := service.FlyerLabels{
+		Title:    v.cat.T("flyer.title"),
+		Contacts: v.cat.T("flyer.contacts"),
+		Owner:    v.cat.T("pigeons.loft.owner"),
+		Loft:     v.cat.T("pigeons.field.loft"),
+	}
+	go func() {
+		img, err := flyerPreviewImage(v.dbPath, ring, gens, contacts, labels)
+		fyne.Do(func() {
+			if err != nil {
+				dialog.ShowError(err, v.w)
+				return
+			}
+			if v.previewShown != nil {
+				v.previewShown(img)
+				return
+			}
+			showFlyerPreview(v.w, v.cat, img)
+		})
+	}()
 }
 
 // generate writes the flyer to exports, records it in the store and performs
@@ -230,14 +278,10 @@ func (v *FlyerView) write() (string, error) {
 	labels := service.FlyerLabels{
 		Title:    v.cat.T("flyer.title"),
 		Contacts: v.cat.T("flyer.contacts"),
+		Owner:    v.cat.T("pigeons.loft.owner"),
+		Loft:     v.cat.T("pigeons.field.loft"),
 	}
-	gens := 0
-	switch v.Generations.Selected {
-	case "3":
-		gens = 3
-	case "4":
-		gens = 4
-	}
+	gens := flyerGenerations(v.Generations.Selected)
 	contactLines := v.ContactPick.Selected
 	pdf, err := service.FlyerPDFForOptions(s, bird, "flyer-a4", labels, gens, contactLines)
 	if err != nil {

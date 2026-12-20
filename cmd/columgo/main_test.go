@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,7 +86,7 @@ func TestShellTabGroups(t *testing.T) {
 func TestMainMenuGroups(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
-	var backup, restore, imported, exported, folder, races, quit, pedigree, flyer, help, github, about int
+	var backup, restore, imported, exported, folder, races, quit, pedigree, flyer, help, about int
 	installMenu(w, cat, menuActions{
 		Backup:      func() { backup++ },
 		Restore:     func() { restore++ },
@@ -97,7 +98,6 @@ func TestMainMenuGroups(t *testing.T) {
 		Pedigree:    func() { pedigree++ },
 		Flyer:       func() { flyer++ },
 		Help:        func() { help++ },
-		GitHub:      func() { github++ },
 		About:       func() { about++ },
 		Quit:        func() { quit++ },
 	}, false)
@@ -126,29 +126,87 @@ func TestMainMenuGroups(t *testing.T) {
 	data.Items[3].Action()
 	menu.Items[3].Items[0].Action()
 	menu.Items[3].Items[1].Action()
-	menu.Items[4].Items[0].Action()
-	menu.Items[4].Items[1].Action()
-	menu.Items[4].Items[3].Action()
-	if backup != 1 || restore != 1 || imported != 1 || exported != 1 || folder != 1 || races != 1 || quit != 1 || pedigree != 1 || flyer != 1 || help != 1 || github != 1 || about != 1 {
-		t.Fatalf("actions backup=%d restore=%d imported=%d exported=%d folder=%d races=%d quit=%d pedigree=%d flyer=%d help=%d github=%d about=%d", backup, restore, imported, exported, folder, races, quit, pedigree, flyer, help, github, about)
+	helpMenu := menu.Items[4]
+	if len(helpMenu.Items) != 3 || !helpMenu.Items[1].IsSeparator {
+		t.Fatalf("help menu = %+v, want help, separator, about", helpMenu.Items)
+	}
+	for _, item := range helpMenu.Items {
+		if item.Label == "GitHub" {
+			t.Fatalf("GitHub entry must be removed: %+v", helpMenu.Items)
+		}
+	}
+	helpMenu.Items[0].Action()
+	helpMenu.Items[2].Action()
+	if backup != 1 || restore != 1 || imported != 1 || exported != 1 || folder != 1 || races != 1 || quit != 1 || pedigree != 1 || flyer != 1 || help != 1 || about != 1 {
+		t.Fatalf("actions backup=%d restore=%d imported=%d exported=%d folder=%d races=%d quit=%d pedigree=%d flyer=%d help=%d about=%d", backup, restore, imported, exported, folder, races, quit, pedigree, flyer, help, about)
 	}
 }
 
-// The About/Help group opens the help text and the repository link through
-// the platform seam; a failed open is reported, not swallowed.
-func TestHelpAndGitHubActions(t *testing.T) {
+// The data folder uses the platform seam; a failed open is reported, not
+// swallowed. The About box centres the application name as a repository link
+// and shows the licence, while Help carries the complete user reference.
+func TestHelpAndAboutContent(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
 	original := openExternal
 	t.Cleanup(func() { openExternal = original })
 	var opened string
 	openExternal = func(target string) error { opened = target; return nil }
-	openGitHub(w, cat)
-	if opened != githubURL {
-		t.Fatalf("opened %q, want %q", opened, githubURL)
+	openDataFolder(w, cat)
+	if opened == "" {
+		t.Fatal("data folder was not opened")
 	}
 	openExternal = func(string) error { return errors.New("no browser") }
-	openGitHub(w, cat)
+	openDataFolder(w, cat)
+
+	content := aboutContent(cat)
+	link := findHyperlink(content)
+	if link == nil || link.Text != cat.T("app.name") || link.URL == nil || link.URL.String() != githubURL {
+		t.Fatalf("about link = %+v, want %s -> %s", link, cat.T("app.name"), githubURL)
+	}
+	labels := collectLabelTexts(content)
+	if !labels[cat.T("menu.about.text")] || !labels[cat.T("menu.about.license")] {
+		t.Fatalf("about labels = %v", labels)
+	}
+	help := cat.T("menu.help.text")
+	for _, want := range []string{"ColumGoData", "Pai e Mãe", "Árvore", "Carregar", "Documentos > Panfleto", "Restaurar cópia", "Contactos"} {
+		if !strings.Contains(help, want) {
+			t.Fatalf("help missing %q", want)
+		}
+	}
+	en := i18n.New("en")
+	if !strings.Contains(en.T("menu.help.text"), "ColumGoData") || en.T("menu.about.license") == "" {
+		t.Fatal("English help/about content is incomplete")
+	}
+}
+
+func findHyperlink(obj fyne.CanvasObject) *widget.Hyperlink {
+	if link, ok := obj.(*widget.Hyperlink); ok {
+		return link
+	}
+	if box, ok := obj.(*fyne.Container); ok {
+		for _, child := range box.Objects {
+			if link := findHyperlink(child); link != nil {
+				return link
+			}
+		}
+	}
+	return nil
+}
+
+func collectLabelTexts(obj fyne.CanvasObject) map[string]bool {
+	out := map[string]bool{}
+	if label, ok := obj.(*widget.Label); ok {
+		out[label.Text] = true
+	}
+	if box, ok := obj.(*fyne.Container); ok {
+		for _, child := range box.Objects {
+			for text := range collectLabelTexts(child) {
+				out[text] = true
+			}
+		}
+	}
+	return out
 }
 
 func tabTexts(tabs *container.AppTabs) []string {

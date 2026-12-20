@@ -7,13 +7,13 @@ import (
 	"io"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/nasp2000/columgo/internal/i18n"
@@ -26,6 +26,9 @@ import (
 // A nil callback means the entry is not offered, so no menu item is ever dead.
 type PigeonActions struct {
 	ShowTree func(ring string)
+	// Changed runs after a bird mutation so the other tabs reload their bird
+	// lists and the tree reloads from the stored parent links.
+	Changed func()
 }
 
 // PigeonsView lists, filters, adds and edits the stored birds. The table is
@@ -38,8 +41,8 @@ type PigeonsView struct {
 	Name    *widget.Entry
 	Sex     *widget.Select
 	Loft    *widget.Select
-	Sire    *widget.Select
-	Dam     *widget.Select
+	Sire    *widget.SelectEntry
+	Dam     *widget.SelectEntry
 	Birth   *widget.Entry
 	Colour  *widget.Entry
 	Pattern *widget.Entry
@@ -60,7 +63,6 @@ type PigeonsView struct {
 	editing     string
 	editingBird store.Pigeon
 	seq         uint64
-	parentIDs   []string
 	pendingLoft string
 	boot        <-chan struct{}
 
@@ -121,8 +123,10 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 	}, func(string) {})
 	v.Sex.SetSelectedIndex(0)
 	v.Loft = widget.NewSelect([]string{}, func(string) {})
-	v.Sire = widget.NewSelect([]string{}, func(string) {})
-	v.Dam = widget.NewSelect([]string{}, func(string) {})
+	v.Sire = widget.NewSelectEntry([]string{})
+	v.Sire.SetPlaceHolder(cat.T("pigeons.parent.hint"))
+	v.Dam = widget.NewSelectEntry([]string{})
+	v.Dam.SetPlaceHolder(cat.T("pigeons.parent.hint"))
 	v.Birth = widget.NewEntry()
 	v.Birth.SetPlaceHolder(cat.T("pigeons.field.birth"))
 	v.Colour = widget.NewEntry()
@@ -277,32 +281,7 @@ func (v *PigeonsView) apply(rows, parents []store.Pigeon, lofts []store.Loft) {
 // autoColumnWidths sizes columns to content (header + cells) so long names are
 // readable while keeping horizontal scroll for wide tables.
 func (v *PigeonsView) autoColumnWidths() {
-	widths := []float32{120, 100, 110, 60, 50, 90}
-	measure := func(s string, bold bool) float32 {
-		return fyne.MeasureText(s, theme.TextSize(), fyne.TextStyle{Bold: bold}).Width + 18
-	}
-	for col, h := range v.header {
-		if col >= len(widths) {
-			break
-		}
-		if w := measure(h, true); w > widths[col] {
-			widths[col] = w
-		}
-	}
-	for row := range v.rows {
-		for col := range widths {
-			if w := measure(v.cell(row, col), false); w > widths[col] {
-				widths[col] = w
-			}
-		}
-	}
-	max := []float32{360, 280, 340, 140, 100, 280}
-	for col, w := range widths {
-		if w > max[col] {
-			w = max[col]
-		}
-		v.Table.SetColumnWidth(col, w)
-	}
+	fitColumns(v.Table, v.header, len(v.rows), v.cell)
 }
 
 // newLoft adds a loft/owner directly from the pigeon form, so a bird from
@@ -338,49 +317,59 @@ func (v *PigeonsView) newLoft() {
 	d.Show()
 }
 
-// refreshParentOptions fills both parent selectors with every stored bird
-// except the one being edited. The selected parents survive a table refresh.
+// refreshParentOptions fills both parent dropdowns with every stored bird
+// except the one being edited. The field stays editable so a parent that is
+// not in the loft can be typed by name; its text survives a table refresh.
 func (v *PigeonsView) refreshParentOptions() {
-	sire, dam := v.parentID(v.Sire), v.parentID(v.Dam)
-	ids := []string{""}
 	labels := []string{v.cat.T("pigeons.parent.none")}
 	for _, bird := range v.parents {
 		if bird.ID == v.editing {
 			continue
 		}
-		ids = append(ids, bird.ID)
 		labels = append(labels, service.PigeonLabel(bird))
 	}
-	v.parentIDs = ids
-	for _, sel := range []*widget.Select{v.Sire, v.Dam} {
-		sel.Options = labels
+	for _, sel := range []*widget.SelectEntry{v.Sire, v.Dam} {
+		sel.SetOptions(labels)
 		sel.Refresh()
 	}
-	v.selectParent(v.Sire, sire)
-	v.selectParent(v.Dam, dam)
 }
 
-func (v *PigeonsView) parentID(sel *widget.Select) string {
+// resolveParent turns the field text into either a linked bird ID or free
+// text for a parent that is not stored as a bird.
+func (v *PigeonsView) resolveParent(sel *widget.SelectEntry) (id, origin string) {
 	if sel == nil {
-		return ""
+		return "", ""
 	}
-	index := sel.SelectedIndex()
-	if index <= 0 || index >= len(v.parentIDs) {
-		return ""
+	text := strings.TrimSpace(sel.Text)
+	if text == "" || text == v.cat.T("pigeons.parent.none") {
+		return "", ""
 	}
-	return v.parentIDs[index]
-}
-
-func (v *PigeonsView) selectParent(sel *widget.Select, id string) {
-	for i, candidate := range v.parentIDs {
-		if candidate == id {
-			sel.SetSelectedIndex(i)
-			return
+	for _, bird := range v.parents {
+		if bird.ID == v.editing {
+			continue
+		}
+		if text == service.PigeonLabel(bird) || strings.EqualFold(text, bird.Ring) {
+			return bird.ID, ""
 		}
 	}
-	if len(v.parentIDs) > 0 {
-		sel.SetSelectedIndex(0)
+	return "", text
+}
+
+func (v *PigeonsView) parentID(sel *widget.SelectEntry) string {
+	id, _ := v.resolveParent(sel)
+	return id
+}
+
+func (v *PigeonsView) setParent(sel *widget.SelectEntry, id, origin string) {
+	if id != "" {
+		for _, bird := range v.parents {
+			if bird.ID == id {
+				sel.SetText(service.PigeonLabel(bird))
+				return
+			}
+		}
 	}
+	sel.SetText(origin)
 }
 
 // reload queries the store off the window goroutine and refreshes the table
@@ -417,8 +406,8 @@ func (v *PigeonsView) startNew() {
 	v.editing = ""
 	v.editingBird = store.Pigeon{}
 	v.refreshParentOptions()
-	v.selectParent(v.Sire, "")
-	v.selectParent(v.Dam, "")
+	v.setParent(v.Sire, "", "")
+	v.setParent(v.Dam, "", "")
 	v.Message.SetText("")
 	v.Ring.Refresh()
 	if canvas := fyne.CurrentApp().Driver().CanvasForObject(v.Ring); canvas != nil {
@@ -445,8 +434,8 @@ func (v *PigeonsView) editRow(row int) {
 	v.selected = bird.ID
 	v.editing = bird.ID
 	v.refreshParentOptions()
-	v.selectParent(v.Sire, bird.SireID)
-	v.selectParent(v.Dam, bird.DamID)
+	v.setParent(v.Sire, bird.SireID, bird.SireOrigin)
+	v.setParent(v.Dam, bird.DamID, bird.DamOrigin)
 	v.Message.SetText("")
 }
 
@@ -483,9 +472,12 @@ func (v *PigeonsView) setLoft(id string) {
 }
 
 func (v *PigeonsView) input() store.PigeonInput {
+	sireID, sireOrigin := v.resolveParent(v.Sire)
+	damID, damOrigin := v.resolveParent(v.Dam)
 	in := store.PigeonInput{
 		Ring: v.Ring.Text, Name: v.Name.Text, Sex: v.sexCode(),
-		SireID: v.parentID(v.Sire), DamID: v.parentID(v.Dam),
+		SireID: sireID, SireOrigin: sireOrigin,
+		DamID: damID, DamOrigin: damOrigin,
 		BirthDate: v.Birth.Text, Colour: v.Colour.Text, Pattern: v.Pattern.Text,
 		Strain: v.Strain.Text, Notes: v.Notes.Text,
 	}
@@ -522,7 +514,9 @@ func (v *PigeonsView) save() <-chan struct{} {
 				bird.Name = in.Name
 				bird.Sex = in.Sex
 				bird.SireID = in.SireID
+				bird.SireOrigin = in.SireOrigin
 				bird.DamID = in.DamID
+				bird.DamOrigin = in.DamOrigin
 				bird.BirthDate = in.BirthDate
 				bird.Colour = in.Colour
 				bird.Pattern = in.Pattern
@@ -558,11 +552,18 @@ func (v *PigeonsView) save() <-chan struct{} {
 				v.apply(rows, parents, lofts)
 				v.startNew()
 				v.Message.SetText(v.cat.Tf("pigeons.saved", saved.Ring))
+				v.notifyChanged()
 			}
 			close(done)
 		})
 	}()
 	return done
+}
+
+func (v *PigeonsView) notifyChanged() {
+	if v.actions.Changed != nil {
+		v.actions.Changed()
+	}
 }
 
 // archiveRow keeps the bird and its history but marks it archived.
@@ -588,6 +589,7 @@ func (v *PigeonsView) archiveRow(row int) <-chan struct{} {
 			} else {
 				v.apply(rows, parents, lofts)
 				v.Message.SetText(v.cat.Tf("pigeons.archived", ring))
+				v.notifyChanged()
 			}
 			close(done)
 		})
@@ -671,6 +673,7 @@ func (v *PigeonsView) deletePigeon(id, ring string) <-chan struct{} {
 					v.selected = ""
 				}
 				v.Message.SetText(v.cat.Tf("pigeons.deleted", ring))
+				v.notifyChanged()
 			}
 			close(done)
 		})
@@ -766,6 +769,7 @@ func (v *PigeonsView) clearPigeons(count int) <-chan struct{} {
 				v.apply(rows, parents, lofts)
 				v.startNew()
 				v.Message.SetText(v.cat.Tf("pigeons.cleared", count))
+				v.notifyChanged()
 			}
 			close(done)
 		})
@@ -809,7 +813,7 @@ func (v *PigeonsView) choosePhoto(ring string) {
 		v.photoPicker(ring)
 		return
 	}
-	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+	open := dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 		if err != nil || reader == nil {
 			return
 		}
@@ -821,7 +825,9 @@ func (v *PigeonsView) choosePhoto(ring string) {
 			return
 		}
 		v.importPhoto(ring, path, data)
-	}, v.w).Show()
+	}, v.w)
+	resizeFileDialog(open)
+	open.Show()
 }
 
 func (v *PigeonsView) importPhoto(ring, path string, data []byte) <-chan photoOutcome {
@@ -837,6 +843,7 @@ func (v *PigeonsView) importPhoto(ring, path string, data []byte) <-chan photoOu
 				v.Message.SetText(v.cat.Tf("pigeons.photo.imported",
 					outcome.imported.Attachment.OriginalName, outcome.imported.Width,
 					outcome.imported.Height))
+				v.notifyChanged()
 			}
 			done <- outcome
 			close(done)

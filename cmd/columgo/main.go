@@ -56,6 +56,12 @@ func applyTheme(a fyne.App, prefs fyne.Preferences) {
 }
 
 func main() {
+	var setupErr error
+	if dir, err := platform.DataDir(); err != nil {
+		setupErr = err
+	} else if err := platform.RedirectUserDirs(dir); err != nil {
+		setupErr = err
+	}
 	a := app.NewWithID("io.github.nasp2000.columgo")
 	if icon, err := assets.Icon(); err == nil {
 		a.SetIcon(fyne.NewStaticResource("columgo.png", icon))
@@ -70,6 +76,9 @@ func main() {
 	w.CenterOnScreen()
 
 	dbPath, err := service.DatabasePath()
+	if err == nil {
+		err = setupErr
+	}
 	if err != nil {
 		dialog.ShowError(err, w)
 	}
@@ -114,7 +123,6 @@ func main() {
 			Pedigree:    func() { openDocumentWindow(a, cat, dbPath, documentPedigree) },
 			Flyer:       func() { openDocumentWindow(a, cat, dbPath, documentFlyer) },
 			Help:        func() { showHelp(w, cat) },
-			GitHub:      func() { openGitHub(w, cat) },
 			About:       func() { showAbout(w, cat) },
 			Quit:        func() { a.Quit() },
 		}, state.simple)
@@ -139,7 +147,6 @@ type menuActions struct {
 	Pedigree    func()
 	Flyer       func()
 	Help        func()
-	GitHub      func()
 	About       func()
 	Quit        func()
 }
@@ -151,7 +158,7 @@ func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions, simple bool) {
 		nav.ActionImportCSV: a.Import, nav.ActionExportCSV: a.Export,
 		nav.ActionDataFolder: a.DataFolder,
 		nav.ActionPedigree:   a.Pedigree, nav.ActionFlyer: a.Flyer,
-		nav.ActionHelp: a.Help, nav.ActionGitHub: a.GitHub, nav.ActionAbout: a.About,
+		nav.ActionHelp: a.Help, nav.ActionAbout: a.About,
 	}
 	checked := map[nav.Action]bool{
 		nav.ActionViewRaces: a.ShowRaces,
@@ -213,6 +220,12 @@ const (
 	documentFlyer    = "flyer"
 )
 
+// resizeFileDialog gives every open/save picker the same large, readable
+// workspace independent of the parent window size.
+func resizeFileDialog(d *dialog.FileDialog) {
+	d.Resize(fyne.NewSize(920, 620))
+}
+
 // openDocumentWindow shows the pedigree or flyer in its own window, so the
 // document generators live in a menu instead of taking permanent tab space.
 func openDocumentWindow(a fyne.App, cat *i18n.Catalog, dbPath, kind string) fyne.Window {
@@ -221,7 +234,7 @@ func openDocumentWindow(a fyne.App, cat *i18n.Catalog, dbPath, kind string) fyne
 		title = cat.T("menu.documents.flyer")
 	}
 	win := documentWindow(a, title)
-	win.Resize(fyne.NewSize(760, 560))
+	win.Resize(fyne.NewSize(820, 620))
 	if kind == documentFlyer {
 		win.SetContent(flyerTab(win, cat, dbPath).Content)
 	} else {
@@ -232,17 +245,39 @@ func openDocumentWindow(a fyne.App, cat *i18n.Catalog, dbPath, kind string) fyne
 }
 
 func showHelp(w fyne.Window, cat *i18n.Catalog) {
-	dialogLines(w, cat, cat.T("menu.help.title"), cat.T("menu.help.text"), true)
+	dialogLines(w, cat, cat.T("menu.help.title"), cat.T("menu.help.text"))
+}
+
+// aboutContent keeps the About dialog centred and readable: the application
+// name is the repository link, followed by a short description and licence.
+func aboutContent(cat *i18n.Catalog) fyne.CanvasObject {
+	target, _ := url.Parse(githubURL)
+	name := widget.NewHyperlink(cat.T("app.name"), target)
+	name.TextStyle = fyne.TextStyle{Bold: true}
+	description := widget.NewLabel(cat.T("menu.about.text"))
+	description.Alignment = fyne.TextAlignCenter
+	description.Wrapping = fyne.TextWrapWord
+	license := widget.NewLabel(cat.T("menu.about.license"))
+	license.Alignment = fyne.TextAlignCenter
+	box := container.NewVBox(
+		container.NewCenter(name),
+		container.NewCenter(description),
+		widget.NewSeparator(),
+		container.NewCenter(license),
+	)
+	return container.NewPadded(box)
 }
 
 func showAbout(w fyne.Window, cat *i18n.Catalog) {
-	dialogLines(w, cat, cat.T("menu.about"), cat.T("menu.about.text"), true)
+	box := container.NewVBox(aboutContent(cat))
+	d := dialog.NewCustom(cat.T("menu.about"), cat.T("common.close"), box, w)
+	d.Resize(fyne.NewSize(520, 300))
+	d.Show()
 }
 
 // dialogLines renders one labelled line per fact so long help text follows
-// the theme and never collapses into an unreadable paragraph. The repository
-// link is a real hyperlink, not text to copy by hand.
-func dialogLines(w fyne.Window, cat *i18n.Catalog, title, body string, link bool) {
+// the theme and never collapses into an unreadable paragraph.
+func dialogLines(w fyne.Window, cat *i18n.Catalog, title, body string) {
 	box := container.NewVBox()
 	for _, line := range strings.Split(body, "\n") {
 		line = strings.TrimSpace(line)
@@ -254,15 +289,10 @@ func dialogLines(w fyne.Window, cat *i18n.Catalog, title, body string, link bool
 		label.Wrapping = fyne.TextWrapWord
 		box.Add(label)
 	}
-	if link {
-		if target, err := url.Parse(githubURL); err == nil {
-			box.Add(widget.NewHyperlink(githubURL, target))
-		}
-	}
 	scroll := container.NewVScroll(box)
-	scroll.SetMinSize(fyne.NewSize(560, 300))
+	scroll.SetMinSize(fyne.NewSize(620, 360))
 	d := dialog.NewCustom(title, cat.T("common.close"), scroll, w)
-	d.Resize(fyne.NewSize(640, 440))
+	d.Resize(fyne.NewSize(700, 520))
 	d.Show()
 }
 
@@ -271,7 +301,7 @@ const maxPigeonCSVBytes = 4 << 20
 // importPigeonsAction reads the CSV in the window goroutine, applies it off
 // the UI goroutine and reloads every view when rows were written.
 func importPigeonsAction(w fyne.Window, cat *i18n.Catalog, dbPath string, reload func()) {
-	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+	open := dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 		if err != nil {
 			dialog.ShowError(err, w)
 			return
@@ -301,7 +331,9 @@ func importPigeonsAction(w fyne.Window, cat *i18n.Catalog, dbPath string, reload
 					cat.Tf("menu.data.import.done", result.Created, result.Updated, result.MissingParents), w)
 			})
 		}()
-	}, w).Show()
+	}, w)
+	resizeFileDialog(open)
+	open.Show()
 }
 
 // exportPigeonsAction writes the catalogue through the same save dialog used
@@ -337,7 +369,7 @@ func exportPigeonsAction(w fyne.Window, cat *i18n.Catalog, dbPath string) {
 	}, w)
 	save.SetTitleText(cat.T("menu.data.export"))
 	save.SetFileName(cat.Tf("menu.data.export.name", time.Now().Format("20060102-150405")))
-	save.Resize(fyne.NewSize(760, 520))
+	resizeFileDialog(save)
 	save.Show()
 }
 
@@ -348,12 +380,6 @@ func openDataFolder(w fyne.Window, cat *i18n.Catalog) {
 	}
 	if err != nil {
 		dialog.ShowError(errors.New(cat.Tf("menu.data.folder.failed", err)), w)
-	}
-}
-
-func openGitHub(w fyne.Window, cat *i18n.Catalog) {
-	if err := openExternal(githubURL); err != nil {
-		dialog.ShowError(errors.New(cat.Tf("menu.help.github.failed", err)), w)
 	}
 }
 
@@ -388,7 +414,7 @@ func backupAction(w fyne.Window, cat *i18n.Catalog, dbPath string) {
 	}, w)
 	save.SetTitleText(cat.T("menu.file.backup"))
 	save.SetFileName(cat.Tf("menu.file.backup.name", time.Now().Format("20060102-150405")))
-	save.Resize(fyne.NewSize(760, 520))
+	resizeFileDialog(save)
 	save.Show()
 }
 
@@ -433,12 +459,26 @@ func restoreAction(w fyne.Window, cat *i18n.Catalog, dbPath string, reload func(
 		confirm.Show()
 	}, w)
 	open.SetTitleText(cat.T("menu.file.restore"))
-	open.Resize(fyne.NewSize(760, 520))
+	resizeFileDialog(open)
 	open.Show()
 }
 
 // shell builds the whole window for the current language. The races tab is
 // optional because the View menu can hide it. Simple mode hides advanced tabs.
+// refreshPigeonViews reloads the views that borrow the bird catalogue after a
+// bird is added, edited, archived, deleted or photographed.
+func refreshPigeonViews(dashboard *DashboardView, breeding *BreedingView, tree *FamilyTreeView) {
+	if dashboard != nil {
+		dashboard.refresh()
+	}
+	if breeding != nil {
+		breeding.refresh()
+	}
+	if tree != nil {
+		tree.refreshSubjects()
+	}
+}
+
 func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), showRaces bool, simple bool) (*container.AppTabs, []string, <-chan struct{}) {
 	var tabs *container.AppTabs
 	var dashboardItem, pigeonsItem, breedingItem, racesItem, contactsItem, treeItem *container.TabItem
@@ -446,8 +486,12 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 	// Simple mode never builds the hidden advanced tabs: building them used to
 	// load their tables and photos at startup even when the user could not see
 	// them, which matters on machines with little RAM.
-	actions := PigeonActions{}
 	var tree *FamilyTreeView
+	var breeding *BreedingView
+	var dashboard *DashboardView
+	actions := PigeonActions{Changed: func() {
+		refreshPigeonViews(dashboard, breeding, tree)
+	}}
 	if !simple {
 		tree = familyTreeTab(w, cat, dbPath)
 		treeItem = container.NewTabItemWithIcon(cat.T("nav.family.tree"), theme.GridIcon(), tree.Content)
@@ -459,13 +503,12 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 		}
 	}
 	pigeons := pigeonsTab(w, cat, dbPath, actions)
-	var breeding *BreedingView
 	if !simple {
 		breeding = breedingTab(w, cat, dbPath)
 		breedingItem = container.NewTabItemWithIcon(cat.T("nav.breeding"), theme.ContentAddIcon(), breeding.Content)
 	}
 	contacts := contactsTab(w, cat, dbPath)
-	dashboard := dashboardTab(cat, dbPath, DashboardActions{
+	dashboard = dashboardTab(cat, dbPath, DashboardActions{
 		Pigeons: func() {
 			if tabs != nil {
 				tabs.Select(pigeonsItem)
@@ -593,7 +636,9 @@ func themeSelect(a fyne.App, cat *i18n.Catalog) *widget.Select {
 
 // pdfPath renders one pedigree from stored data in the caller's goroutine.
 func pdfPath(cat *i18n.Catalog, dbPath, ring string, generations int) (string, error) {
-	input, err := service.PedigreeData(dbPath, ring, cat.T("pedigree.title"), generations)
+	input, err := service.PedigreeDataWithLabels(dbPath, ring, cat.T("pedigree.title"), generations, service.PedigreeLabels{
+		Owner: cat.T("pigeons.loft.owner"), Loft: cat.T("pigeons.field.loft"),
+	})
 	if err != nil {
 		return "", err
 	}

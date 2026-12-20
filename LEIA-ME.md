@@ -14,24 +14,12 @@ Para usar a linha de comandos, abra uma consola na pasta do pacote e execute
 
 ## Diretório de dados
 
-O ficheiro vazio `columgo.portable` já vem no pacote, ao lado dos executáveis.
-Por isso os dados são criados na primeira utilização em `ColumGoData/` dentro
-dessa mesma pasta, sem qualquer configuração. Aí aparecem `database/` (SQLite),
-`media/`, `exports/`, `backups/` e `logs/`. O pacote e os dados viajam juntos.
-
-Se retirar o ficheiro `columgo.portable`, a aplicação passa a usar o diretório
-por utilizador: `%LOCALAPPDATA%\ColumGo` no Windows ou
-`$XDG_DATA_HOME/columgo` (por omissão `~/.local/share/columgo`) no Linux.
-Volte a colocar o ficheiro ao lado do executável para recuperar o modo portátil.
-Feche sempre a aplicação antes de copiar a base de dados.
-
-## Modo portátil
-
-Não é preciso criar nem editar nada: basta manter `columgo.portable` ao lado do
-executável. A pasta `ColumGoData/` é criada no primeiro arranque e é o único
-sítio onde a cópia portátil escreve. Para transportar tudo, copie a pasta com a
-aplicação fechada. Para voltar ao modo por utilizador, retire o ficheiro
-marcador.
+Os dados e as definições ficam sempre em `ColumGoData/`, dentro da mesma pasta
+do executável, sem qualquer configuração: `database/` (SQLite), `media/`,
+`exports/`, `backups/` e `logs/`. Também as preferências da janela (idioma, tema
+e modo simples) ficam aí; nada é escrito nas pastas de dados do utilizador do
+sistema. O pacote e os dados viajam juntos. Feche sempre a aplicação antes de
+copiar a base de dados.
 
 ## Backup e restauro
 

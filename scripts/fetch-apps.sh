@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 #
 # Download the artefacts of the latest green CI run into the applications
-# folder. Both platforms publish a fixed-manifest portable zip with the marker
-# already inside; it is extracted and verified before anything is installed.
+# folder. Both platforms publish a fixed-manifest portable zip with the
+# executables; it is extracted and verified before anything is installed.
 # Usage: scripts/fetch-apps.sh [run-id]
 set -euo pipefail
 

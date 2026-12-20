@@ -133,7 +133,10 @@ func (s *Server) registerTools() {
 		},
 		{
 			ToolDocumentFlyer, s.cat.T("mcp.tool.document.flyer"),
-			objectSchema(map[string]string{"ring": "string", "template": "string"}, "ring"),
+			objectSchema(map[string]string{
+				"ring": "string", "template": "string",
+				"generations": "integer", "contacts": "array",
+			}, "ring"),
 			s.toolDocumentFlyer,
 		},
 		{
@@ -273,7 +276,8 @@ func contactInput(args map[string]any) store.ContactInput {
 func pigeonProps() map[string]string {
 	return map[string]string{
 		"ring": "string", "name": "string", "sex": "string", "loft_id": "string",
-		"sire_id": "string", "dam_id": "string", "birth_date": "string",
+		"sire_id": "string", "dam_id": "string",
+		"sire_origin": "string", "dam_origin": "string", "birth_date": "string",
 		"colour": "string", "pattern": "string", "strain": "string", "notes": "string",
 	}
 }
@@ -290,6 +294,7 @@ func pigeonInput(args map[string]any) store.PigeonInput {
 		LoftID: argString(args, "loft_id"), Ring: argString(args, "ring"),
 		Name: argString(args, "name"), Sex: argString(args, "sex"),
 		SireID: argString(args, "sire_id"), DamID: argString(args, "dam_id"),
+		SireOrigin: argString(args, "sire_origin"), DamOrigin: argString(args, "dam_origin"),
 		BirthDate: argString(args, "birth_date"), Colour: argString(args, "colour"),
 		Pattern: argString(args, "pattern"), Strain: argString(args, "strain"),
 		Notes: argString(args, "notes"),
@@ -376,6 +381,30 @@ func (s *Server) toolPigeonsUpdate(_ context.Context, raw json.RawMessage) (any,
 	bird.Name, bird.Sex = in.Name, in.Sex
 	bird.BirthDate, bird.Colour = in.BirthDate, in.Colour
 	bird.Pattern, bird.Strain, bird.Notes = in.Pattern, in.Strain, in.Notes
+	if _, ok := args["sire_id"]; ok {
+		bird.SireID = in.SireID
+		if bird.SireID != "" {
+			bird.SireOrigin = ""
+		}
+	}
+	if _, ok := args["sire_origin"]; ok {
+		bird.SireOrigin = in.SireOrigin
+		if bird.SireOrigin != "" {
+			bird.SireID = ""
+		}
+	}
+	if _, ok := args["dam_id"]; ok {
+		bird.DamID = in.DamID
+		if bird.DamID != "" {
+			bird.DamOrigin = ""
+		}
+	}
+	if _, ok := args["dam_origin"]; ok {
+		bird.DamOrigin = in.DamOrigin
+		if bird.DamOrigin != "" {
+			bird.DamID = ""
+		}
+	}
 	saved, err := service.UpdatePigeon(s.dbPath, *bird)
 	if err != nil {
 		return nil, err
@@ -648,9 +677,11 @@ func (s *Server) toolDocumentsList(_ context.Context, raw json.RawMessage) (any,
 
 func (s *Server) toolDocumentPedigree(_ context.Context, raw json.RawMessage) (any, error) {
 	args := argsOf(raw)
-	result, err := service.PedigreeDocument(s.dbPath, argString(args, "ring"),
+	result, err := service.PedigreeDocumentWithLabels(s.dbPath, argString(args, "ring"),
 		argString(args, "template"), strings.ToUpper(s.cat.T("pedigree.title")),
-		argInt(args, "generations"))
+		argInt(args, "generations"), service.PedigreeLabels{
+			Owner: s.cat.T("pigeons.loft.owner"), Loft: s.cat.T("pigeons.field.loft"),
+		})
 	if err != nil {
 		return nil, err
 	}
@@ -661,9 +692,10 @@ func (s *Server) toolDocumentFlyer(_ context.Context, raw json.RawMessage) (any,
 	args := argsOf(raw)
 	labels := service.FlyerLabels{
 		Title: s.cat.T("flyer.title"), Contacts: s.cat.T("flyer.contacts"),
+		Owner: s.cat.T("pigeons.loft.owner"), Loft: s.cat.T("pigeons.field.loft"),
 	}
-	result, err := service.FlyerDocument(s.dbPath, argString(args, "ring"),
-		argString(args, "template"), labels)
+	result, err := service.FlyerDocumentWithOptions(s.dbPath, argString(args, "ring"),
+		argString(args, "template"), labels, argInt(args, "generations"), argStrings(args, "contacts"))
 	if err != nil {
 		return nil, err
 	}

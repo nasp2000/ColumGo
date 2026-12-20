@@ -243,7 +243,7 @@ func (v *PedigreeView) choosePhoto() {
 		dialog.ShowInformation(v.cat.T("pedigree.title"), v.cat.T("pedigree.photo.required"), v.w)
 		return
 	}
-	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+	open := dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 		if err != nil || reader == nil {
 			return
 		}
@@ -257,7 +257,9 @@ func (v *PedigreeView) choosePhoto() {
 			return
 		}
 		v.importPhoto(path, data)
-	}, v.w).Show()
+	}, v.w)
+	resizeFileDialog(open)
+	open.Show()
 }
 
 // importPhoto resizes and stores a photo for the selected ring off the window

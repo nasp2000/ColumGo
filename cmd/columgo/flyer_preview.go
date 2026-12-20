@@ -21,8 +21,8 @@ const flyerPreviewScale = 2.0
 
 // flyerPreviewImage renders the same A4 layout model used for the PDF without
 // parsing the PDF back, so the preview cannot drift from the printed sheet.
-func flyerPreviewImage(dbPath, ring string, generations int, labels service.FlyerLabels) (*image.RGBA, error) {
-	input, err := service.FlyerDataWithOptions(dbPath, ring, "flyer-a4", labels, generations, nil)
+func flyerPreviewImage(dbPath, ring string, generations int, contactLines []string, labels service.FlyerLabels) (*image.RGBA, error) {
+	input, err := service.FlyerDataWithOptions(dbPath, ring, "flyer-a4", labels, generations, contactLines)
 	if err != nil {
 		return nil, err
 	}

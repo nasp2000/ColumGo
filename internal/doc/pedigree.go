@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	"strings"
 	"time"
 )
 
@@ -37,6 +38,7 @@ type PedigreeInput struct {
 	Generated    time.Time
 	COI          float64 // 0..1, zero when not computed
 	Completeness float64 // 0..1, zero when not computed
+	FooterInfo   []string
 }
 
 // Style is the printable configuration loaded from a template.
@@ -300,13 +302,27 @@ func Pedigree(in PedigreeInput) *Document {
 		placeTree(d, in.Tree, 0, 0, s, area, line)
 	}
 
-	// Footer: contacts, date, coefficient.
+	// Footer: owner/loft, contacts, date, coefficient.
 	fy := area.Y + area.H + 4
 	var contactLines []TextLine
-	for _, c := range in.Contacts {
-		contactLines = append(contactLines, TextLine{Text: c, Font: Sans, Size: s.FooterSize, Color: s.Muted})
+	for _, line := range in.FooterInfo {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		contactLines = append(contactLines, TextLine{
+			Text: line, Font: SansBold, Size: s.FooterSize, Color: s.Text,
+			Space: 0.4,
+		})
 	}
-	if s.ShowContacts && len(contactLines) > 0 {
+	if s.ShowContacts {
+		for _, c := range in.Contacts {
+			contactLines = append(contactLines, TextLine{
+				Text: c, Font: Sans, Size: s.FooterSize, Color: s.Muted,
+			})
+		}
+	}
+	if len(contactLines) > 0 {
 		d.Add(Text{X: sheet.X, Y: fy, W: sheet.W * 0.6, H: footerH - 4, Lines: contactLines})
 	}
 

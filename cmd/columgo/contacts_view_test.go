@@ -32,7 +32,7 @@ func TestContactsViewTypical(t *testing.T) {
 	if n, cols := v.Table.Length(); n != 2 || cols != 7 {
 		t.Fatalf("table = %dx%d, want 2x7", n, cols)
 	}
-	label := widget.NewLabel("")
+	label := &contactCell{}
 	v.Table.UpdateCell(widget.TableCellID{Row: 1, Col: 0}, label)
 	if label.Text != rows[0].Name {
 		t.Fatalf("seeded row = %q, want %q", label.Text, rows[0].Name)
@@ -198,7 +198,7 @@ func TestContactsViewPhoto(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].PhotoID == "" {
 		t.Fatalf("contacts after photo = %+v, %v", rows, err)
 	}
-	label := widget.NewLabel("")
+	label := &contactCell{}
 	v.Table.UpdateCell(widget.TableCellID{Row: 1, Col: 6}, label)
 	if label.Text != "✓" {
 		t.Fatalf("photo cell = %q, want a check mark", label.Text)
@@ -222,6 +222,50 @@ func TestContactsViewPhoto(t *testing.T) {
 	rows, err = service.Contacts(db)
 	if err != nil || len(rows) != 1 || rows[0].PhotoID == "" {
 		t.Fatalf("invalid import lost the stored photo: %+v, %v", rows, err)
+	}
+}
+
+// Typical case: the row context menu carries edit, photo and remove for the
+// clicked contact without selecting through the table first. Limit case: no
+// row yields no menu.
+func TestContactsContextMenu(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	db := seededDB(t)
+	v := contactsTab(test.NewWindow(nil), cat, db)
+	waitDone(t, v.boot)
+	if len(v.rows) == 0 {
+		t.Fatal("seeded contact missing")
+	}
+	contact := v.rows[0]
+	if items := v.menuFor(-1).Items; len(items) != 0 {
+		t.Fatalf("out-of-range menu = %+v", items)
+	}
+	items := v.menuFor(0).Items
+	if len(items) != 3 {
+		t.Fatalf("menu items = %d, want 3", len(items))
+	}
+	wantLabels := []string{cat.T("contacts.edit"), cat.T("contacts.photo.import"), cat.T("contacts.remove")}
+	for i, want := range wantLabels {
+		if items[i].Label != want {
+			t.Fatalf("item %d = %q, want %q", i, items[i].Label, want)
+		}
+	}
+	items[0].Action()
+	if v.editingID != contact.ID || v.Name.Text != contact.Name {
+		t.Fatalf("edit action = %q, %q", v.editingID, v.Name.Text)
+	}
+	gotPhoto := ""
+	v.photoPicker = func(contactID string) { gotPhoto = contactID }
+	items[1].Action()
+	if gotPhoto != contact.ID {
+		t.Fatalf("photo action = %q, want %q", gotPhoto, contact.ID)
+	}
+	asked := ""
+	v.confirmDelete = func(name string) bool { asked = name; return false }
+	items[2].Action()
+	if asked != contact.Name {
+		t.Fatalf("remove confirmation = %q, want %q", asked, contact.Name)
 	}
 }
 

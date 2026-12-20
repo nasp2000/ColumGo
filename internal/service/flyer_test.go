@@ -13,7 +13,7 @@ import (
 )
 
 func flyerLabels() FlyerLabels {
-	return FlyerLabels{Title: "PANFLETO", Contacts: "Contactos"}
+	return FlyerLabels{Title: "PANFLETO", Contacts: "Contactos", Owner: "Proprietário", Loft: "Pombal"}
 }
 
 // Typical case: the seeded bird supplies its ring, name, loft address and
@@ -30,11 +30,62 @@ func TestFlyerDataTypical(t *testing.T) {
 	if len(in.Details) == 0 || len(in.Contacts) == 0 {
 		t.Fatalf("details = %v, contacts = %v", in.Details, in.Contacts)
 	}
+	if !hasLine(in.FooterInfo, "Pombal: Pombal de Demonstração") {
+		t.Fatalf("footer info = %v", in.FooterInfo)
+	}
 	if in.Style.ContactSize >= in.Style.DetailSize {
 		t.Fatal("contact lines are not smaller than detail lines")
 	}
 	if in.Style.PhotoX >= in.Style.DetailX || in.Style.ContactY < in.Style.PhotoY {
 		t.Fatal("photo and contacts are not in opposite corners")
+	}
+}
+
+func hasLine(lines []string, want string) bool {
+	for _, line := range lines {
+		if line == want {
+			return true
+		}
+	}
+	return false
+}
+
+// Limit case: the loft owner plus owner-role contacts form one owner line and
+// duplicates are removed. An unknown loft id returns no lines.
+func TestOwnerNamesAndFooterLines(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "owners.sqlite")
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loft, err := s.CreateLoft(store.LoftInput{Name: "Norte", Owner: "Ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddContact(store.ContactInput{
+		Name: "ana", Entity: store.AttachmentLoft, EntityID: loft.ID, Role: "owner",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddContact(store.ContactInput{
+		Name: "Rui", Entity: store.AttachmentLoft, EntityID: loft.ID, Role: "proprietário",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	bird, err := s.CreatePigeon(store.PigeonInput{LoftID: loft.ID, Ring: "POR 24 7400001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := OwnerNames(s, loft.ID)
+	if len(names) != 2 || names[0] != "Ana" || names[1] != "Rui" {
+		t.Fatalf("owners = %v", names)
+	}
+	lines := LoftFooterLines(s, bird, "Proprietário", "Pombal")
+	if len(lines) != 2 || lines[0] != "Proprietário: Ana, Rui" || lines[1] != "Pombal: Norte" {
+		t.Fatalf("footer lines = %v", lines)
+	}
+	if got := OwnerNames(s, "missing"); len(got) != 0 {
+		t.Fatalf("unknown loft owners = %v", got)
 	}
 }
 

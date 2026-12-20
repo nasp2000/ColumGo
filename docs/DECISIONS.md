@@ -65,11 +65,11 @@ Pi over SSH.
 ## D9 — Portable by default
 
 Resources embedded, no installer, no registry, no service. Both published zips
-carry an empty `columgo.portable` marker beside the executables, so the first
-run creates `ColumGoData/` there and no setup step is needed. Without the
-marker the system data directory is used. The Debian arm64 package is a
-separate convenience for users who want desktop integration; the portable zip
-is the distribution with no installation at all.
+start with `ColumGoData/` beside the executables for data and preferences, with
+no marker and no setup step, so nothing is written to the user's app-data
+folders on any platform. The Debian arm64 package is a separate convenience
+for users who want desktop integration; the portable zip is the distribution
+with no installation at all.
 
 ## D10 — SQLite settings for safety
 

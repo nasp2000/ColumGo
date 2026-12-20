@@ -113,8 +113,10 @@ func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeV
 	sideTitle := widget.NewLabelWithStyle(cat.T("tree.list"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	side := container.NewBorder(container.NewVBox(sideTitle, v.Search), nil, nil, nil,
 		container.NewVScroll(v.Rows))
-	graphScroll := container.NewScroll(v.Graph)
-	right := container.NewVSplit(graphScroll, v.Tree)
+	moveHint := widget.NewLabelWithStyle(cat.T("tree.move.hint"), fyne.TextAlignCenter, fyne.TextStyle{Italic: true})
+	moveHint.Wrapping = fyne.TextWrapWord
+	graphBox := container.NewBorder(container.NewPadded(moveHint), nil, nil, nil, container.NewScroll(v.Graph))
+	right := container.NewVSplit(graphBox, v.Tree)
 	right.SetOffset(0.65)
 	body := container.NewHSplit(side, right)
 	body.SetOffset(0.24)
@@ -320,6 +322,8 @@ func (v *FamilyTreeView) loadTree(withPreview bool) <-chan struct{} {
 	labels := service.FlyerLabels{
 		Title:    v.cat.T("flyer.title"),
 		Contacts: v.cat.T("flyer.contacts"),
+		Owner:    v.cat.T("pigeons.loft.owner"),
+		Loft:     v.cat.T("pigeons.field.loft"),
 	}
 	go func() {
 		if previous != nil {
@@ -349,7 +353,7 @@ func (v *FamilyTreeView) loadTree(withPreview bool) <-chan struct{} {
 				if previewGens > 4 {
 					previewGens = 4
 				}
-				preview, previewErr = flyerPreviewImage(v.dbPath, ring, previewGens, labels)
+				preview, previewErr = flyerPreviewImage(v.dbPath, ring, previewGens, nil, labels)
 			}
 		}
 		fyne.Do(func() {

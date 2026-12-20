@@ -98,8 +98,8 @@ races and printable A4 documents. The application works offline and keeps
 its data in a local SQLite database.
 .SH FILES
 .TP
-.I ~/.local/share/ColumGo
-Default data directory when no portable marker is present.
+.I ColumGoData/
+Data and settings folder created beside the executable.
 .SH SEE ALSO
 .BR columgo-cli (1)
 """

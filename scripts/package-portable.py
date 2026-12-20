@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: MIT
 """Build and verify the two fixed-manifest portable archives.
 
-Each archive carries an empty ``columgo.portable`` marker, so the first run
-creates ``ColumGoData/`` beside the executables with no setup step. Nothing
-else is copied from the build folder, so an old DLL, installer or sample
-document can never leak into a package. The Windows image is checked for the
+The first run creates ``ColumGoData/`` beside the executables with no setup
+step. Nothing else is copied from the build folder, so an old DLL,
+installer or sample document can never leak into a package. The Windows image is checked for the
 GUI subsystem, embedded resources and clean imports; the arm64 image is checked
 for an AArch64 ELF header and can be smoke-tested on a clean home directory.
 """
@@ -20,28 +19,26 @@ import sys
 import tempfile
 import zipfile
 
-MARKER = "columgo.portable"
 README = "LEIA-ME.md"
 README_SECTIONS = (
     "## Arranque sem administrador",
     "## Diretório de dados",
-    "## Modo portátil",
     "## Backup e restauro",
     "## Impressão A4",
 )
 # One readme travels in both archives, so it answers both platforms.
-README_TERMS = ("columgo.portable", "ColumGoData", "%LOCALAPPDATA%", "XDG_DATA_HOME", "A4")
+README_TERMS = ("ColumGoData", "database/", "exports/", "A4")
 FORBIDDEN_DLLS = ("libgcc", "libwinpthread", "libstdc++", "libssp")
 AARCH64 = 183
 
 PLATFORMS = {
     "windows": {
-        "manifest": ("ColumGo.exe", "columgo-cli.exe", MARKER, README),
+        "manifest": ("ColumGo.exe", "columgo-cli.exe", README),
         "executables": ("ColumGo.exe", "columgo-cli.exe"),
         "archive": "ColumGo-windows-amd64",
     },
     "linux-arm64": {
-        "manifest": ("columgo", "columgo-cli", MARKER, README),
+        "manifest": ("columgo", "columgo-cli", README),
         "executables": ("columgo", "columgo-cli"),
         "archive": "ColumGo-linux-arm64",
     },
@@ -73,7 +70,7 @@ def check_manifest(names: object, platform: str) -> list[str]:
 
 
 def check_readme(text: str) -> list[str]:
-    """The readme must answer the five questions a portable user has."""
+    """The readme must answer the four questions a portable user has."""
     problems = []
     for heading in README_SECTIONS:
         if heading not in text:
@@ -82,15 +79,6 @@ def check_readme(text: str) -> list[str]:
         if term not in text:
             problems.append(f"{README} is missing {term!r}")
     return problems
-
-
-def marker_problems(archive: zipfile.ZipFile) -> list[str]:
-    """The marker is a flag, never a place to hide a config file."""
-    try:
-        info = archive.getinfo(MARKER)
-    except KeyError:
-        return [f"missing {MARKER}"]
-    return [] if info.file_size == 0 else [f"{MARKER} must be empty"]
 
 
 def forbidden_dlls(names: object) -> list[str]:
@@ -182,9 +170,9 @@ def image_problems(exe: pathlib.Path, objdump: str, platform: str) -> list[str]:
 
 
 def archive_problems(archive: zipfile.ZipFile, platform: str) -> list[str]:
-    """Shared manifest, readme and marker checks for make, check and extract."""
+    """Shared manifest and readme checks for make, check and extract."""
     names = archive.namelist()
-    problems = check_manifest(names, platform) + marker_problems(archive)
+    problems = check_manifest(names, platform)
     if README in names:
         text = archive.read(README).decode("utf-8", errors="replace")
         problems += check_readme(text)
@@ -218,7 +206,6 @@ def make(args: argparse.Namespace) -> None:
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, path in sources.items():
             archive.write(path, arcname=name)
-        archive.writestr(MARKER, b"")
     print(out)
 
 
@@ -266,9 +253,6 @@ def smoke(args: argparse.Namespace) -> int:
         raise RuntimeError("runtime smoke needs a Linux arm64 host")
     root = pathlib.Path(args.dir).resolve()
     problems = check_manifest([path.name for path in root.iterdir()], args.platform)
-    marker = root / MARKER
-    if marker.is_file() and marker.stat().st_size != 0:
-        problems.append(f"{MARKER} must be empty")
     cli = root / "columgo-cli"
     if not cli.is_file() or not os.access(cli, os.X_OK):
         problems.append("columgo-cli is not executable")
@@ -282,6 +266,8 @@ def smoke(args: argparse.Namespace) -> int:
         env["HOME"] = home
         xdg = pathlib.Path(home) / "xdg"
         env["XDG_DATA_HOME"] = str(xdg)
+        env["XDG_CONFIG_HOME"] = str(xdg / "config")
+        env["XDG_CACHE_HOME"] = str(xdg / "cache")
         for command in (["version"], ["pdf", "--demo", "--out", "unused.pdf"]):
             result = subprocess.run(
                 [str(cli), *command],
@@ -306,7 +292,7 @@ def smoke(args: argparse.Namespace) -> int:
             print("the first document was not written into ColumGoData/exports", file=sys.stderr)
             return 1
         if xdg.exists():
-            print("the portable copy wrote into XDG_DATA_HOME", file=sys.stderr)
+            print("the portable copy wrote into the user's config/data folders", file=sys.stderr)
             return 1
     print("portable smoke: ok")
     return 0
@@ -387,8 +373,6 @@ def self_test() -> None:
             for name in spec["manifest"]:
                 if not (unpacked / name).is_file():
                     raise SystemExit(f"self-test failed: {platform} extraction lost {name}")
-            if (unpacked / MARKER).stat().st_size != 0:
-                raise SystemExit(f"self-test failed: {platform} marker is not empty")
             if not os.access(unpacked / cli, os.X_OK):
                 raise SystemExit(f"self-test failed: {platform} CLI lost execute bit")
 
@@ -403,21 +387,14 @@ def self_test() -> None:
                 raise SystemExit(f"self-test failed: {platform} duplicate accepted")
             if not check_readme(f"# {README}\n"):
                 raise SystemExit(f"self-test failed: {platform} short readme accepted")
-            fat = root / platform / "fat-marker.zip"
-            with zipfile.ZipFile(fat, "w") as archive:
+            extra = root / platform / "old-marker.zip"
+            with zipfile.ZipFile(extra, "w") as archive:
                 for name, path in sources.items():
                     archive.write(path, arcname=name)
-                archive.writestr(MARKER, b"not empty")
-            with zipfile.ZipFile(fat) as archive:
-                if not marker_problems(archive):
-                    raise SystemExit(f"self-test failed: {platform} fat marker accepted")
-            thin = root / platform / "no-marker.zip"
-            with zipfile.ZipFile(thin, "w") as archive:
-                for name, path in sources.items():
-                    archive.write(path, arcname=name)
-            with zipfile.ZipFile(thin) as archive:
-                if not any("missing" in p for p in archive_problems(archive, platform)):
-                    raise SystemExit(f"self-test failed: {platform} archive without marker accepted")
+                archive.writestr("columgo.portable", b"")
+            with zipfile.ZipFile(extra) as archive:
+                if not any("unexpected" in p for p in archive_problems(archive, platform)):
+                    raise SystemExit(f"self-test failed: {platform} stale marker accepted")
 
         if forbidden_dlls(["KERNEL32.dll", "USER32.dll"]):
             raise SystemExit("self-test failed: system DLL rejected")
@@ -460,7 +437,7 @@ def parser() -> argparse.ArgumentParser:
     pack.add_argument("--sha", required=True)
     pack.add_argument("--out", required=True)
 
-    verify = commands.add_parser("check", help="verify manifest, marker, readme and image")
+    verify = commands.add_parser("check", help="verify manifest, readme and image")
     verify.add_argument("--zip", required=True)
     verify.add_argument("--exe", required=True)
     verify.add_argument("--objdump", default="objdump")

@@ -214,14 +214,18 @@ func TestDoctorInvalidDatabase(t *testing.T) {
 	}
 }
 
-// demoDataDir keeps generated documents inside a temporary folder instead of
-// the user's data directory. Both platform variables are set so the helper
-// works in the Linux test job and in a local Windows run.
+// demoDataDir starts each demo test with an empty ColumGoData folder beside
+// the test binary and removes it at the end.
 func demoDataDir(t *testing.T) {
 	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", dir)
-	t.Setenv("LOCALAPPDATA", dir)
+	data, err := platform.DataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(data); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(data) })
 }
 
 func demoPDFPath(t *testing.T) string {
@@ -278,7 +282,7 @@ func TestPDFDemoGeneratesA4(t *testing.T) {
 }
 
 // Boundary case: the demo ignores --out and --generations and produces the
-// same bytes in a different data directory.
+// same bytes on a second run.
 func TestPDFDemoDeterministic(t *testing.T) {
 	demoDataDir(t)
 	if err := pdfCommand([]string{"--demo"}, catalog()); err != nil {
@@ -289,10 +293,8 @@ func TestPDFDemoDeterministic(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	other := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", other)
-	t.Setenv("LOCALAPPDATA", other)
-	if err := pdfCommand([]string{"--demo", "--out=ignored.pdf", "--generations=6"}, catalog()); err != nil {
+	other := filepath.Join(t.TempDir(), "ignored.pdf")
+	if err := pdfCommand([]string{"--demo", "--out=" + other, "--generations=6"}, catalog()); err != nil {
 		t.Fatal(err)
 	}
 	second, err := os.ReadFile(demoPDFPath(t))
@@ -302,7 +304,7 @@ func TestPDFDemoDeterministic(t *testing.T) {
 	if !bytes.Equal(first, second) {
 		t.Fatal("demo PDF changed between runs")
 	}
-	if _, err := os.Stat(filepath.Join(other, "columgo", "exports", "ignored.pdf")); !os.IsNotExist(err) {
+	if _, err := os.Stat(other); !os.IsNotExist(err) {
 		t.Fatalf("--out must be ignored in demo mode: %v", err)
 	}
 }

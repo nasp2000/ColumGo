@@ -94,6 +94,7 @@ func breedingTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *BreedingView 
 		func() fyne.CanvasObject { return widget.NewLabel("") },
 		func(id widget.TableCellID, o fyne.CanvasObject) {
 			label := o.(*widget.Label)
+			label.Truncation = fyne.TextTruncateEllipsis
 			if id.Row == 0 {
 				label.TextStyle = fyne.TextStyle{Bold: true}
 				label.SetText(v.header[id.Col])
@@ -122,6 +123,7 @@ func breedingTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *BreedingView 
 		func() fyne.CanvasObject { return widget.NewLabel("") },
 		func(id widget.TableCellID, o fyne.CanvasObject) {
 			label := o.(*widget.Label)
+			label.Truncation = fyne.TextTruncateEllipsis
 			if id.Row == 0 {
 				label.TextStyle = fyne.TextStyle{Bold: true}
 				label.SetText(v.clutchHeader[id.Col])
@@ -226,6 +228,12 @@ func (v *BreedingView) cell(row, col int) string {
 	}
 }
 
+// fitColumns sizes both breeding tables to their current rows.
+func (v *BreedingView) fitColumns() {
+	fitColumns(v.Table, v.header, len(v.rows), v.cell)
+	fitColumns(v.ClutchTable, v.clutchHeader, len(v.clutches), v.clutchCell)
+}
+
 // refresh reads every pair and the bird list offered by the form.
 func (v *BreedingView) refresh() <-chan struct{} {
 	done := make(chan struct{})
@@ -246,6 +254,7 @@ func (v *BreedingView) refresh() <-chan struct{} {
 				v.rows = rows
 				v.applyBirds(birds)
 				v.showFertility(report)
+				v.fitColumns()
 				v.Table.Refresh()
 				if len(rows) == 0 {
 					v.Message.SetText(v.cat.T("breeding.empty"))
@@ -303,6 +312,7 @@ func (v *BreedingView) plan() <-chan struct{} {
 				v.showError(err)
 			} else {
 				v.rows = rows
+				v.fitColumns()
 				v.Table.Refresh()
 				v.Message.SetText(v.cat.Tf("breeding.planned", v.label(cock), v.label(hen)))
 			}
@@ -332,6 +342,7 @@ func (v *BreedingView) activate() <-chan struct{} {
 				v.showError(err)
 			} else {
 				v.rows = rows
+				v.fitColumns()
 				v.Table.Refresh()
 				v.Message.SetText(v.cat.Tf("breeding.activated", nest))
 			}
@@ -361,6 +372,7 @@ func (v *BreedingView) loadDetails(pairID string) <-chan struct{} {
 			} else {
 				v.clutches = clutches
 				v.selectedClutch = ""
+				v.fitColumns()
 				v.ClutchTable.Refresh()
 				v.showFertility(report)
 			}
@@ -414,6 +426,7 @@ func (v *BreedingView) recordClutch() <-chan struct{} {
 			} else {
 				v.clutches = clutches
 				v.selectedClutch = ""
+				v.fitColumns()
 				v.ClutchTable.Refresh()
 				v.showFertility(report)
 				v.Eggs.SetText("")
@@ -462,6 +475,7 @@ func (v *BreedingView) registerOffspring() <-chan struct{} {
 				v.showError(err)
 			} else {
 				v.clutches = clutches
+				v.fitColumns()
 				v.ClutchTable.Refresh()
 				v.showFertility(report)
 				v.Hatch.SetText("")

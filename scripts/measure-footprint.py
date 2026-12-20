@@ -13,6 +13,7 @@ import json
 import os
 import platform as host_platform
 import resource
+import shutil
 import statistics
 import subprocess
 import sys
@@ -56,14 +57,16 @@ def run_once(binary: Path, args: list[str], env: dict[str, str]) -> float:
 
 def measure_target(binary: Path, args: list[str], runs: int) -> dict:
     with tempfile.TemporaryDirectory(prefix="columgo-footprint-") as tmp:
+        local = Path(tmp) / binary.name
+        shutil.copy2(binary, local)
         env = dict(os.environ)
         env["HOME"] = tmp
         env["XDG_DATA_HOME"] = os.path.join(tmp, "data")
-        run_once(binary, args, env)  # warm-up, excluded from samples
+        run_once(local, args, env)  # warm-up, excluded from samples
         samples = []
         peak = 0
         for _ in range(runs):
-            samples.append(round(run_once(binary, args, env), 3))
+            samples.append(round(run_once(local, args, env), 3))
             peak = max(peak, child_peak_rss())
     return {
         "command": " ".join([binary.name, *args]),

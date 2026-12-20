@@ -171,13 +171,14 @@ func pombosPedigreeCommand(args []string, cat *i18n.Catalog, out io.Writer) erro
 		style.Generations = generations
 	}
 	pdf, err := doc.RenderPDF(doc.Pedigree(doc.PedigreeInput{
-		Title:     strings.ToUpper(cat.T("pedigree.title")),
-		Loft:      loftName,
-		Contacts:  contacts,
-		Tree:      tree,
-		Style:     style,
-		Generated: time.Now(),
-		COI:       coi,
+		Title:      strings.ToUpper(cat.T("pedigree.title")),
+		Loft:       loftName,
+		Contacts:   contacts,
+		Tree:       tree,
+		Style:      style,
+		Generated:  time.Now(),
+		COI:        coi,
+		FooterInfo: service.LoftFooterLines(s, bird, cat.T("pigeons.loft.owner"), cat.T("pigeons.field.loft")),
 	}))
 	if err != nil {
 		return err

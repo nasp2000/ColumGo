@@ -47,6 +47,11 @@ func Documents(dbPath, ring string) ([]store.Document, error) {
 // PedigreeDocument renders a pedigree from a declarative template and records
 // the A4 PDF before returning. A zero generation count uses the template value.
 func PedigreeDocument(dbPath, ring, template, title string, generations int) (*GeneratedDocument, error) {
+	return PedigreeDocumentWithLabels(dbPath, ring, template, title, generations, PedigreeLabels{})
+}
+
+// PedigreeDocumentWithLabels is PedigreeDocument with translated footer labels.
+func PedigreeDocumentWithLabels(dbPath, ring, template, title string, generations int, labels PedigreeLabels) (*GeneratedDocument, error) {
 	if strings.TrimSpace(template) == "" {
 		template = "pedigree-4"
 	}
@@ -67,7 +72,7 @@ func PedigreeDocument(dbPath, ring, template, title string, generations int) (*G
 	if generations < 3 || generations > 6 {
 		return nil, &store.Error{Key: store.KeyGenerationsInvalid, Value: strconv.Itoa(generations)}
 	}
-	input, err := PedigreeData(dbPath, ring, title, generations)
+	input, err := PedigreeDataWithLabels(dbPath, ring, title, generations, labels)
 	if err != nil {
 		return nil, err
 	}
@@ -103,16 +108,24 @@ func PedigreeDocument(dbPath, ring, template, title string, generations int) (*G
 // FlyerDocument renders the A4 flyer from a declarative template and records
 // the PDF. All visible text arrives in labels from the chosen catalogue.
 func FlyerDocument(dbPath, ring, template string, labels FlyerLabels) (*GeneratedDocument, error) {
+	return FlyerDocumentWithOptions(dbPath, ring, template, labels, 0, nil)
+}
+
+// FlyerDocumentWithOptions renders and records a flyer with the same tree
+// generation count and contact selection offered by the desktop wizard.
+func FlyerDocumentWithOptions(dbPath, ring, template string, labels FlyerLabels, generations int, contactLines []string) (*GeneratedDocument, error) {
 	if strings.TrimSpace(template) == "" {
 		template = "flyer-a4"
 	}
-	pdf, err := FlyerPDF(dbPath, ring, template, labels)
+	pdf, err := FlyerPDFWithOptions(dbPath, ring, template, labels, generations, contactLines)
 	if err != nil {
 		return nil, err
 	}
 	params, err := json.Marshal(struct {
-		Template string `json:"template"`
-	}{template})
+		Template     string   `json:"template"`
+		Generations  int      `json:"generations,omitempty"`
+		ContactLines []string `json:"contact_lines,omitempty"`
+	}{template, generations, contactLines})
 	if err != nil {
 		return nil, err
 	}

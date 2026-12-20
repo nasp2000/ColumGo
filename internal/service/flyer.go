@@ -22,6 +22,8 @@ var ErrFlyerTemplate = errors.New("flyer: template is not a flyer")
 type FlyerLabels struct {
 	Title    string
 	Contacts string
+	Owner    string
+	Loft     string
 }
 
 // FlyerData gathers one pigeon, its loft and its contacts from the store and
@@ -126,6 +128,18 @@ func flyerInput(s *store.Store, bird *store.Pigeon, style doc.FlyerStyle, labels
 		details = append(details, offspringLines(s, bird)...)
 	}
 
+	owners := OwnerNames(s, bird.LoftID)
+	footerInfo := make([]string, 0, 2)
+	if len(owners) > 0 && labels.Owner != "" {
+		footerInfo = append(footerInfo, labels.Owner+": "+strings.Join(owners, ", "))
+	}
+	loftName := ""
+	if loft, err := s.GetLoft(bird.LoftID); err == nil {
+		loftName = loft.Name
+		if loftName != "" && labels.Loft != "" {
+			footerInfo = append(footerInfo, labels.Loft+": "+loftName)
+		}
+	}
 	return &doc.FlyerInput{
 		Title:       labels.Title,
 		Name:        bird.Name,
@@ -133,12 +147,58 @@ func flyerInput(s *store.Store, bird *store.Pigeon, style doc.FlyerStyle, labels
 		Details:     compactLines(details),
 		Contacts:    compactLines(contacts),
 		Footer:      labels.Contacts,
+		FooterInfo:  footerInfo,
 		Photo:       PhotoImage(s, bird.PhotoID),
 		Style:       style,
 		Tree:        tree,
 		Generations: generations,
 		COI:         coi,
 	}
+}
+
+// OwnerNames returns the loft owner plus any loft contacts whose role names
+// an owner, de-duplicated case-insensitively.
+func OwnerNames(s *store.Store, loftID string) []string {
+	loft, err := s.GetLoft(loftID)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	add := func(name string) {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return
+		}
+		for _, existing := range names {
+			if strings.EqualFold(existing, name) {
+				return
+			}
+		}
+		names = append(names, name)
+	}
+	add(loft.Owner)
+	if rows, err := s.Contacts(store.AttachmentLoft, loftID); err == nil {
+		for _, c := range rows {
+			role := strings.ToLower(strings.TrimSpace(c.Role))
+			if strings.Contains(role, "owner") || strings.Contains(role, "propriet") {
+				add(c.Name)
+			}
+		}
+	}
+	return names
+}
+
+// LoftFooterLines formats the owner(s) and loft lines printed at the bottom
+// of flyers and pedigrees.
+func LoftFooterLines(s *store.Store, bird *store.Pigeon, ownerLabel, loftLabel string) []string {
+	var lines []string
+	if owners := OwnerNames(s, bird.LoftID); len(owners) > 0 && ownerLabel != "" {
+		lines = append(lines, ownerLabel+": "+strings.Join(owners, ", "))
+	}
+	if loft, err := s.GetLoft(bird.LoftID); err == nil && loft.Name != "" && loftLabel != "" {
+		lines = append(lines, loftLabel+": "+loft.Name)
+	}
+	return lines
 }
 
 func offspringLines(s *store.Store, bird *store.Pigeon) []string {

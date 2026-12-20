@@ -486,6 +486,68 @@ func TestToolUIManifestAndAudit(t *testing.T) {
 	}
 }
 
+// The assistant can store free-text parents and pass the flyer wizard options
+// through the MCP surface. Limit case: an empty origin clears the field.
+func TestToolPigeonOriginsAndFlyerOptions(t *testing.T) {
+	s := seededServer(t)
+	ring := subjectRing(t, s, true)
+	callTool(t, s, ToolPigeonsUpdate, map[string]any{
+		"ring": ring, "sire_origin": "Campeão do Norte", "dam_origin": "Alemanha",
+	})
+	birds, err := service.Pigeons(s.dbPath, ring)
+	if err != nil || len(birds) != 1 {
+		t.Fatalf("pigeons = %+v, %v", birds, err)
+	}
+	if birds[0].SireID != "" || birds[0].DamID != "" ||
+		birds[0].SireOrigin != "Campeão do Norte" || birds[0].DamOrigin != "Alemanha" {
+		t.Fatalf("origins not stored: %+v", birds[0])
+	}
+	callTool(t, s, ToolPigeonsUpdate, map[string]any{"ring": ring, "sire_origin": ""})
+	birds, _ = service.Pigeons(s.dbPath, ring)
+	if len(birds) != 1 || birds[0].SireOrigin != "" || birds[0].DamOrigin != "Alemanha" {
+		t.Fatalf("origin clear = %+v", birds)
+	}
+
+	lofts, err := service.Lofts(s.dbPath)
+	if err != nil || len(lofts) == 0 {
+		t.Fatalf("lofts = %+v, %v", lofts, err)
+	}
+	var added store.Pigeon
+	if err := json.Unmarshal(resultText(t, callTool(t, s, ToolPigeonsAdd, map[string]any{
+		"ring": "POR 24 9100002", "name": "Externo", "sex": "?", "loft_id": lofts[0].ID,
+		"sire_origin": "Pai sem registo", "dam_origin": "Mãe sem registo",
+	})), &added); err != nil {
+		t.Fatal(err)
+	}
+	if added.SireOrigin != "Pai sem registo" || added.DamOrigin != "Mãe sem registo" {
+		t.Fatalf("added origins = %+v", added)
+	}
+
+	var result documentResult
+	if err := json.Unmarshal(resultText(t, callTool(t, s, ToolDocumentFlyer, map[string]any{
+		"ring": ring, "generations": 4, "contacts": []string{"Base"},
+	})), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Kind != "flyer" || result.Bytes < 1000 {
+		t.Fatalf("flyer result = %+v", result)
+	}
+	docs, err := service.Documents(s.dbPath, birds[0].Ring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, doc := range docs {
+		if doc.Kind == "flyer" && strings.Contains(doc.Params, `"generations":4`) &&
+			strings.Contains(doc.Params, `"contact_lines":["Base"]`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("flyer options not recorded: %+v", docs)
+	}
+}
+
 // The self test covers the full data path on a throwaway database.
 func TestToolSelfTest(t *testing.T) {
 	s := testServer(t, "pt-PT")

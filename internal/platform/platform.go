@@ -12,45 +12,69 @@ import (
 	"runtime"
 )
 
-// PortableMarker is the file that turns on portable mode: when it sits next
-// to the executable, the data lives beside the executable too.
-const PortableMarker = "columgo.portable"
+// DataFolder is the folder beside the executable that holds the database,
+// media, exports and preferences.
+const DataFolder = "ColumGoData"
 
-// DataDir returns the directory that holds the database and media. A marker
-// beside the executable wins over the per-user location, so a portable archive
-// keeps every byte beside the binaries without a setup step.
+// DataDir returns the folder beside the executable that holds the database,
+// media, exports and preferences. The folder is always beside the executable,
+// so nothing is written to the user's OS app-data directories.
 func DataDir() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		exe = ""
+		return "", fmt.Errorf("platform: locating the executable: %w", err)
 	}
-	return dataDir(exe, runtime.GOOS)
+	return dataDir(exe)
 }
 
-// dataDir is the testable core of DataDir: the executable path and the target
-// operating system are supplied so both layouts can be checked on any host.
-func dataDir(exe, goos string) (string, error) {
-	if dir, ok := portableDir(exe); ok {
-		return filepath.Join(dir, "ColumGoData"), nil
+// dataDir is the testable core of DataDir.
+func dataDir(exe string) (string, error) {
+	if exe == "" {
+		return "", fmt.Errorf("platform: locating the executable: empty path")
 	}
-	if goos == "windows" {
-		base := os.Getenv("LOCALAPPDATA")
-		if base == "" {
-			base = os.Getenv("APPDATA")
-		}
-		if base == "" {
-			return "", fmt.Errorf("platform: LOCALAPPDATA is not set")
-		}
-		return filepath.Join(base, "ColumGo"), nil
-	}
-	if base := os.Getenv("XDG_DATA_HOME"); base != "" {
-		return filepath.Join(base, "columgo"), nil
-	}
-	home, err := os.UserHomeDir()
+	abs, err := filepath.Abs(exe)
 	if err != nil {
-		return "", fmt.Errorf("platform: locating the home directory: %w", err)
+		return "", fmt.Errorf("platform: locating the executable: %w", err)
 	}
-	return filepath.Join(home, ".local", "share", "columgo"), nil
+	return filepath.Join(filepath.Dir(abs), DataFolder), nil
+}
+
+// RedirectUserDirs points the GUI toolkit's preference and cache folders into
+// dataDir before the toolkit initialises. Fyne derives those locations from
+// these environment variables, so settings stay beside the executable instead
+// of the user's config or app-data directories.
+func RedirectUserDirs(dataDir string) error {
+	if dataDir == "" {
+		return fmt.Errorf("platform: redirecting user dirs: empty data directory")
+	}
+	dirs := []string{filepath.Join(dataDir, "cache")}
+	if runtime.GOOS != "windows" {
+		dirs = append(dirs, filepath.Join(dataDir, "config"))
+	}
+	for _, dir := range dirs {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return fmt.Errorf("platform: preparing %s: %w", dir, err)
+		}
+	}
+	for key, value := range userDirsEnv(dataDir, runtime.GOOS) {
+		if err := os.Setenv(key, value); err != nil {
+			return fmt.Errorf("platform: setting %s: %w", key, err)
+		}
+	}
+	return nil
+}
+
+func userDirsEnv(dataDir, goos string) map[string]string {
+	if goos == "windows" {
+		return map[string]string{
+			"USERPROFILE":  dataDir,
+			"LOCALAPPDATA": filepath.Join(dataDir, "cache"),
+		}
+	}
+	return map[string]string{
+		"XDG_CONFIG_HOME": filepath.Join(dataDir, "config"),
+		"XDG_CACHE_HOME":  filepath.Join(dataDir, "cache"),
+	}
 }
 
 // ExportsDir is the folder where generated documents are written.
@@ -93,16 +117,4 @@ func Print(path string) error {
 		}
 		return exec.Command("lp", "-o", "media=A4", "-o", "fit-to-page", path).Run()
 	}
-}
-
-func portableDir(exe string) (string, bool) {
-	if exe == "" {
-		return "", false
-	}
-	dir := filepath.Dir(exe)
-	info, err := os.Stat(filepath.Join(dir, PortableMarker))
-	if err != nil || !info.Mode().IsRegular() {
-		return "", false
-	}
-	return dir, true
 }

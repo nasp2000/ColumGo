@@ -204,7 +204,6 @@ jobs:
             --zip "dist/ColumGo-linux-arm64-${GITHUB_SHA::8}.zip" \
             --dir "$extracted"
           python3 scripts/package-portable.py --platform linux-arm64 smoke --dir "$extracted"
-          test -f "$extracted/columgo.portable"
           test -d "$extracted/ColumGoData"
           test -s "$extracted/ColumGoData/exports/pedigree-demo.pdf"
       - name: Package Debian arm64

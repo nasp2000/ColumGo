@@ -19,7 +19,6 @@ const (
 	ActionPedigree   Action = "pedigree"
 	ActionFlyer      Action = "flyer"
 	ActionHelp       Action = "help"
-	ActionGitHub     Action = "github"
 	ActionAbout      Action = "about"
 )
 
@@ -62,7 +61,6 @@ func Menus() []Group {
 		}},
 		{LabelKey: "menu.help", Items: []Item{
 			{Action: ActionHelp, LabelKey: "menu.help.contents"},
-			{Action: ActionGitHub, LabelKey: "menu.help.github"},
 			{Separator: true},
 			{Action: ActionAbout, LabelKey: "menu.about"},
 		}},

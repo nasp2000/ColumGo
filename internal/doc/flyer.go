@@ -222,6 +222,7 @@ type FlyerInput struct {
 	Details     []string
 	Contacts    []string
 	Footer      string
+	FooterInfo  []string
 	Photo       image.Image
 	Style       FlyerStyle
 	Tree        *Tree
@@ -308,6 +309,21 @@ func Flyer(in FlyerInput) *Document {
 			X: s.ContactX, Y: s.ContactY + s.ContactSize*0.6 + 1,
 			W: s.ContactW, H: s.ContactH - s.ContactSize*0.6 - 1,
 			Align: AlignRight, Lines: contacts[1:],
+		})
+	}
+
+	info := boundedLines(in.FooterInfo, 3)
+	if len(info) > 0 {
+		lines := make([]TextLine, 0, len(info))
+		for _, line := range info {
+			lines = append(lines, TextLine{
+				Text: line, Font: Sans, Size: s.ContactSize, Color: s.Ink,
+				Wrap: true, Space: 0.6,
+			})
+		}
+		d.Add(Text{
+			X: s.Margin, Y: s.FooterY - 16, W: s.ContactX - s.Margin - 4, H: 14,
+			Align: AlignLeft, VAlign: VAlignBottom, Lines: lines,
 		})
 	}
 

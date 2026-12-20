@@ -51,10 +51,22 @@ func Pigeons(dbPath, query string) ([]store.Pigeon, error) {
 	return s.ListPigeons(store.PigeonFilter{Query: query})
 }
 
+// PedigreeLabels carries the translated labels for the bottom owner/loft line.
+type PedigreeLabels struct {
+	Owner string
+	Loft  string
+}
+
 // PedigreeData builds the printable input for one bird from the store. The
 // loft and its contacts come from the same entity the CLI writes, and the COI
 // and completeness are measured instead of fixed.
 func PedigreeData(dbPath, ringName, title string, generations int) (*doc.PedigreeInput, error) {
+	return PedigreeDataWithLabels(dbPath, ringName, title, generations, PedigreeLabels{})
+}
+
+// PedigreeDataWithLabels is PedigreeData with the translated owner/loft
+// labels used by the document footer.
+func PedigreeDataWithLabels(dbPath, ringName, title string, generations int, labels PedigreeLabels) (*doc.PedigreeInput, error) {
 	s, err := store.Open(dbPath)
 	if err != nil {
 		return nil, err
@@ -92,6 +104,7 @@ func PedigreeData(dbPath, ringName, title string, generations int) (*doc.Pedigre
 	return &doc.PedigreeInput{
 		Title: title, Loft: loftName, Contacts: contacts, Tree: tree,
 		Generated: time.Now().UTC(), COI: coi, Completeness: completeness,
+		FooterInfo: LoftFooterLines(s, bird, labels.Owner, labels.Loft),
 	}, nil
 }
 

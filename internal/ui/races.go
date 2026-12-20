@@ -19,6 +19,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/nasp2000/columgo/internal/core/classification"
@@ -144,10 +145,8 @@ func NewRacesTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *RacesView {
 		"arrival":  widget.NewButton(cat.T("races.arrival"), v.recordArrival),
 	}
 	v.Table = widget.NewTable(v.tableSize, v.tableCell, v.updateCell)
-	for col, width := range []float32{34, 180, 100, 70, 70} {
-		v.Table.SetColumnWidth(col, width)
-	}
 	v.Table.SetRowHeight(0, 30)
+	v.fitColumns()
 	v.Chart = container.New(&raceBarsLayout{}, widget.NewLabel(cat.T("races.chart.title")))
 
 	create := container.NewVBox(
@@ -349,6 +348,7 @@ func (v *RacesView) applyReport(report *service.RaceReport) {
 	v.mu.Lock()
 	v.report = report
 	v.mu.Unlock()
+	v.fitColumns()
 	v.Table.Refresh()
 	v.setChart(report)
 }
@@ -400,47 +400,78 @@ func (v *RacesView) tableCell() fyne.CanvasObject {
 	return widget.NewLabel("")
 }
 
-func (v *RacesView) updateCell(id widget.TableCellID, object fyne.CanvasObject) {
-	label := object.(*widget.Label)
-	headers := []string{
+func (v *RacesView) raceHeaders() []string {
+	return []string{
 		v.cat.T("races.column.position"), v.cat.T("races.column.ring"),
 		v.cat.T("races.column.speed"), v.cat.T("races.column.flight"),
 		v.cat.T("races.column.qualified"),
 	}
+}
+
+// raceCell formats one classification cell. It is shared by the table
+// renderer and the column width measurement.
+func (v *RacesView) raceCell(report *service.RaceReport, index, col int) string {
+	if report == nil || index >= len(report.Classification.Ranks) {
+		return ""
+	}
+	rank := report.Classification.Ranks[index]
+	switch col {
+	case 0:
+		return fmt.Sprintf("%d", rank.Position)
+	case 1:
+		return rank.Ring
+	case 2:
+		return fmt.Sprintf("%.*f %s", report.Profile.RoundingDigits, rank.Speed, rank.Unit)
+	case 3:
+		return fmt.Sprintf("%d %s", rank.FlightS, v.cat.T("races.unit.seconds"))
+	default:
+		for _, bird := range report.Classification.Qualified {
+			if bird.Ring == rank.Ring {
+				return v.cat.T("races.yes")
+			}
+		}
+		return ""
+	}
+}
+
+// fitColumns sizes every column to its header and widest classification cell.
+func (v *RacesView) fitColumns() {
+	const minWidth, maxWidth float32 = 48, 420
+	v.mu.RLock()
+	report := v.report
+	v.mu.RUnlock()
+	for col, heading := range v.raceHeaders() {
+		width := fyne.MeasureText(heading, theme.TextSize(), fyne.TextStyle{Bold: true}).Width + 24
+		if width < minWidth {
+			width = minWidth
+		}
+		if report != nil {
+			for row := range report.Classification.Ranks {
+				if w := fyne.MeasureText(v.raceCell(report, row, col), theme.TextSize(), fyne.TextStyle{}).Width + 24; w > width {
+					width = w
+				}
+			}
+		}
+		if width > maxWidth {
+			width = maxWidth
+		}
+		v.Table.SetColumnWidth(col, width)
+	}
+}
+
+func (v *RacesView) updateCell(id widget.TableCellID, object fyne.CanvasObject) {
+	label := object.(*widget.Label)
+	label.Truncation = fyne.TextTruncateEllipsis
 	if id.Row == 0 {
 		label.TextStyle = fyne.TextStyle{Bold: true}
-		label.SetText(headers[id.Col])
+		label.SetText(v.raceHeaders()[id.Col])
 		return
 	}
 	label.TextStyle = fyne.TextStyle{}
 	v.mu.RLock()
 	report := v.report
 	v.mu.RUnlock()
-	if report == nil || id.Row-1 >= len(report.Classification.Ranks) {
-		label.SetText("")
-		return
-	}
-	rank := report.Classification.Ranks[id.Row-1]
-	qualified := make(map[string]bool, len(report.Classification.Qualified))
-	for _, bird := range report.Classification.Qualified {
-		qualified[bird.Ring] = true
-	}
-	switch id.Col {
-	case 0:
-		label.SetText(fmt.Sprintf("%d", rank.Position))
-	case 1:
-		label.SetText(rank.Ring)
-	case 2:
-		label.SetText(fmt.Sprintf("%.*f %s", report.Profile.RoundingDigits, rank.Speed, rank.Unit))
-	case 3:
-		label.SetText(fmt.Sprintf("%d %s", rank.FlightS, v.cat.T("races.unit.seconds")))
-	default:
-		if qualified[rank.Ring] {
-			label.SetText(v.cat.T("races.yes"))
-		} else {
-			label.SetText("")
-		}
-	}
+	label.SetText(v.raceCell(report, id.Row-1, id.Col))
 }
 
 func (v *RacesView) createRace() {
@@ -635,14 +666,16 @@ func (v *RacesView) chooseImportFile() {
 		return
 	}
 	mapping := v.Mapping.Text
-	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+	open := dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 		if err != nil || reader == nil {
 			return
 		}
 		path := reader.URI().Path()
 		_ = reader.Close()
 		v.previewImport(raceID, path, mapping)
-	}, v.window).Show()
+	}, v.window)
+	open.Resize(fyne.NewSize(920, 620))
+	open.Show()
 }
 
 func (v *RacesView) previewImport(raceID, path, mapping string) {

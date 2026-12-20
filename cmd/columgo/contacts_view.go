@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/nasp2000/columgo/internal/i18n"
@@ -91,17 +92,19 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 
 	v.Table = widget.NewTable(
 		func() (int, int) { return len(v.rows) + 1, len(v.header) },
-		func() fyne.CanvasObject { return widget.NewLabel("") },
+		func() fyne.CanvasObject { return &contactCell{view: v, row: -1} },
 		func(id widget.TableCellID, o fyne.CanvasObject) {
-			label := o.(*widget.Label)
+			cell := o.(*contactCell)
+			cell.view = v
+			cell.row = id.Row - 1
 			if id.Row == 0 {
-				label.TextStyle = fyne.TextStyle{Bold: true}
-				label.SetText(v.header[id.Col])
+				cell.TextStyle = fyne.TextStyle{Bold: true}
+				cell.SetText(v.header[id.Col])
 				return
 			}
-			label.TextStyle = fyne.TextStyle{}
-			label.Truncation = fyne.TextTruncateEllipsis
-			label.SetText(v.cell(id.Row-1, id.Col))
+			cell.TextStyle = fyne.TextStyle{}
+			cell.Truncation = fyne.TextTruncateEllipsis
+			cell.SetText(v.cell(id.Row-1, id.Col))
 		},
 	)
 	v.Table.SetColumnWidth(0, 170)
@@ -228,6 +231,7 @@ func (v *ContactsView) applyFilter() {
 			v.rows = append(v.rows, contact)
 		}
 	}
+	fitColumns(v.Table, v.header, len(v.rows), v.cell)
 	v.Table.Refresh()
 }
 
@@ -423,6 +427,79 @@ func (v *ContactsView) deleteContact(id string) <-chan struct{} {
 	return done
 }
 
+func (v *ContactsView) showMenu(row int, pos fyne.Position) {
+	if row < 0 || row >= len(v.rows) {
+		return
+	}
+	c := fyne.CurrentApp().Driver().CanvasForObject(v.Table)
+	if c == nil {
+		return
+	}
+	v.selectRow(row)
+	widget.ShowPopUpMenuAtPosition(v.menuFor(row), c, pos)
+}
+
+func (v *ContactsView) selectRow(row int) {
+	if row < 0 || row >= len(v.rows) {
+		return
+	}
+	v.selectedID = v.rows[row].ID
+	v.showPhoto(v.selectedID)
+}
+
+func (v *ContactsView) menuFor(row int) *fyne.Menu {
+	if row < 0 || row >= len(v.rows) {
+		return fyne.NewMenu("")
+	}
+	contact := v.rows[row]
+	return fyne.NewMenu("",
+		fyne.NewMenuItem(v.cat.T("contacts.edit"), func() {
+			v.selectedID = contact.ID
+			v.showPhoto(contact.ID)
+			v.editSelected()
+		}),
+		fyne.NewMenuItem(v.cat.T("contacts.photo.import"), func() {
+			v.selectedID = contact.ID
+			v.showPhoto(contact.ID)
+			v.choosePhoto()
+		}),
+		fyne.NewMenuItem(v.cat.T("contacts.remove"), func() {
+			v.selectedID = contact.ID
+			v.showPhoto(contact.ID)
+			v.removeSelected()
+		}),
+	)
+}
+
+// contactCell is a text cell that also reacts to the secondary mouse button.
+// Fyne's Table only reports primary selection, so the cell owns the context
+// menu without changing the table behaviour.
+type contactCell struct {
+	widget.Label
+	view *ContactsView
+	row  int
+}
+
+func (c *contactCell) SecondaryTapped(ev *fyne.PointEvent) {
+	if c.view == nil || c.row < 0 || c.row >= len(c.view.rows) {
+		return
+	}
+	c.view.showMenu(c.row, ev.AbsolutePosition)
+}
+
+func (c *contactCell) MouseDown(ev *desktop.MouseEvent) {
+	if c.view == nil || c.row < 0 || c.row >= len(c.view.rows) {
+		return
+	}
+	if ev.Button == desktop.MouseButtonSecondary {
+		c.view.showMenu(c.row, ev.AbsolutePosition)
+		return
+	}
+	c.view.Table.Select(widget.TableCellID{Row: c.row + 1, Col: 0})
+}
+
+func (c *contactCell) MouseUp(*desktop.MouseEvent) {}
+
 // choosePhoto asks for an image for the selected contact. The import seam
 // keeps the file dialog out of the headless test path.
 func (v *ContactsView) choosePhoto() {
@@ -435,7 +512,7 @@ func (v *ContactsView) choosePhoto() {
 		return
 	}
 	id := v.selectedID
-	dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
+	open := dialog.NewFileOpen(func(reader fyne.URIReadCloser, err error) {
 		if err != nil || reader == nil {
 			return
 		}
@@ -447,7 +524,9 @@ func (v *ContactsView) choosePhoto() {
 			return
 		}
 		v.importPhoto(id, path, data)
-	}, v.w).Show()
+	}, v.w)
+	resizeFileDialog(open)
+	open.Show()
 }
 
 // importPhoto stores a contact photo, then reloads the table so the photo
