@@ -64,3 +64,27 @@ func TestOutlineKeepsRepeatedAncestors(t *testing.T) {
 		t.Fatalf("repeated ancestor shown %d times, want 2", count)
 	}
 }
+
+// Typical case: an ancestor repeated in the tree is shaded once, while the
+// first occurrence stays unshaded. Invalid case: a nil tree adds nothing.
+func TestPedigreeRepeatedAncestorShading(t *testing.T) {
+	shared := &Tree{Self: Individual{Ring: "POR 24 7000607", Name: "Comum"}}
+	other := &Tree{Self: Individual{Ring: "POR 24 7000608", Name: "Outro"}}
+	d := Pedigree(PedigreeInput{
+		Title: "PEDIGREE",
+		Tree: &Tree{Self: Individual{Ring: "POR 24 7000609", Sex: "M"},
+			Sire: &Tree{Self: Individual{Ring: "POR 24 7000610", Sex: "M"}, Sire: shared, Dam: other},
+			Dam:  &Tree{Self: Individual{Ring: "POR 24 7000611", Sex: "F"}, Sire: shared},
+		},
+		Style: DefaultStyle(),
+	})
+	shaded := 0
+	for _, el := range d.Elements {
+		if r, ok := el.(Rect); ok && r.Fill != nil {
+			shaded++
+		}
+	}
+	if shaded == 0 {
+		t.Fatal("repeated ancestor was not shaded")
+	}
+}

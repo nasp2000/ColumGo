@@ -105,6 +105,14 @@ const (
 	KeyDocumentEmpty            = "store.document.empty"
 	KeyDocumentTooLarge         = "store.document.too.large"
 	KeyDocumentParamsInvalid    = "store.document.params.invalid"
+	KeyCalculatorParents        = "store.calculator.parents"
+	KeyCalculatorSame           = "store.calculator.same"
+	KeyCalculatorConflict       = "store.calculator.conflict"
+	KeyCalculatorColour         = "store.calculator.colour"
+	KeyCalculatorBase           = "store.calculator.base"
+	KeyCalculatorPattern        = "store.calculator.pattern"
+	KeyCalculatorHidden         = "store.calculator.hidden"
+	KeyCalculatorFemaleBase     = "store.calculator.female.base"
 )
 
 // Error is a rejected write. Callers use errors.As to read the key and show a

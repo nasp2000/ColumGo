@@ -839,5 +839,18 @@
   "pedigree.image": "Guardar imagem",
   "pedigree.mono": "Preto e branco",
   "tree.common": "Antepassados comuns: %s",
-  "tree.no.common": "Sem antepassados comuns no pedigree guardado."
+  "tree.no.common": "Sem antepassados comuns no pedigree guardado.",
+  "mcp.tool.pedigree.image": "Gera o pedigree A4 como imagem PNG com o modelo escolhido.",
+  "mcp.tool.coi.calculator": "Calcula a consanguinidade prevista dos filhos a partir dos antepassados dos dois pais.",
+  "mcp.tool.colour.calculator": "Lista as cores possíveis dos filhos e as respetivas probabilidades.",
+  "mcp.tool.sale.line.get": "Lê a linha personalizada de venda ou leilão impressa nos documentos.",
+  "mcp.tool.sale.line.set": "Define a linha personalizada de venda ou leilão impressa nos documentos.",
+  "store.calculator.parents": "Preencha o macho e a fêmea.",
+  "store.calculator.same": "O macho e a fêmea não podem ser o mesmo pombo.",
+  "store.calculator.conflict": "O mesmo nome tem pais diferentes nos dois lados.",
+  "store.calculator.colour": "Não foi possível calcular com estas cores.",
+  "store.calculator.base": "Escolha uma cor de base válida.",
+  "store.calculator.pattern": "Escolha um desenho válido.",
+  "store.calculator.hidden": "A cor oculta tem de ser menos dominante do que a visível.",
+  "store.calculator.female.base": "Uma fêmea não pode esconder uma cor de base."
 }

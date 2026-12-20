@@ -363,6 +363,10 @@ func Pedigree(in PedigreeInput) *Document {
 }
 
 func placeTree(d *Document, t *Tree, gen, slot int, s Style, area Rect, line Color) {
+	placeTreeSeen(d, t, gen, slot, s, area, line, map[string]bool{})
+}
+
+func placeTreeSeen(d *Document, t *Tree, gen, slot int, s Style, area Rect, line Color, seen map[string]bool) {
 	if gen >= s.Generations {
 		return
 	}
@@ -387,6 +391,18 @@ func placeTree(d *Document, t *Tree, gen, slot int, s Style, area Rect, line Col
 		accent = s.Female
 	}
 
+	key := strings.ToUpper(strings.TrimSpace(t.Self.Ring))
+	if key == "" {
+		key = strings.ToUpper(strings.TrimSpace(t.Self.Name))
+	}
+	repeated := key != "" && seen[key]
+	if key != "" {
+		seen[key] = true
+	}
+	if repeated {
+		// Shade repeated ancestors so linebreeding is visible at a glance.
+		d.Add(Rect{X: x, Y: y, W: w, H: h, Fill: &s.RuleC})
+	}
 	d.Add(Rect{X: x, Y: y, W: w, H: h, Stroke: &accent, StrokeWidth: s.Rule + 0.15})
 
 	inner := Rect{X: x + s.Padding, Y: y + s.Padding, W: w - 2*s.Padding, H: h - 2*s.Padding}
@@ -420,8 +436,8 @@ func placeTree(d *Document, t *Tree, gen, slot int, s Style, area Rect, line Col
 	// Connectors to the parents, drawn as elbows between columns.
 	connect(d, gen, slot, s, area, line)
 
-	placeTree(d, t.Sire, gen+1, slot*2, s, area, line)
-	placeTree(d, t.Dam, gen+1, slot*2+1, s, area, line)
+	placeTreeSeen(d, t.Sire, gen+1, slot*2, s, area, line, seen)
+	placeTreeSeen(d, t.Dam, gen+1, slot*2+1, s, area, line, seen)
 }
 
 // connect draws the elbow between the parent box and its two children.

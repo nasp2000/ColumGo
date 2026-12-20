@@ -6,8 +6,11 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"strings"
 
+	"github.com/nasp2000/columgo/internal/core/coi"
+	"github.com/nasp2000/columgo/internal/core/genetics"
 	"github.com/nasp2000/columgo/internal/i18n"
 	"github.com/nasp2000/columgo/internal/nav"
 	"github.com/nasp2000/columgo/internal/service"
@@ -29,6 +32,11 @@ const (
 	ToolDocumentsList    = "documents_list"
 	ToolDocumentPedigree = "document_pedigree"
 	ToolDocumentFlyer    = "document_flyer"
+	ToolPedigreeImage    = "pedigree_image"
+	ToolCOICalculator    = "coi_calculator"
+	ToolColorCalculator  = "colour_calculator"
+	ToolSaleLineGet      = "sale_line_get"
+	ToolSaleLineSet      = "sale_line_set"
 
 	ToolPigeonsAdd        = "pigeons_add"
 	ToolPigeonsUpdate     = "pigeons_update"
@@ -138,6 +146,33 @@ func (s *Server) registerTools() {
 				"generations": "integer", "contacts": "array",
 			}, "ring"),
 			s.toolDocumentFlyer,
+		},
+		{
+			ToolPedigreeImage, s.cat.T("mcp.tool.pedigree.image"),
+			objectSchema(map[string]string{
+				"ring": "string", "template": "string", "generations": "integer",
+			}, "ring"),
+			s.toolPedigreeImage,
+		},
+		{
+			ToolCOICalculator, s.cat.T("mcp.tool.coi.calculator"),
+			objectSchema(map[string]string{"male": "object", "female": "object"}, "male", "female"),
+			s.toolCOICalculator,
+		},
+		{
+			ToolColorCalculator, s.cat.T("mcp.tool.colour.calculator"),
+			objectSchema(map[string]string{"male": "object", "female": "object"}, "male", "female"),
+			s.toolColorCalculator,
+		},
+		{
+			ToolSaleLineGet, s.cat.T("mcp.tool.sale.line.get"),
+			objectSchema(nil),
+			s.toolSaleLineGet,
+		},
+		{
+			ToolSaleLineSet, s.cat.T("mcp.tool.sale.line.set"),
+			objectSchema(map[string]string{"line": "string"}, "line"),
+			s.toolSaleLineSet,
 		},
 		{
 			ToolPigeonsAdd, s.cat.T("mcp.tool.pigeons.add"),
@@ -718,4 +753,103 @@ func documentResultFor(result *service.GeneratedDocument) documentResult {
 		Template: result.Record.TemplateID, EntityID: result.Record.EntityID,
 		Path: result.Record.Path, SHA256: result.Record.SHA256, Bytes: result.Bytes,
 	}
+}
+
+func (s *Server) toolPedigreeImage(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	data, err := service.PedigreePNG(s.dbPath, argString(args, "ring"), argString(args, "template"),
+		s.cat.T("pedigree.title"), argInt(args, "generations"), service.PedigreeLabels{
+			Owner: s.cat.T("pigeons.loft.owner"), Loft: s.cat.T("pigeons.field.loft"),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return struct {
+		Bytes     int    `json:"bytes"`
+		PNGBase64 string `json:"png_base64"`
+	}{len(data), base64.StdEncoding.EncodeToString(data)}, nil
+}
+
+func objectOf(args map[string]any, key string) map[string]any {
+	value, _ := args[key].(map[string]any)
+	if value == nil {
+		return map[string]any{}
+	}
+	return value
+}
+
+func (s *Server) toolCOICalculator(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	side := func(obj map[string]any) coi.CalculatorSide {
+		return coi.CalculatorSide{
+			Self: argString(obj, "self"), Sire: argString(obj, "sire"), Dam: argString(obj, "dam"),
+			SireSire: argString(obj, "sire_sire"), SireDam: argString(obj, "sire_dam"),
+			DamSire: argString(obj, "dam_sire"), DamDam: argString(obj, "dam_dam"),
+		}
+	}
+	in := coi.CalculatorInput{Male: side(objectOf(args, "male")), Female: side(objectOf(args, "female"))}
+	value, err := in.Inbreeding()
+	if err != nil {
+		switch {
+		case errors.Is(err, coi.ErrCalculatorParents):
+			return nil, &store.Error{Key: store.KeyCalculatorParents}
+		case errors.Is(err, coi.ErrCalculatorSame):
+			return nil, &store.Error{Key: store.KeyCalculatorSame}
+		default:
+			return nil, &store.Error{Key: store.KeyCalculatorConflict}
+		}
+	}
+	return struct {
+		Inbreeding      float64  `json:"inbreeding"`
+		SharedAncestors []string `json:"shared_ancestors"`
+	}{value, in.SharedAncestors()}, nil
+}
+
+func (s *Server) toolColorCalculator(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	parent := func(obj map[string]any) genetics.Parent {
+		spread, _ := obj["spread"].(bool)
+		return genetics.Parent{
+			Base: argString(obj, "base"), HiddenBase: argString(obj, "hidden_base"),
+			Pattern: argString(obj, "pattern"), HiddenPattern: argString(obj, "hidden_pattern"),
+			Spread: spread,
+		}
+	}
+	outcomes, err := genetics.Calculate(genetics.Input{
+		Male: parent(objectOf(args, "male")), Female: parent(objectOf(args, "female")),
+	})
+	if err != nil {
+		key := store.KeyCalculatorColour
+		if errors.Is(err, genetics.ErrBaseColor) {
+			key = store.KeyCalculatorBase
+		} else if errors.Is(err, genetics.ErrPattern) {
+			key = store.KeyCalculatorPattern
+		} else if errors.Is(err, genetics.ErrHiddenFemCol) {
+			key = store.KeyCalculatorFemaleBase
+		} else if errors.Is(err, genetics.ErrHiddenColor) {
+			key = store.KeyCalculatorHidden
+		}
+		return nil, &store.Error{Key: key}
+	}
+	return map[string]any{"outcomes": outcomes}, nil
+}
+
+func (s *Server) toolSaleLineGet(context.Context, json.RawMessage) (any, error) {
+	line, err := service.LoadSaleLine(s.dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"line": line}, nil
+}
+
+func (s *Server) toolSaleLineSet(_ context.Context, raw json.RawMessage) (any, error) {
+	line := argString(argsOf(raw), "line")
+	if err := service.SaveSaleLine(s.dbPath, line); err != nil {
+		return nil, err
+	}
+	saved, err := service.LoadSaleLine(s.dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"line": saved}, nil
 }

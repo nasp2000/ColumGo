@@ -839,5 +839,18 @@
   "pedigree.image": "Save image",
   "pedigree.mono": "Black and white",
   "tree.common": "Common ancestors: %s",
-  "tree.no.common": "No shared ancestors in the stored pedigree."
+  "tree.no.common": "No shared ancestors in the stored pedigree.",
+  "mcp.tool.pedigree.image": "Render the A4 pedigree as a PNG image with the chosen template.",
+  "mcp.tool.coi.calculator": "Calculate expected offspring inbreeding from two parent ancestor sides.",
+  "mcp.tool.colour.calculator": "List possible offspring colours and probabilities from the parents colours.",
+  "mcp.tool.sale.line.get": "Read the custom sale or auction line printed on documents.",
+  "mcp.tool.sale.line.set": "Set the custom sale or auction line printed on documents.",
+  "store.calculator.parents": "Fill in the male and the female.",
+  "store.calculator.same": "The male and the female cannot be the same pigeon.",
+  "store.calculator.conflict": "The same name has different parents on the two sides.",
+  "store.calculator.colour": "Could not calculate with these colours.",
+  "store.calculator.base": "Choose a valid base colour.",
+  "store.calculator.pattern": "Choose a valid pattern.",
+  "store.calculator.hidden": "The hidden colour must be less dominant than the visible one.",
+  "store.calculator.female.base": "A female cannot hide a base colour."
 }

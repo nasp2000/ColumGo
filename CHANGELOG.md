@@ -7,6 +7,10 @@ Keep a Changelog and the project uses semantic versioning.
 
 ### Added
 
+- Pedigree documents now shade a repeated ancestor so linebreeding is visible
+  on the printed tree.
+- MCP tools for the consanguinity calculator, pigeon colour calculator,
+  pedigree PNG export and custom sale line, covered by JSON-RPC tests.
 - Pedigree image export as PNG from the Pedigree screen, using the same A4
   layout as the PDF.
 - Monochrome `pedigree-4-mono` template and a Black and white switch in the

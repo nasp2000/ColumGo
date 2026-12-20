@@ -56,11 +56,11 @@ type Input struct {
 
 // Outcome is one possible visible colour of an offspring.
 type Outcome struct {
-	Sex         string
-	Base        string
-	Pattern     string // empty when spread hides the pattern
-	Spread      bool
-	Probability float64
+	Sex         string  `json:"sex"`
+	Base        string  `json:"base"`
+	Pattern     string  `json:"pattern"` // empty when spread hides the pattern
+	Spread      bool    `json:"spread"`
+	Probability float64 `json:"probability"`
 }
 
 var baseRank = map[string]int{BaseAshRed: 3, BaseBlue: 2, BaseBrown: 1}
