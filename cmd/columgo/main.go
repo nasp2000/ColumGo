@@ -647,7 +647,7 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 		keys = append(keys, "tree")
 		loads = append(loads, tree.boot)
 	}
-	items = append(items, container.NewTabItemWithIcon(cat.T("nav.settings"), theme.SettingsIcon(), settingsTab(w, a, cat, onLang, func() { onLang(cat.Lang()) })))
+	items = append(items, container.NewTabItemWithIcon(cat.T("nav.settings"), theme.SettingsIcon(), settingsTab(w, a, cat, dbPath, onLang, func() { onLang(cat.Lang()) })))
 	keys = append(keys, "settings")
 	tabs = container.NewAppTabs(items...)
 	ready := make(chan struct{})
@@ -662,7 +662,7 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 	return tabs, keys, ready
 }
 
-func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, onLang func(string), rebuild func()) fyne.CanvasObject {
+func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), rebuild func()) fyne.CanvasObject {
 	names := map[string]string{"pt-PT": "Português", "en": "English"}
 	codes := map[string]string{"Português": "pt-PT", "English": "en"}
 
@@ -689,10 +689,18 @@ func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, onLang func(strin
 		dir = err.Error()
 	}
 
+	sale := widget.NewEntry()
+	sale.PlaceHolder = cat.T("settings.sale.placeholder")
+	if saved, loadErr := service.LoadSaleLine(dbPath); loadErr == nil {
+		sale.SetText(saved)
+	}
+	sale.OnChanged = func(text string) { _ = service.SaveSaleLine(dbPath, text) }
+
 	form := widget.NewForm(
 		widget.NewFormItem(cat.T("settings.language"), lang),
 		widget.NewFormItem(cat.T("settings.theme"), themeSel),
 		widget.NewFormItem(cat.T("settings.simple"), simple),
+		widget.NewFormItem(cat.T("settings.sale"), sale),
 		widget.NewFormItem(cat.T("settings.data"), widget.NewLabel(dir)),
 	)
 
@@ -725,13 +733,31 @@ func themeSelect(a fyne.App, cat *i18n.Catalog) *widget.Select {
 
 // pdfPath renders one pedigree from stored data in the caller's goroutine.
 func pdfPath(cat *i18n.Catalog, dbPath, ring string, generations int) (string, error) {
-	input, err := service.PedigreeDataWithLabels(dbPath, ring, cat.T("pedigree.title"), generations, service.PedigreeLabels{
-		Owner: cat.T("pigeons.loft.owner"), Loft: cat.T("pigeons.field.loft"),
-	})
+	return pedigreePath(cat, dbPath, ring, generations, "pedigree-4", false)
+}
+
+func pedigreePath(cat *i18n.Catalog, dbPath, ring string, generations int, template string, asPNG bool) (string, error) {
+	labels := service.PedigreeLabels{Owner: cat.T("pigeons.loft.owner"), Loft: cat.T("pigeons.field.loft")}
+	dir, err := platform.ExportsDir()
 	if err != nil {
 		return "", err
 	}
-	raw, err := assets.Template("pedigree-4.json")
+	if asPNG {
+		data, err := service.PedigreePNG(dbPath, ring, template, cat.T("pedigree.title"), generations, labels)
+		if err != nil {
+			return "", err
+		}
+		out := filepath.Join(dir, "pedigree.png")
+		if err := os.WriteFile(out, data, 0o600); err != nil {
+			return "", err
+		}
+		return out, nil
+	}
+	input, err := service.PedigreeDataWithLabels(dbPath, ring, cat.T("pedigree.title"), generations, labels)
+	if err != nil {
+		return "", err
+	}
+	raw, err := assets.Template(template + ".json")
 	if err != nil {
 		return "", err
 	}
@@ -741,10 +767,6 @@ func pdfPath(cat *i18n.Catalog, dbPath, ring string, generations int) (string, e
 	}
 	input.Style = style
 	pdf, err := doc.RenderPDF(doc.Pedigree(*input))
-	if err != nil {
-		return "", err
-	}
-	dir, err := platform.ExportsDir()
 	if err != nil {
 		return "", err
 	}

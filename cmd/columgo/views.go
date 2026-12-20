@@ -319,6 +319,7 @@ type PedigreeView struct {
 	Content     fyne.CanvasObject
 	Subject     *widget.Select
 	PhotoButton *widget.Button
+	Mono        *widget.Check
 
 	w           fyne.Window
 	cat         *i18n.Catalog
@@ -347,6 +348,8 @@ func pedigreeTabFor(w fyne.Window, cat *i18n.Catalog, dbPath, initialRing string
 		v.generate("print")
 	})
 	open := widget.NewButton(cat.T("common.details"), func() { v.generate("open") })
+	imageBtn := widget.NewButtonWithIcon(cat.T("pedigree.image"), theme.FileImageIcon(), func() { v.generate("image") })
+	v.Mono = widget.NewCheck(cat.T("pedigree.mono"), nil)
 	v.PhotoButton = widget.NewButton(cat.T("pedigree.photo.import"), func() { v.choosePhoto() })
 
 	title := widget.NewLabelWithStyle(cat.T("pedigree.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
@@ -355,7 +358,7 @@ func pedigreeTabFor(w fyne.Window, cat *i18n.Catalog, dbPath, initialRing string
 	subject := container.NewHBox(widget.NewLabel(cat.T("pedigree.subject")), v.Subject)
 	v.Content = container.NewPadded(container.NewVBox(
 		title, subtitle, widget.NewSeparator(), subject,
-		container.NewHBox(save, printBtn, open, v.PhotoButton),
+		container.NewHBox(save, imageBtn, printBtn, open, v.PhotoButton, v.Mono),
 	))
 	v.ready = v.refresh()
 	return v
@@ -469,7 +472,11 @@ func (v *PedigreeView) generate(action string) <-chan struct{} {
 			})
 			return
 		}
-		out, err := pdfPath(v.cat, v.dbPath, v.selected, 4)
+		template := "pedigree-4"
+		if v.Mono != nil && v.Mono.Checked {
+			template = "pedigree-4-mono"
+		}
+		out, err := pedigreePath(v.cat, v.dbPath, v.selected, 4, template, action == "image")
 		if err == nil {
 			switch action {
 			case "print":

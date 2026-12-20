@@ -335,9 +335,9 @@ func TestSimpleModeToggleRebuildsOnce(t *testing.T) {
 		if rebuilds > 3 {
 			return
 		}
-		view = settingsTab(test.NewWindow(nil), a, cat, nil, rebuild)
+		view = settingsTab(test.NewWindow(nil), a, cat, filepath.Join(t.TempDir(), "settings.sqlite"), nil, rebuild)
 	}
-	view = settingsTab(test.NewWindow(nil), a, cat, nil, rebuild)
+	view = settingsTab(test.NewWindow(nil), a, cat, filepath.Join(t.TempDir(), "settings.sqlite"), nil, rebuild)
 	check := findSimpleCheck(view)
 	if check == nil {
 		t.Fatal("settings tab has no simple mode check")

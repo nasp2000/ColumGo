@@ -32,6 +32,7 @@ type FamilyTreeData struct {
 	Generations int
 	Entries     []store.PedigreeEntry
 	COI         float64
+	Shared      []string
 	Nodes       []TreeNode
 }
 
@@ -70,7 +71,7 @@ func FamilyTree(dbPath, ring, direction string, generations int) (*FamilyTreeDat
 	}
 	return &FamilyTreeData{
 		Subject: bird, Direction: direction, Generations: generations,
-		Entries: entries, COI: coi, Nodes: nodes,
+		Entries: entries, COI: coi, Shared: sharedAncestorLabels(s, bird, generations), Nodes: nodes,
 	}, nil
 }
 
@@ -102,7 +103,33 @@ func FamilyTreeGraph(dbPath, ring string, generations int) (*FamilyTreeData, err
 	if err != nil {
 		return nil, err
 	}
-	return &FamilyTreeData{Subject: bird, Generations: generations, Entries: entries, COI: coi, Nodes: nodes}, nil
+	return &FamilyTreeData{
+		Subject: bird, Generations: generations, Entries: entries, COI: coi,
+		Shared: sharedAncestorLabels(s, bird, generations), Nodes: nodes,
+	}, nil
+}
+
+func sharedAncestorLabels(s *store.Store, bird *store.Pigeon, generations int) []string {
+	if bird.SireID == "" || bird.DamID == "" {
+		return nil
+	}
+	rows, err := s.CommonAncestors(bird.SireID, bird.DamID, generations)
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		label := row.Ring
+		if row.Name != "" {
+			if label != "" {
+				label += " — " + row.Name
+			} else {
+				label = row.Name
+			}
+		}
+		out = append(out, label)
+	}
+	return out
 }
 
 func treeNodesFor(s *store.Store, subject *store.Pigeon, entries []store.PedigreeEntry, generations int) ([]TreeNode, error) {

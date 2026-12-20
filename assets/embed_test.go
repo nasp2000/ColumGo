@@ -10,7 +10,7 @@ import (
 // Typical case: the embedded catalogue lists every document template in a
 // stable order and every id resolves to a file whose identity matches.
 func TestTemplateNames(t *testing.T) {
-	want := []string{"flyer-a4", "pedigree-3", "pedigree-4"}
+	want := []string{"flyer-a4", "pedigree-3", "pedigree-4", "pedigree-4-mono"}
 	got := TemplateNames()
 	if len(got) != len(want) {
 		t.Fatalf("TemplateNames() = %v, want %v", got, want)

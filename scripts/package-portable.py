@@ -194,7 +194,7 @@ def archive_problems(archive: zipfile.ZipFile, platform: str) -> list[str]:
 def make(args: argparse.Namespace) -> None:
     spec = spec_for(args.platform)
     version = args.version.strip().lower()
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", version):
         raise RuntimeError(f"invalid release version: {args.version!r}")
     expected = f"{spec['archive']}-{version}.zip"
     out = pathlib.Path(args.out)

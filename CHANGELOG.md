@@ -7,6 +7,14 @@ Keep a Changelog and the project uses semantic versioning.
 
 ### Added
 
+- Pedigree image export as PNG from the Pedigree screen, using the same A4
+  layout as the PDF.
+- Monochrome `pedigree-4-mono` template and a Black and white switch in the
+  Pedigree screen for both PDF and image output.
+- Optional custom sale/auction line in Settings, printed in the pedigree and
+  flyer footers when filled.
+- Family tree header now lists the shared ancestors behind the stored COI, or
+  states that none are recorded.
 - Consanguinity calculator window with two three-generation sides: prefilled
   from a registered pigeon or typed by hand, name matching ignores case,
   accents and repeated spaces, and the result shows the expected offspring

@@ -152,6 +152,7 @@
   "cli.pdf.template.entry.kindless": "  %s - %s (%s)\n",
   "cli.pdf.template.unknown": "modelo de pedigree desconhecido: %s",
   "doc.template.pedigree-3": "Pedigree - 3 gerações",
+  "doc.template.pedigree-4-mono": "Pedigree - 4 gerações (preto e branco)",
   "doc.template.pedigree-4": "Pedigree - 4 gerações",
   "doc.template.flyer-a4": "Panfleto A4",
   "cli.flag.preview": "mostrar pré-visualização textual sem gravar ficheiros",
@@ -832,5 +833,11 @@
   "tools.colors.error.invalid": "Não foi possível calcular com estas cores.",
   "tools.colors.rules.title": "Como se herdam as cores dos pombos",
   "tools.colors.rules.text": "Três genes decidem a maioria das cores dos pombos-correio. A cor de base está no cromossoma sexual: o macho tem duas cópias e a fêmea só uma, que recebe do pai. O vermelho cinzento domina o azul, e o azul domina o castanho. Por isso uma fêmea mostra a cor de base que tem, enquanto um macho pode ser portador de uma cor que não mostra. O desenho não está ligado ao sexo. Do mais ao menos dominante: xadrez escuro, xadrez, barrado e sem barras. O spread é dominante e espalha a cor por todo o pombo, por isso um azul com spread é preto e o desenho deixa de se ver. A calculadora tem em conta estes três genes. Outros, como o diluído, o vermelho recessivo, o grizzle e o malhado, não estão incluídos.",
-  "tools.colors.color.black": "Preto"
+  "tools.colors.color.black": "Preto",
+  "settings.sale": "Linha de venda / leilão",
+  "settings.sale.placeholder": "Exemplo: À venda — 50 €",
+  "pedigree.image": "Guardar imagem",
+  "pedigree.mono": "Preto e branco",
+  "tree.common": "Antepassados comuns: %s",
+  "tree.no.common": "Sem antepassados comuns no pedigree guardado."
 }

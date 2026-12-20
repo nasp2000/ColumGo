@@ -140,6 +140,9 @@ func flyerInput(s *store.Store, bird *store.Pigeon, style doc.FlyerStyle, labels
 			footerInfo = append(footerInfo, labels.Loft+": "+loftName)
 		}
 	}
+	if line := saleLine(s); line != "" {
+		footerInfo = append(footerInfo, line)
+	}
 	return &doc.FlyerInput{
 		Title:       labels.Title,
 		Name:        bird.Name,

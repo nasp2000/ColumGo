@@ -152,6 +152,7 @@
   "cli.pdf.template.entry.kindless": "  %s - %s (%s)\n",
   "cli.pdf.template.unknown": "unknown pedigree template: %s",
   "doc.template.pedigree-3": "Pedigree - 3 generations",
+  "doc.template.pedigree-4-mono": "Pedigree - 4 generations (black and white)",
   "doc.template.pedigree-4": "Pedigree - 4 generations",
   "doc.template.flyer-a4": "A4 flyer",
   "cli.flag.preview": "show a textual preview without writing files",
@@ -832,5 +833,11 @@
   "tools.colors.error.invalid": "Could not calculate with these colours.",
   "tools.colors.rules.title": "How pigeon colours are inherited",
   "tools.colors.rules.text": "Three genes decide most pigeon colours. Base colour is on the sex chromosome: a male has two copies and a female only one, received from her father. Ash red dominates blue, and blue dominates brown. A female always shows her base colour, while a male can carry a hidden colour. Pattern is not sex-linked; from most to least dominant: dark check, check, bar and barless. Spread is dominant and spreads the colour over the whole bird, so a blue with spread is black and the pattern is hidden. The calculator covers these three genes; dilute, recessive red, grizzle and pied are not included.",
-  "tools.colors.color.black": "Black"
+  "tools.colors.color.black": "Black",
+  "settings.sale": "Sale / auction line",
+  "settings.sale.placeholder": "Example: For sale — 50 €",
+  "pedigree.image": "Save image",
+  "pedigree.mono": "Black and white",
+  "tree.common": "Common ancestors: %s",
+  "tree.no.common": "No shared ancestors in the stored pedigree."
 }

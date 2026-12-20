@@ -372,7 +372,13 @@ func (v *FamilyTreeView) loadTree(withPreview bool) <-chan struct{} {
 				} else {
 					v.Message.SetText(v.cat.Tf("tree.loaded", len(data.Entries)))
 				}
-				v.Header.SetText(v.cat.Tf("tree.coi", data.COI))
+				header := v.cat.Tf("tree.coi", data.COI)
+				if len(data.Shared) > 0 {
+					header += "\n" + v.cat.Tf("tree.common", strings.Join(data.Shared, ", "))
+				} else {
+					header += "\n" + v.cat.T("tree.no.common")
+				}
+				v.Header.SetText(header)
 				v.Selected.SetText("")
 				switch {
 				case previewErr != nil:
