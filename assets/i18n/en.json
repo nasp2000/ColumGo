@@ -766,5 +766,8 @@
   "pigeons.parent.hint": "Type the name or pick from the list",
   "menu.about.license": "MIT licence",
   "tree.move.hint": "Drag the tree boxes with the mouse to arrange them.",
-  "flyer.preview": "Preview"
+  "flyer.preview": "Preview",
+  "store.photo.too.large": "Photo is too large: %s",
+  "startup.data.failed": "Could not prepare the data folder beside the program: %s",
+  "menu.about.version": "Version %s"
 }

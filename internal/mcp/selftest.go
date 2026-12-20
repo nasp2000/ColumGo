@@ -123,7 +123,7 @@ func (s *Server) toolSelfTest(context.Context, json.RawMessage) (any, error) {
 			return err
 		}
 		target := filepath.Join(dir, "restored", "database", "columgo.sqlite")
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
 		s, err := store.Open(target)

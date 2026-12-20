@@ -766,5 +766,8 @@
   "pigeons.parent.hint": "Escreva o nome ou escolha da lista",
   "menu.about.license": "Licença MIT",
   "tree.move.hint": "Arraste as caixas da árvore com o rato para as organizar.",
-  "flyer.preview": "Pré-visualizar"
+  "flyer.preview": "Pré-visualizar",
+  "store.photo.too.large": "Fotografia demasiado grande: %s",
+  "startup.data.failed": "Não foi possível preparar a pasta de dados ao lado do programa: %s",
+  "menu.about.version": "Versão %s"
 }

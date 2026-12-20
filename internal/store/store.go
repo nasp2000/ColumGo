@@ -38,7 +38,7 @@ type Store struct {
 // Open creates or opens the database at path and applies pending migrations.
 func Open(path string) (*Store, error) {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, fmt.Errorf("store: creating %s: %w", dir, err)
 		}
 	}
@@ -144,7 +144,7 @@ func (s *Store) IntegrityCheck() error {
 // VACUUM INTO. The previous file, if any, is left untouched.
 func (s *Store) Backup(path string) error {
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("store: creating %s: %w", dir, err)
 		}
 	}
@@ -205,6 +205,35 @@ func validateBackup(path string) error {
 	if tables != 2 {
 		return fmt.Errorf("store: %s is not a ColumGo database", path)
 	}
+	for _, table := range []string{"attachment", "document"} {
+		var exists int
+		if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?`, table).Scan(&exists); err != nil {
+			return fmt.Errorf("store: checking schema of %s: %w", path, err)
+		}
+		if exists == 0 {
+			continue
+		}
+		rows, err := db.Query(`SELECT COALESCE(path, '') FROM ` + table)
+		if err != nil {
+			return fmt.Errorf("store: checking paths of %s: %w", path, err)
+		}
+		for rows.Next() {
+			var rel string
+			if err := rows.Scan(&rel); err != nil {
+				rows.Close()
+				return fmt.Errorf("store: reading stored path of %s: %w", path, err)
+			}
+			if _, err := cleanStoredPath(rel); err != nil {
+				rows.Close()
+				return fmt.Errorf("store: unsafe stored path in %s: %w", table, err)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return fmt.Errorf("store: reading stored paths of %s: %w", path, err)
+		}
+		rows.Close()
+	}
 	return nil
 }
 
@@ -227,7 +256,7 @@ func Restore(backupPath, target string) error {
 		return err
 	}
 	if dir := filepath.Dir(dest); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("store: creating %s: %w", dir, err)
 		}
 	}
@@ -239,7 +268,7 @@ func Restore(backupPath, target string) error {
 		return fmt.Errorf("store: opening %s: %w", backup, err)
 	}
 	defer src.Close()
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return fmt.Errorf("store: creating %s: %w", tmp, err)
 	}

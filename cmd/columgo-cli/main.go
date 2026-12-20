@@ -171,11 +171,11 @@ func pdfCommand(args []string, cat *i18n.Catalog) error {
 		return err
 	}
 	if dir := filepath.Dir(target); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
 	}
-	if err := os.WriteFile(target, pdf, 0o644); err != nil {
+	if err := os.WriteFile(target, pdf, 0o600); err != nil {
 		return err
 	}
 	fmt.Print(cat.Tf(message, target, len(pdf)))

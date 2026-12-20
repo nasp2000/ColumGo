@@ -630,7 +630,7 @@ func (v *RacesView) generateReport() {
 		path := filepath.Join(dir, "race-"+short+".pdf")
 		pdf, err := service.RaceReportPDF(v.dbPath, raceID, profile, labels)
 		if err == nil {
-			err = os.WriteFile(path, pdf, 0o644)
+			err = os.WriteFile(path, pdf, 0o600)
 		}
 		return raceOutcome{path: path, err: err}
 	}, func(outcome raceOutcome) {

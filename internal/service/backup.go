@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -17,15 +16,19 @@ import (
 )
 
 const (
-	backupDBEntry    = "database/columgo.sqlite"
-	backupMediaEntry = "media/"
+	backupDBEntry      = "database/columgo.sqlite"
+	backupMediaEntry   = "media/"
+	maxRestoreEntries  = 10000
+	maxRestoreDBSize   = int64(512 << 20)
+	maxRestoreMedia    = int64(store.MaxAttachmentBytes)
+	maxRestoreMediaSum = int64(4 << 30)
 )
 
 // BackupBundle writes one portable zip holding a consistent copy of the
 // database and every stored photograph. The database is copied by SQLite, so
 // the result is valid even while the application is running.
 func BackupBundle(dbPath, target string) error {
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return err
 	}
 	tmpDir, err := os.MkdirTemp("", "columgo-backup-")
@@ -108,10 +111,45 @@ func RestoreBundle(archive, dbPath string) error {
 	defer r.Close()
 
 	var dbFile *zip.File
+	var mediaFiles []*zip.File
+	mediaNames := make(map[string]bool)
+	mediaTotal := uint64(0)
+	if len(r.File) > maxRestoreEntries {
+		return fmt.Errorf("backup: too many entries (%d)", len(r.File))
+	}
 	for _, f := range r.File {
-		if f.Name == backupDBEntry && !f.FileInfo().IsDir() {
+		if f.FileInfo().IsDir() {
+			if f.Name == "database/" || f.Name == "media/" {
+				continue
+			}
+			return fmt.Errorf("backup: unexpected directory %q", f.Name)
+		}
+		switch {
+		case f.Name == backupDBEntry:
+			if dbFile != nil {
+				return errors.New("backup: duplicate database entry")
+			}
+			if f.UncompressedSize64 > uint64(maxRestoreDBSize) {
+				return errors.New("backup: database entry too large")
+			}
 			dbFile = f
-			break
+		case strings.HasPrefix(f.Name, backupMediaEntry):
+			name := strings.TrimPrefix(f.Name, backupMediaEntry)
+			if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+				return fmt.Errorf("backup: invalid media entry %q", f.Name)
+			}
+			if mediaNames[name] {
+				return fmt.Errorf("backup: duplicate media entry %q", name)
+			}
+			if f.UncompressedSize64 > uint64(maxRestoreMedia) ||
+				mediaTotal > uint64(maxRestoreMediaSum)-f.UncompressedSize64 {
+				return fmt.Errorf("backup: media entry too large: %s", name)
+			}
+			mediaNames[name] = true
+			mediaTotal += f.UncompressedSize64
+			mediaFiles = append(mediaFiles, f)
+		default:
+			return fmt.Errorf("backup: unexpected entry %q", f.Name)
 		}
 	}
 	if dbFile == nil {
@@ -124,25 +162,21 @@ func RestoreBundle(archive, dbPath string) error {
 	}
 	defer os.RemoveAll(tmpDir)
 	tmpDB := filepath.Join(tmpDir, "columgo.sqlite")
-	if err := extractZipFile(dbFile, tmpDB); err != nil {
+	if err := extractZipFile(dbFile, tmpDB, maxRestoreDBSize); err != nil {
 		return err
 	}
 	if err := store.Check(tmpDB); err != nil {
 		return err
 	}
 	tmpMedia := filepath.Join(tmpDir, "media")
-	for _, f := range r.File {
-		if f.FileInfo().IsDir() || !strings.HasPrefix(f.Name, backupMediaEntry) {
-			continue
-		}
-		name := path.Base(strings.TrimPrefix(f.Name, backupMediaEntry))
-		if name == "." || name == "" {
-			continue
-		}
-		if err := os.MkdirAll(tmpMedia, 0o755); err != nil {
+	if len(mediaFiles) > 0 {
+		if err := os.MkdirAll(tmpMedia, 0o700); err != nil {
 			return err
 		}
-		if err := extractZipFile(f, filepath.Join(tmpMedia, name)); err != nil {
+	}
+	for _, f := range mediaFiles {
+		name := strings.TrimPrefix(f.Name, backupMediaEntry)
+		if err := extractZipFile(f, filepath.Join(tmpMedia, name), maxRestoreMedia); err != nil {
 			return err
 		}
 	}
@@ -214,31 +248,34 @@ func addZipDir(zw *zip.Writer, prefix, dir string) error {
 	return nil
 }
 
-func extractZipFile(f *zip.File, target string) error {
+func extractZipFile(f *zip.File, target string, max int64) error {
 	src, err := f.Open()
 	if err != nil {
 		return err
 	}
 	defer src.Close()
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return err
 	}
-	out, err := os.Create(target)
+	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, src); err != nil {
-		_ = out.Close()
-		return err
+	n, err := io.Copy(out, io.LimitReader(src, max+1))
+	if err == nil && n > max {
+		err = fmt.Errorf("backup: entry too large: %s", f.Name)
 	}
-	return out.Close()
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	return err
 }
 
 func copyTree(source, target string) error {
 	if _, err := os.Stat(source); os.IsNotExist(err) {
 		return nil
 	}
-	if err := os.MkdirAll(target, 0o755); err != nil {
+	if err := os.MkdirAll(target, 0o700); err != nil {
 		return err
 	}
 	entries, err := os.ReadDir(source)
@@ -253,12 +290,22 @@ func copyTree(source, target string) error {
 		if err != nil {
 			return err
 		}
-		out, err := os.Create(filepath.Join(target, entry.Name()))
+		info, err := entry.Info()
 		if err != nil {
 			_ = in.Close()
 			return err
 		}
-		if _, err := io.Copy(out, in); err != nil {
+		if info.Size() > maxRestoreMedia {
+			_ = in.Close()
+			return fmt.Errorf("backup: entry too large: %s", entry.Name())
+		}
+		out, err := os.OpenFile(filepath.Join(target, entry.Name()),
+			os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+		if err != nil {
+			_ = in.Close()
+			return err
+		}
+		if _, err := io.Copy(out, io.LimitReader(in, maxRestoreMedia+1)); err != nil {
 			_ = out.Close()
 			_ = in.Close()
 			return err

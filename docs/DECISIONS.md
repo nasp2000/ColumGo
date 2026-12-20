@@ -67,9 +67,8 @@ Pi over SSH.
 Resources embedded, no installer, no registry, no service. Both published zips
 start with `ColumGoData/` beside the executables for data and preferences, with
 no marker and no setup step, so nothing is written to the user's app-data
-folders on any platform. The Debian arm64 package is a separate convenience
-for users who want desktop integration; the portable zip is the distribution
-with no installation at all.
+folders on any platform. Portable archives are the only distributions; there
+is no installer or package manager step.
 
 ## D10 — SQLite settings for safety
 
@@ -102,20 +101,6 @@ independent of the writer. It is imported only by `_test.go`, so it adds
 nothing to the shipped executables. Version v0.9.1 was chosen because newer
 releases force upgrades of `golang.org/x/text` and `golang.org/x/image`, which
 the window also uses; a test dependency should not move the shared graph.
-
-## D15 — Debian package as a CI artefact
-
-The optional `.deb` for Raspberry Pi 4/5 is assembled on the arm64 CI worker
-from the same two binaries as the portable artefact. A small Python script
-writes the ar/control/data members with a fixed manifest, the commit-derived
-version, the `arm64` architecture and checksums; CI then runs lintian and
-unpacks the package into an empty root to check the installed files and run the
-headless tool. Rejected: building on the board (slow and not repeatable) and
-adding a mandatory installer (the portable binaries stay the default). The
-static headless binary keeps `CGO_ENABLED=0`; one narrow lintian override
-records that deliberate choice. The desktop entry names `Icon=columgo` and the
-committed hicolor icons are installed from `assets/icons`, so the menu icon
-resolves on a fresh system without downloads or icon generation at build time.
 
 ## D16 — MCP over stdio with the standard library
 

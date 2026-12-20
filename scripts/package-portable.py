@@ -19,12 +19,12 @@ import sys
 import tempfile
 import zipfile
 
-README = "LEIA-ME.md"
+README = "PORTABLE.md"
 README_SECTIONS = (
-    "## Arranque sem administrador",
-    "## Diretório de dados",
-    "## Backup e restauro",
-    "## Impressão A4",
+    "## Start without administrator rights",
+    "## Data folder",
+    "## Backup and restore",
+    "## A4 printing",
 )
 # One readme travels in both archives, so it answers both platforms.
 README_TERMS = ("ColumGoData", "database/", "exports/", "A4")
@@ -334,7 +334,7 @@ def self_test() -> None:
     """Typical, boundary and invalid cases of both package contracts."""
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
-        readme_text = "\n".join(["# LEIA-ME", *README_SECTIONS, *[f"Termo: {t}." for t in README_TERMS]])
+        readme_text = "\n".join(["# ColumGo portable package", *README_SECTIONS, *[f"Term: {t}." for t in README_TERMS]])
         for platform, spec in PLATFORMS.items():
             gui, cli = spec["executables"]
             sources = {

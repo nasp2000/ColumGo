@@ -31,38 +31,21 @@ there too.
 3. `columgo-cli.exe` is the same program without a window. Run
    `columgo-cli.exe help` in a console to see its commands.
 
-The zip also contains the Portuguese [LEIA-ME.md](../LEIA-ME.md), which covers
-the data folder, backup, restore and A4 printing. Nothing is written outside
+The zip also contains [PORTABLE.md](../PORTABLE.md), which covers the data
+folder, backup, restore and A4 printing. Nothing is written outside
 `ColumGoData/`, and no registry entries or services are created.
 
 ## Install on Raspberry Pi (arm64)
 
-Use a 64-bit Raspberry Pi OS on a Pi 4 or Pi 5. The `ColumGo-linux-arm64-deb`
-artefact contains `columgo_0.1.0+<sha8>_arm64.deb`:
+Use a 64-bit Raspberry Pi OS on a Pi 4 or Pi 5. Download
+`ColumGo-linux-arm64-<sha8>.zip`, extract it into a folder of your choice and
+run `./columgo` from that folder; `columgo-cli` sits beside it.
 
-```sh
-sudo apt install ./columgo_0.1.0+<sha8>_arm64.deb
-```
+No installer, package manager or root access is needed. The first run creates
+`ColumGoData/` beside the binaries. CI checks the archive by extracting it into
+a clean home, starting the CLI and confirming `ColumGoData/exports`.
 
-`apt` resolves the small set of graphics libraries the window needs. The
-package installs:
-
-- `/usr/bin/columgo` — the graphical application;
-- `/usr/bin/columgo-cli` — the headless command line;
-- the `columgo` desktop entry and its hicolor icons, so the application and its
-  pigeon icon appear in the desktop menu;
-- manual pages, readable with `man columgo` and `man columgo-cli`.
-
-Start it from the desktop menu or with `columgo`. Remove it with
-`sudo apt remove columgo`; the data directory is left untouched.
-
-The separate `ColumGo-linux-arm64-zip` artefact holds the two executables and
-the Portuguese readme, with no installer and no `sudo`: extract it and run
-`./columgo` from that folder. The data directory is created beside the binaries
-on the first run. CI checks this by extracting the zip into a clean home,
-starting the CLI and confirming `ColumGoData/exports`.
-The plain `ColumGo-linux-arm64` artefact keeps the two executables and a sample
-PDF for direct use.
+Only the Windows amd64 and Linux arm64 portable archives are published.
 
 ## First run and language
 
@@ -246,10 +229,10 @@ and merges the photographs; the window reloads the restored rows.
 The same database backup is available without a window:
 
 ```sh
-columgo-cli backup --db ~/.local/share/columgo/database/columgo.sqlite backups/backup.sqlite
+columgo-cli backup --db ColumGoData/database/columgo.sqlite backups/backup.sqlite
 ```
 
-Omit `--db` to use the default database of the current platform. The CLI
+Omit `--db` to use the database in `ColumGoData/` beside the executable. The CLI
 backup covers the database only; the menu bundle is the complete copy.
 Attachments are ordinary files under `media/`, beside the database.
 
@@ -258,7 +241,7 @@ database. If a database already exists, its previous state is kept beside it
 as `<database>.before-restore`; an invalid file leaves the target untouched.
 
 ```sh
-columgo-cli restore --db ~/.local/share/columgo/database/columgo.sqlite backups/backup.sqlite
+columgo-cli restore --db ColumGoData/database/columgo.sqlite backups/backup.sqlite
 ```
 
 To move to a clean machine, create its data directory, restore the database

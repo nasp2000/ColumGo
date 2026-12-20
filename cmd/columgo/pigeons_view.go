@@ -818,7 +818,7 @@ func (v *PigeonsView) choosePhoto(ring string) {
 			return
 		}
 		path := reader.URI().Path()
-		data, readErr := io.ReadAll(reader)
+		data, readErr := io.ReadAll(io.LimitReader(reader, store.MaxAttachmentBytes+1))
 		_ = reader.Close()
 		if readErr != nil {
 			v.showError(readErr)

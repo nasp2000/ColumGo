@@ -67,7 +67,7 @@ func pombosExportCommand(args []string, cat *i18n.Catalog, out io.Writer) error 
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(*fileFlag, data, 0o644); err != nil {
+	if err := os.WriteFile(*fileFlag, data, 0o600); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, cat.T("cli.pombos.export.done"), *fileFlag, len(data))

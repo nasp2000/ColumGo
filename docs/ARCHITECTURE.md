@@ -82,14 +82,13 @@ event, so a pedigree of six generations never freezes the interface.
 Windows 10/11 amd64 and Linux arm64: the same build serves the Raspberry Pi 4
 and the Raspberry Pi 5 with a 64-bit system.
 Both jobs publish a fixed-manifest portable zip with the two executables and
-[LEIA-ME.md](../LEIA-ME.md); data and preferences are always created in
+[PORTABLE.md](../PORTABLE.md); data and preferences are always created in
 `ColumGoData/` beside the binaries on first use, on every platform, with
 nothing in the user's app-data folders. `scripts/package-portable.py` builds
 and checks both archives: the Windows executable is verified to use the GUI
 subsystem and to carry embedded resources, with toolchain runtime DLL imports
 rejected; the arm64 executable is checked for an AArch64 ELF header and the
 extracted zip is started on a clean home to confirm `ColumGoData/exports`. The
-Debian package remains an optional, separately verified installation path.
 
 ## Quality gates
 

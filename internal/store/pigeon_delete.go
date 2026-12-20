@@ -208,7 +208,14 @@ func removeStoredPaths(dir string, groups ...[]string) error {
 	var firstErr error
 	for _, group := range groups {
 		for _, rel := range group {
-			err := os.Remove(filepath.Join(dir, filepath.FromSlash(rel)))
+			full, err := storedPath(dir, rel)
+			if err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			err = os.Remove(full)
 			if err != nil && !os.IsNotExist(err) && firstErr == nil {
 				firstErr = err
 			}

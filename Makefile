@@ -30,8 +30,8 @@ guards:
 	python3 scripts/check-neutral.py --self-test
 	python3 scripts/check-neutral.py
 	python3 scripts/package-portable.py --self-test
-	python3 scripts/package-portable.py --platform windows check-readme --file LEIA-ME.md
-	python3 scripts/package-portable.py --platform linux-arm64 check-readme --file LEIA-ME.md
+	python3 scripts/package-portable.py --platform windows check-readme --file PORTABLE.md
+	python3 scripts/package-portable.py --platform linux-arm64 check-readme --file PORTABLE.md
 
 build:
 	$(GO) build -o $(DIST)/columgo ./cmd/columgo

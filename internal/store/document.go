@@ -58,9 +58,14 @@ func (s *Store) scanDocument(row interface{ Scan(...any) error }) (*Document, er
 	return &d, nil
 }
 
-// DocumentPath returns the absolute location of a recorded document.
+// DocumentPath returns the absolute location of a recorded document. Paths
+// outside the data folder are refused by returning an empty path.
 func (s *Store) DocumentPath(d *Document) string {
-	return filepath.Join(filepath.Dir(s.Path()), filepath.FromSlash(d.Path))
+	p, err := storedPath(filepath.Dir(s.Path()), d.Path)
+	if err != nil {
+		return ""
+	}
+	return p
 }
 
 // RecordDocument writes a generated file beside the database and records its
@@ -99,12 +104,12 @@ func (s *Store) RecordDocument(in DocumentInput) (*Document, error) {
 	id := newID()
 	rel := path.Join("documents", id+".pdf")
 	abs := s.DocumentPath(&Document{Path: rel})
-	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return nil, err
 	}
 	tmp := abs + ".tmp"
 	os.Remove(tmp)
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, err
 	}

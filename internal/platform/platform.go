@@ -47,6 +47,11 @@ func RedirectUserDirs(dataDir string) error {
 	if dataDir == "" {
 		return fmt.Errorf("platform: redirecting user dirs: empty data directory")
 	}
+	for key, value := range userDirsEnv(dataDir, runtime.GOOS) {
+		if err := os.Setenv(key, value); err != nil {
+			return fmt.Errorf("platform: setting %s: %w", key, err)
+		}
+	}
 	dirs := []string{filepath.Join(dataDir, "cache")}
 	if runtime.GOOS != "windows" {
 		dirs = append(dirs, filepath.Join(dataDir, "config"))
@@ -54,11 +59,6 @@ func RedirectUserDirs(dataDir string) error {
 	for _, dir := range dirs {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return fmt.Errorf("platform: preparing %s: %w", dir, err)
-		}
-	}
-	for key, value := range userDirsEnv(dataDir, runtime.GOOS) {
-		if err := os.Setenv(key, value); err != nil {
-			return fmt.Errorf("platform: setting %s: %w", key, err)
 		}
 	}
 	return nil
@@ -84,7 +84,7 @@ func ExportsDir() (string, error) {
 		return "", err
 	}
 	out := filepath.Join(dir, "exports")
-	if err := os.MkdirAll(out, 0o755); err != nil {
+	if err := os.MkdirAll(out, 0o700); err != nil {
 		return "", fmt.Errorf("platform: creating %s: %w", out, err)
 	}
 	return out, nil

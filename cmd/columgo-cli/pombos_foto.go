@@ -12,6 +12,7 @@ import (
 
 	"github.com/nasp2000/columgo/internal/i18n"
 	"github.com/nasp2000/columgo/internal/service"
+	"github.com/nasp2000/columgo/internal/store"
 )
 
 // pombosFotoCommand imports a resized photo for the pigeon named by ring. The
@@ -38,8 +39,13 @@ func pombosFotoCommand(args []string, cat *i18n.Catalog, out io.Writer) error {
 	if *fileFlag == "" {
 		return errors.New(cat.T("cli.args.pombos.foto"))
 	}
-	data, err := os.ReadFile(*fileFlag)
+	file, err := os.Open(*fileFlag)
 	if err != nil {
+		return errors.New(cat.Tf("cli.photo.read.failed", *fileFlag))
+	}
+	data, readErr := io.ReadAll(io.LimitReader(file, store.MaxAttachmentBytes+1))
+	_ = file.Close()
+	if readErr != nil {
 		return errors.New(cat.Tf("cli.photo.read.failed", *fileFlag))
 	}
 	result, err := service.ImportPigeonPhoto(dbPath, *ringFlag, filepath.Base(*fileFlag), data)

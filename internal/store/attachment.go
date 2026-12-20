@@ -118,10 +118,14 @@ func fileExtension(mediaType, original string) string {
 	return "." + ext
 }
 
-// AttachmentPath returns the absolute location of a stored file. Only paths
-// created by this package should be passed in.
+// AttachmentPath returns the absolute location of a stored file. Paths that
+// would escape the data folder yield an empty path instead of being joined.
 func (s *Store) AttachmentPath(a *Attachment) string {
-	return filepath.Join(filepath.Dir(s.Path()), filepath.FromSlash(a.Path))
+	p, err := storedPath(filepath.Dir(s.Path()), a.Path)
+	if err != nil {
+		return ""
+	}
+	return p
 }
 
 // addAttachment validates and stores a file, then inserts its row in tx.
@@ -163,12 +167,12 @@ func (s *Store) addAttachment(tx *sql.Tx, in AddAttachmentInput) (*Attachment, e
 	id := newID()
 	rel := path.Join("media", id+fileExtension(mediaType, name))
 	abs := s.AttachmentPath(&Attachment{Path: rel})
-	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 		return nil, err
 	}
 	tmp := abs + ".tmp"
 	os.Remove(tmp)
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, err
 	}

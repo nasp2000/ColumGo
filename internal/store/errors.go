@@ -84,6 +84,7 @@ const (
 	KeyAttachmentMissing = "store.attachment.missing"
 	KeyAttachmentInUse   = "store.attachment.in.use"
 	KeyPhotoNotImage     = "store.photo.not.image"
+	KeyPhotoTooLarge     = "store.photo.too.large"
 	KeyPhotoWrongBird    = "store.photo.wrong.bird"
 	KeyPhotoWrongContact = "store.photo.wrong.contact"
 

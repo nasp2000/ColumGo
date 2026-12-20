@@ -7,27 +7,44 @@ Keep a Changelog and the project uses semantic versioning.
 
 ### Added
 
-- Schema migration 0005 for the D17 pedigree metadata: optional origin country
-  and text parent origins (`sire_origin`, `dam_origin`), plus
-  catalogue-controlled phenotype fields (`race`, `eyes`, `feather`, `wing`,
-  `aspect`). A linked parent is the single source of its origin, and an
-  unknown phenotype code is rejected instead of stored.
-- Portable Windows archive from a green CI run: `ColumGo.exe`,
-  `columgo-cli.exe` and a Portuguese `LEIA-ME.md` in a fixed-manifest zip,
-  with checks for forbidden toolchain DLLs, the GUI subsystem, embedded
-  resources and the archive contents.
-- Native arm64 Debian package built by CI from the Linux executables: fixed
-  payload and metadata, lintian check, installation test in a clean root, and
-  publication as its own artefact. The graphical build uses a position-independent
-  executable so the package stays free of hardening warnings.
-- Automated clean-machine restore and migration tests: backups restore into an
-  empty folder with byte-checked attachments, a v1 database migrates to the
-  current schema with its data intact, and a divergence report is published by
-  CI.
-- Desktop entry icons installed with the Debian package: `Icon=columgo` resolves
-  to committed hicolor PNG sizes and an SVG, verified against the source icons
-  in the package and in the installed tree. Complete user guide covering both
-  installers, backup and restore on a clean machine, migrations and offline use.
+- Pedigree and flyer A4 documents with live preview, owner(s) and loft in the
+  bottom footer, contacts selection, template generations and record history.
+- Interactive family tree with automatic parent/child links, ancestors,
+  descendants, COI, manual card dragging, flyer preview on Load and a visible
+  drag hint. Changes to pigeons refresh the dashboard, breeding and tree tabs.
+- Editable sire and dam fields: pick an existing bird or type the name of an
+  unlinked parent; the assistant surface accepts the same free-text origins.
+- Contact context menu (edit, add/replace photo, remove) and pigeon context
+  menu (edit, photo, pedigree, tree, archive, delete, clear with backup).
+- Auto-sized table columns across pigeons, contacts, breeding and races; larger
+  file dialogs; explorer screenshots and a centred About dialog with repository
+  link, version and MIT licence. GitHub entry removed from Help.
+- Master details, schema migration 0005 for D17 pedigree metadata (origin
+  country, free-text parent origins and catalogue-controlled phenotype fields).
+- Headless CLI commands for pigeon sheets, safe removal, parent links, family
+  trees, ancestors/descendants, common ancestors, inbreeding, pedigree and
+  flyer templates, preview/print, breeding, clutches, offspring, fertility,
+  races, arrivals, classification and CSV race results.
+- MCP JSON-RPC 2.0 server over stdio with explicit tool catalogue, input
+  schemas, translated errors, UI audit/self-test, photo import, flyer
+  generations/contacts options and free-text parent origins.
+- Portable Windows amd64 and Raspberry Pi arm64 archives with fixed manifests,
+  data and preferences always in `ColumGoData/` beside the executable and no
+  marker or installer. `PORTABLE.md` travels in both archives.
+- Automated clean-machine restore and migration tests, cross-platform CI,
+  footprint guard, race tests, vulnerability scan and fuzzing of CSV and photo
+  inputs.
+
+### Changed
+
+- Data folder resolves from the executable location on every platform; no
+  files are written to `%LOCALAPPDATA%`, `%APPDATA%` or XDG user folders.
+- Photos, backups, archives and stored paths are bounded and confined: image
+  headers are checked before decoding, restore rejects oversized/duplicate/
+  traversal zip entries, and tampered database paths cannot escape the data
+  folder.
+- Documentation, README, developer guide and package readme are in English;
+  README includes an application screenshot.
 
 ## [0.1.0] — 2026-11-28
 

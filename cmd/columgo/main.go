@@ -38,6 +38,9 @@ const (
 )
 
 var (
+	// Version is replaced by the build with -ldflags.
+	Version = "0.1.0-dev"
+
 	lightAppTheme fyne.Theme = theme.LightTheme()
 	darkAppTheme  fyne.Theme = theme.DarkTheme()
 )
@@ -80,7 +83,13 @@ func main() {
 		err = setupErr
 	}
 	if err != nil {
-		dialog.ShowError(err, w)
+		message := widget.NewLabel(cat.Tf("startup.data.failed", err.Error()))
+		message.Wrapping = fyne.TextWrapWord
+		w.SetContent(container.NewPadded(container.NewVBox(
+			message, widget.NewButton(cat.T("common.close"), a.Quit),
+		)))
+		w.ShowAndRun()
+		return
 	}
 
 	state := struct {
@@ -259,9 +268,12 @@ func aboutContent(cat *i18n.Catalog) fyne.CanvasObject {
 	description.Wrapping = fyne.TextWrapWord
 	license := widget.NewLabel(cat.T("menu.about.license"))
 	license.Alignment = fyne.TextAlignCenter
+	version := widget.NewLabel(cat.Tf("menu.about.version", Version))
+	version.Alignment = fyne.TextAlignCenter
 	box := container.NewVBox(
 		container.NewCenter(name),
 		container.NewCenter(description),
+		container.NewCenter(version),
 		widget.NewSeparator(),
 		container.NewCenter(license),
 	)
@@ -355,7 +367,7 @@ func exportPigeonsAction(w fyne.Window, cat *i18n.Catalog, dbPath string) {
 		go func() {
 			data, err := service.ExportPigeons(dbPath)
 			if err == nil {
-				err = os.WriteFile(target, data, 0o644)
+				err = os.WriteFile(target, data, 0o600)
 			}
 			fyne.Do(func() {
 				if err != nil {
@@ -660,7 +672,7 @@ func pdfPath(cat *i18n.Catalog, dbPath, ring string, generations int) (string, e
 		return "", err
 	}
 	out := filepath.Join(dir, "pedigree.pdf")
-	if err := os.WriteFile(out, pdf, 0o644); err != nil {
+	if err := os.WriteFile(out, pdf, 0o600); err != nil {
 		return "", err
 	}
 	return out, nil

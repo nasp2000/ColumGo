@@ -9,6 +9,7 @@ import (
 	"image/draw"
 	"image/jpeg"
 	_ "image/png" // register PNG for image.Decode
+	"io"
 	"os"
 	"strconv"
 
@@ -105,6 +106,14 @@ func preparePhoto(name string, data []byte) ([]byte, image.Point, int, error) {
 	if len(data) > store.MaxAttachmentBytes {
 		return nil, image.Point{}, 0, &store.Error{Key: store.KeyAttachmentLarge, Value: strconv.Itoa(len(data))}
 	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, image.Point{}, 0, &store.Error{Key: store.KeyPhotoNotImage, Value: name, Cause: err}
+	}
+	if !photo.ValidImportDimensions(cfg.Width, cfg.Height) {
+		dims := strconv.Itoa(cfg.Width) + "x" + strconv.Itoa(cfg.Height)
+		return nil, image.Point{}, 0, &store.Error{Key: store.KeyPhotoTooLarge, Value: dims}
+	}
 	decoded, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, image.Point{}, 0, &store.Error{Key: store.KeyPhotoNotImage, Value: name, Cause: err}
@@ -137,7 +146,7 @@ func PhotoImage(s *store.Store, photoID string) image.Image {
 	if err != nil {
 		return nil
 	}
-	data, err := os.ReadFile(s.AttachmentPath(attachment))
+	data, err := readStoredPhoto(s, attachment)
 	if err != nil {
 		return nil
 	}
@@ -182,11 +191,29 @@ func PhotoBytesByID(dbPath string, photoIDs []string) map[string][]byte {
 		if err != nil {
 			continue
 		}
-		data, err := os.ReadFile(s.AttachmentPath(attachment))
+		data, err := readStoredPhoto(s, attachment)
 		if err != nil {
 			continue
 		}
 		out[id] = data
 	}
 	return out
+}
+
+// readStoredPhoto caps reads even if a damaged or tampered attachment row
+// claims a larger size, so previewing a document cannot exhaust memory.
+func readStoredPhoto(s *store.Store, attachment *store.Attachment) ([]byte, error) {
+	f, err := os.Open(s.AttachmentPath(attachment))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, store.MaxAttachmentBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > store.MaxAttachmentBytes {
+		return nil, &store.Error{Key: store.KeyAttachmentLarge, Value: attachment.OriginalName}
+	}
+	return data, nil
 }

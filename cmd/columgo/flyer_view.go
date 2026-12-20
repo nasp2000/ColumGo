@@ -126,7 +126,7 @@ func (v *FlyerView) choosePhoto() {
 			return
 		}
 		path := reader.URI().Path()
-		data, readErr := io.ReadAll(reader)
+		data, readErr := io.ReadAll(io.LimitReader(reader, store.MaxAttachmentBytes+1))
 		_ = reader.Close()
 		if readErr != nil {
 			fyne.Do(func() { v.status.SetText(service.ErrorText(v.cat, readErr)) })
@@ -298,7 +298,7 @@ func (v *FlyerView) write() (string, error) {
 		return "", err
 	}
 	out := filepath.Join(dir, "flyer.pdf")
-	if err := os.WriteFile(out, pdf, 0o644); err != nil {
+	if err := os.WriteFile(out, pdf, 0o600); err != nil {
 		return "", err
 	}
 	return out, nil

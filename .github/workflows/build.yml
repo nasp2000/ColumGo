@@ -14,8 +14,8 @@ jobs:
     name: Independent tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
           cache: true
@@ -25,46 +25,48 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libgl1-mesa-dev libegl1-mesa-dev xorg-dev libxkbcommon-dev \
             libwayland-dev wayland-protocols
-      - name: Format
-        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-      - name: Vet
-        run: go vet ./...
-      - name: Architecture guards
+      - name: Format, vet and tests
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test ./... -count=1
+          go test -race ./... -count=1
+      - name: Guards
         run: |
           python3 scripts/check-architecture.py --self-test
           python3 scripts/check-architecture.py
-      - name: Licence headers
-        run: |
           python3 scripts/check-headers.py --self-test
           python3 scripts/check-headers.py
-      - name: Document links
-        run: |
           python3 scripts/check-links.py --self-test
           python3 scripts/check-links.py
-      - name: Neutral wording
-        run: |
           python3 scripts/check-neutral.py --self-test
           python3 scripts/check-neutral.py
-      - name: Footprint guard self-test
+      - name: Footprint guard
         run: |
           python3 scripts/measure-footprint.py --self-test
           python3 scripts/measure-footprint.py check --record docs/measurements.json
       - name: Portable package contract
         run: |
           python3 scripts/package-portable.py --self-test
-          python3 scripts/package-portable.py --platform windows check-readme --file LEIA-ME.md
-          python3 scripts/package-portable.py --platform linux-arm64 check-readme --file LEIA-ME.md
-      - name: Debian package contract
-        run: python3 scripts/package-deb.py --self-test
-      - name: Tests
-        run: go test ./...
-      - name: Headless command line
-        run: CGO_ENABLED=0 go build -o dist/columgo-cli ./cmd/columgo-cli
-      - name: Sample document
-        run: ./dist/columgo-cli pdf --out dist/pedigree.pdf
-      - uses: actions/upload-artifact@v4
+          python3 scripts/package-portable.py --platform windows check-readme --file PORTABLE.md
+          python3 scripts/package-portable.py --platform linux-arm64 check-readme --file PORTABLE.md
+      - name: Vulnerability scan
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...
+      - name: Build headless CLI and sample PDF
+        run: |
+          rm -rf dist
+          mkdir -p dist
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=${GITHUB_SHA::8}" \
+            -o dist/columgo-cli ./cmd/columgo-cli
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=${GITHUB_SHA::8}" \
+            -o dist/columgo-mcp ./cmd/columgo-mcp
+          ./dist/columgo-cli version
+          ./dist/columgo-cli pdf --out dist/pedigree.pdf
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: sample-pedigree
+          name: pedigree.pdf
           path: dist/pedigree.pdf
           if-no-files-found: error
 
@@ -75,8 +77,8 @@ jobs:
     env:
       CGO_ENABLED: "0"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
           cache: true
@@ -94,15 +96,37 @@ jobs:
         run: |
           test -s "$CLEAN_MACHINE_REPORT"
           if grep -E 'divergencias=[1-9]' "$CLEAN_MACHINE_REPORT"; then
-            echo 'divergências no relatório' >&2
+            echo 'clean machine report has divergences' >&2
             exit 1
           fi
           cat "$CLEAN_MACHINE_REPORT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: clean-machine-report
           path: ${{ runner.temp }}/clean-machine-report.txt
           if-no-files-found: error
+
+  windows-runtime:
+    name: Windows headless runtime
+    needs: test
+    runs-on: windows-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Headless tests on Windows
+        run: go test ./internal/core/... ./internal/store ./internal/service ./internal/doc ./cmd/columgo-cli -count=1
+      - name: CLI smoke
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w -X main.Version=${env:GITHUB_SHA}" -o dist/columgo-cli.exe ./cmd/columgo-cli
+          .\dist\columgo-cli.exe version
+          .\dist\columgo-cli.exe pdf --demo
+          if (-not (Test-Path dist\ColumGoData\exports\pedigree-demo.pdf)) { throw "demo PDF missing" }
 
   windows:
     name: Windows amd64 portable
@@ -114,8 +138,8 @@ jobs:
       GOARCH: amd64
       CC: x86_64-w64-mingw32-gcc
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
           cache: true
@@ -129,30 +153,31 @@ jobs:
           rm -rf dist
           mkdir -p dist
           go build -trimpath \
-            -ldflags "-s -w -H=windowsgui -extldflags=-static -X main.Version=${{ github.sha }}" \
+            -ldflags "-s -w -H=windowsgui -extldflags=-static -X main.Version=${GITHUB_SHA::8}" \
             -o dist/ColumGo.exe ./cmd/columgo
-          CGO_ENABLED=0 GOOS=windows go build -trimpath -ldflags "-s -w" \
+          CGO_ENABLED=0 GOOS=windows go build -trimpath \
+            -ldflags "-s -w -X main.Version=${GITHUB_SHA::8}" \
             -o dist/columgo-cli.exe ./cmd/columgo-cli
       - name: Package and check portable zip
         run: |
           python3 scripts/package-portable.py --platform windows make \
             --exe dist/ColumGo.exe \
             --cli dist/columgo-cli.exe \
-            --readme LEIA-ME.md \
+            --readme PORTABLE.md \
             --sha "$GITHUB_SHA" \
             --out "dist/ColumGo-windows-amd64-${GITHUB_SHA::8}.zip"
           python3 scripts/package-portable.py --platform windows check \
             --zip "dist/ColumGo-windows-amd64-${GITHUB_SHA::8}.zip" \
             --exe dist/ColumGo.exe
           unzip -l "dist/ColumGo-windows-amd64-${GITHUB_SHA::8}.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ColumGo-windows-amd64
           path: dist/ColumGo-windows-amd64-*.zip
           if-no-files-found: error
 
   linux-arm64:
-    name: Linux arm64 portable
+    name: Raspberry Pi arm64 portable
     needs: test
     runs-on: ubuntu-24.04-arm
     env:
@@ -160,8 +185,8 @@ jobs:
       GOOS: linux
       GOARCH: arm64
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
           cache: true
@@ -170,14 +195,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgl1-mesa-dev libegl1-mesa-dev xorg-dev libxkbcommon-dev \
-            libwayland-dev wayland-protocols lintian
+            libwayland-dev wayland-protocols
       - name: Build
         run: |
           mkdir -p dist
           go build -trimpath -buildmode=pie \
-            -ldflags "-s -w -X main.Version=${{ github.sha }}" \
+            -ldflags "-s -w -X main.Version=${GITHUB_SHA::8}" \
             -o dist/columgo ./cmd/columgo
-          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" \
+          CGO_ENABLED=0 go build -trimpath \
+            -ldflags "-s -w -X main.Version=${GITHUB_SHA::8}" \
             -o dist/columgo-cli ./cmd/columgo-cli
       - name: Smoke test
         run: ./dist/columgo-cli version && ./dist/columgo-cli pdf --out dist/pedigree.pdf
@@ -190,7 +216,7 @@ jobs:
           python3 scripts/package-portable.py --platform linux-arm64 make \
             --exe dist/columgo \
             --cli dist/columgo-cli \
-            --readme LEIA-ME.md \
+            --readme PORTABLE.md \
             --sha "$GITHUB_SHA" \
             --out "dist/ColumGo-linux-arm64-${GITHUB_SHA::8}.zip"
           python3 scripts/package-portable.py --platform linux-arm64 check \
@@ -206,54 +232,16 @@ jobs:
           python3 scripts/package-portable.py --platform linux-arm64 smoke --dir "$extracted"
           test -d "$extracted/ColumGoData"
           test -s "$extracted/ColumGoData/exports/pedigree-demo.pdf"
-      - name: Package Debian arm64
-        run: |
-          mkdir -p dist/deb
-          version="0.1.0+${GITHUB_SHA::8}"
-          python3 scripts/package-deb.py make \
-            --gui dist/columgo \
-            --cli dist/columgo-cli \
-            --licence LICENSE \
-            --icons assets/icons \
-            --sha "$GITHUB_SHA" \
-            --epoch "$(git log -1 --format=%ct)" \
-            --out "dist/deb/columgo_${version}_arm64.deb"
-          python3 scripts/package-deb.py check \
-            --deb "dist/deb/columgo_${version}_arm64.deb" \
-            --sha "$GITHUB_SHA" \
-            --gui dist/columgo \
-            --cli dist/columgo-cli \
-            --icons assets/icons
-      - name: Lintian
-        run: lintian --fail-on warning,error dist/deb/*.deb
-      - name: Install in a clean root
-        run: |
-          root="$(mktemp -d)"
-          dpkg-deb -x dist/deb/*.deb "$root"
-          python3 scripts/package-deb.py check-root \
-            --root "$root" --gui dist/columgo --cli dist/columgo-cli \
-            --icons assets/icons
-          grep -qx 'Icon=columgo' "$root/usr/share/applications/columgo.desktop"
-          test -s "$root/usr/share/icons/hicolor/256x256/apps/columgo.png"
-          test -s "$root/usr/share/icons/hicolor/scalable/apps/columgo.svg"
-          test -x "$root/usr/bin/columgo"
-          "$root/usr/bin/columgo-cli" version
-          "$root/usr/bin/columgo-cli" pdf --out "$root/pedigree.pdf"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ColumGo-linux-arm64-zip
           path: dist/ColumGo-linux-arm64-*.zip
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ColumGo-linux-arm64
           path: |
             dist/columgo
             dist/columgo-cli
             dist/pedigree.pdf
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ColumGo-linux-arm64-deb
-          path: dist/deb/*.deb
           if-no-files-found: error

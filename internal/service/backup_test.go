@@ -4,6 +4,7 @@ package service
 
 import (
 	"archive/zip"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -184,6 +185,96 @@ func TestRestoreBundleInvalid(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Ring != ring {
 		t.Fatalf("original database changed: %+v, %v", rows, err)
 	}
+}
+
+// Security case: unexpected entries, traversal names, duplicates and an
+// oversized media entry are refused before anything is extracted or restored.
+func TestRestoreBundleRejectsHostileZip(t *testing.T) {
+	db, ring := bundleFixture(t)
+	dir := t.TempDir()
+	writeEntries := func(name string, entries [][2]string) string {
+		target := filepath.Join(dir, name)
+		f, err := os.Create(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		zw := zip.NewWriter(f)
+		for _, entry := range entries {
+			w, err := zw.Create(entry[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.Write([]byte(entry[1])); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return target
+	}
+	cases := map[string]string{
+		"unexpected": writeZipBytes(t, "unexpected.zip", map[string][]byte{
+			"database/columgo.sqlite": []byte("x"), "notes.txt": []byte("x"),
+		}),
+		"traversal": writeZipBytes(t, "traversal.zip", map[string][]byte{
+			"database/columgo.sqlite": []byte("x"), "media/../evil.png": []byte("x"),
+		}),
+		"duplicate-db": writeEntries("duplicate-db.zip", [][2]string{
+			{"database/columgo.sqlite", "x"}, {"database/columgo.sqlite", "y"},
+		}),
+		"duplicate-media": writeEntries("duplicate-media.zip", [][2]string{
+			{"database/columgo.sqlite", "x"}, {"media/a.png", "x"}, {"media/a.png", "y"},
+		}),
+		"too-many-entries": func() string {
+			entries := make([][2]string, maxRestoreEntries+1)
+			for i := range entries {
+				entries[i] = [2]string{fmt.Sprintf("media/%d.png", i), "x"}
+			}
+			return writeEntries("too-many.zip", entries)
+		}(),
+	}
+	// Oversized media: 20 MiB + 1 byte of zeros compresses to a tiny zip entry.
+	big := filepath.Join(dir, "big.zip")
+	f, err := os.Create(big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	w, err := zw.Create("media/big.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(make([]byte, maxRestoreMedia+1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cases["oversized"] = big
+	for name, archive := range cases {
+		if err := RestoreBundle(archive, db); err == nil {
+			t.Fatalf("restore accepted hostile archive %s", name)
+		}
+	}
+	rows, err := Pigeons(db, "")
+	if err != nil || len(rows) != 1 || rows[0].Ring != ring {
+		t.Fatalf("original database changed: %+v, %v", rows, err)
+	}
+}
+
+// writeZipBytes is a short helper for hostile zip cases.
+func writeZipBytes(t *testing.T, name string, files map[string][]byte) string {
+	t.Helper()
+	target := filepath.Join(t.TempDir(), name)
+	writeZip(t, target, files)
+	return target
 }
 
 // Typical case: the safety copy is written inside backups/ and can be

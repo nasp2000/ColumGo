@@ -30,11 +30,26 @@ const (
 	// JPEGQuality is fixed so a stored photo is deterministic and smaller
 	// than the imported one without visible loss at the printed size.
 	JPEGQuality = 82
+
+	// Import caps stop a tiny compressed file from expanding into a huge
+	// decoded bitmap on the heap. 40 MP still accepts current phone and
+	// camera photos while keeping decoding bounded.
+	MaxImportSide   = 12000
+	MaxImportPixels = int64(40_000_000)
 )
 
 // ErrInvalid is returned when a print width or DPI value cannot describe a
 // target size. It carries no language: callers map it to a catalogue key.
 var ErrInvalid = errors.New("photo: invalid target")
+
+// ValidImportDimensions reports whether a decoded image header is small enough
+// to allocate safely. It is checked before image.Decode reads pixel data.
+func ValidImportDimensions(width, height int) bool {
+	if width <= 0 || height <= 0 || width > MaxImportSide || height > MaxImportSide {
+		return false
+	}
+	return int64(width)*int64(height) <= MaxImportPixels
+}
 
 // ValidDPI reports whether dpi is inside the documented 200-300 dpi band.
 func ValidDPI(dpi int) bool { return dpi >= MinDPI && dpi <= MaxDPI }
