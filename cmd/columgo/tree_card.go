@@ -16,9 +16,11 @@ import (
 // treeCard is a draggable node showing one pigeon (photo + ring + name).
 type treeCard struct {
 	widget.BaseWidget
-	view *FamilyTreeView
-	node service.TreeNode
-	box  *fyne.Container
+	view    *FamilyTreeView
+	node    service.TreeNode
+	box     *fyne.Container
+	ringLbl *widget.Label
+	nameLbl *widget.Label
 }
 
 func newTreeCard(v *FamilyTreeView, node service.TreeNode, photo fyne.Resource) *treeCard {
@@ -56,7 +58,10 @@ func newTreeCard(v *FamilyTreeView, node service.TreeNode, photo fyne.Resource) 
 	}
 	ringLbl := widget.NewLabel(node.Ring)
 	ringLbl.TextStyle = fyne.TextStyle{Bold: true}
+	ringLbl.Truncation = fyne.TextTruncateEllipsis
 	nameLbl := widget.NewLabel(name)
+	nameLbl.Truncation = fyne.TextTruncateEllipsis
+	c.ringLbl, c.nameLbl = ringLbl, nameLbl
 	text := container.NewVBox(ringLbl, nameLbl)
 	c.box = container.NewMax(bg, container.NewPadded(container.NewBorder(nil, nil, container.NewVBox(img), nil, text)))
 	return c

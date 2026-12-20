@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	treeCardW  float32 = 170
+	treeCardW  float32 = 220
 	treeCardH  float32 = 72
 	treeColGap float32 = 40
 	treeRowGap float32 = 16

@@ -49,6 +49,7 @@ lives in `/home/nasp/Code/ColumGo`.
   `.gitignore`).
 - **Commit and push on every update.** At the end of each batch: `git add -A`,
   commit with a functional description, `git push`, and follow the CI run.
+- Commit messages are always written in English.
 
 ## Native tests (mandatory)
 
