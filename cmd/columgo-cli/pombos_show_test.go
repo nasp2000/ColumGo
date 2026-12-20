@@ -82,8 +82,8 @@ func TestPombosShowFullSheet(t *testing.T) {
 		"Ficha do pombo\n", id, "Nome: Alcance\n", "Código: C-42\n",
 		"Anilha: POR 2024 1234567\n", "Anilha eletrónica: PT12345\n",
 		"Nascimento: 2024-03-01\n", "Pombal: Norte\n", "Sexo: M\n",
-		"Estado: voador\n", "Fotografia: foto.png (", photo.Path,
-		"Anexos: 1\n", "pedigree.pdf", "application/pdf", doc.Path,
+		"Estado: voador\n", "Fotografia: foto.png (", filepath.FromSlash(photo.Path),
+		"Anexos: 1\n", "pedigree.pdf", "application/pdf", filepath.FromSlash(doc.Path),
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("sheet missing %q:\n%s", want, got)

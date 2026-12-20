@@ -58,6 +58,7 @@ func TestOwnerNamesAndFooterLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = s.Close() })
 	loft, err := s.CreateLoft(store.LoftInput{Name: "Norte", Owner: "Ana"})
 	if err != nil {
 		t.Fatal(err)
