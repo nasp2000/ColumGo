@@ -586,7 +586,6 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 	items = append(items, container.NewTabItemWithIcon(cat.T("nav.settings"), theme.SettingsIcon(), settingsTab(w, a, cat, onLang, func() { onLang(cat.Lang()) })))
 	keys = append(keys, "settings")
 	tabs = container.NewAppTabs(items...)
-	tabs.SetTabLocation(container.TabLocationTop)
 	ready := make(chan struct{})
 	go func() {
 		for _, load := range loads {
