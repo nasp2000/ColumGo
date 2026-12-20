@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
@@ -71,6 +72,7 @@ type PigeonsView struct {
 	photoPicker        func(ring string)
 	printer            func(path string) error
 	confirmDelete      func(label string) bool
+	confirmArchive     func(label string) bool
 	confirmClearBackup func(count int) bool
 	confirmClearDelete func(count int, backup string) bool
 	backupForClear     func(dbPath string) (string, error)
@@ -114,6 +116,9 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 	v.Search = widget.NewEntry()
 	v.Search.SetPlaceHolder(cat.T("pigeons.search"))
 	v.Search.OnChanged = func(query string) { v.reload(query) }
+	clearSearch := widget.NewButton(cat.T("pigeons.search.clear"), func() {
+		v.Search.SetText("")
+	})
 
 	v.Ring = widget.NewEntry()
 	v.Ring.SetPlaceHolder(cat.T("pigeons.field.ring"))
@@ -173,7 +178,7 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 		container.NewHBox(v.Buttons["new"], v.Buttons["save"], v.Buttons["menu"], v.Buttons["clear"]),
 		v.Message,
 	)
-	top := container.NewVBox(title, v.Search, hint, widget.NewSeparator())
+	top := container.NewVBox(title, container.NewBorder(nil, nil, nil, clearSearch, v.Search), hint, widget.NewSeparator())
 	v.Content = container.NewPadded(container.NewBorder(top, form, nil, nil, v.Table))
 	v.boot = v.reload("")
 	return v
@@ -575,7 +580,37 @@ func (v *PigeonsView) archiveRow(row int) <-chan struct{} {
 		close(done)
 		return done
 	}
-	ring := v.rows[row].Ring
+	bird := v.rows[row]
+	label := service.PigeonLabel(bird)
+	if v.confirmArchive != nil {
+		if !v.confirmArchive(label) {
+			close(done)
+			return done
+		}
+		return v.archivePigeon(bird.Ring)
+	}
+	message := widget.NewLabel(v.cat.Tf("pigeons.archive.confirm", label))
+	message.Wrapping = fyne.TextWrapWord
+	d := dialog.NewCustomConfirm(
+		v.cat.T("pigeons.archive"),
+		v.cat.T("pigeons.archive.action"),
+		v.cat.T("common.cancel"),
+		message,
+		func(ok bool) {
+			if ok {
+				<-v.archivePigeon(bird.Ring)
+			} else {
+				close(done)
+			}
+		},
+		v.w,
+	)
+	d.Show()
+	return done
+}
+
+func (v *PigeonsView) archivePigeon(ring string) <-chan struct{} {
+	done := make(chan struct{})
 	query := v.Search.Text
 	go func() {
 		err := service.ArchivePigeon(v.dbPath, ring)
@@ -830,7 +865,24 @@ func (v *PigeonsView) choosePhoto(ring string) {
 			v.showError(readErr)
 			return
 		}
-		v.importPhoto(ring, path, data)
+		fyne.Do(func() {
+			im := canvas.NewImageFromResource(fyne.NewStaticResource(filepath.Base(path), data))
+			im.FillMode = canvas.ImageFillContain
+			im.SetMinSize(fyne.NewSize(200, 200))
+			content := container.NewVBox(im, widget.NewLabel(v.cat.T("pedigree.photo.preview.prompt")))
+			dialog.ShowCustomConfirm(
+				v.cat.T("pedigree.photo.preview.title"),
+				v.cat.T("common.save"),
+				v.cat.T("common.cancel"),
+				content,
+				func(ok bool) {
+					if ok {
+						v.importPhoto(ring, path, data)
+					}
+				},
+				v.w,
+			)
+		})
 	}, v.w)
 	resizeFileDialog(open)
 	open.Show()

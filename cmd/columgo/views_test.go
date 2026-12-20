@@ -140,6 +140,7 @@ func TestPigeonsContextMenu(t *testing.T) {
 		t.Fatalf("photo action ring = %q, want %q", photoRing, ring)
 	}
 
+	view.confirmArchive = func(string) bool { return true }
 	waitDone(t, view.archiveRow(0))
 	rows, err := service.Pigeons(db, "Alcance")
 	if err != nil || len(rows) != 1 || rows[0].Status != "arquivado" {

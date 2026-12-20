@@ -425,7 +425,24 @@ func (v *PedigreeView) choosePhoto() {
 			})
 			return
 		}
-		v.importPhoto(path, data)
+		fyne.Do(func() {
+			im := canvas.NewImageFromResource(fyne.NewStaticResource(filepath.Base(path), data))
+			im.FillMode = canvas.ImageFillContain
+			im.SetMinSize(fyne.NewSize(200, 200))
+			content := container.NewVBox(im, widget.NewLabel(v.cat.T("pedigree.photo.preview.prompt")))
+			dialog.ShowCustomConfirm(
+				v.cat.T("pedigree.photo.preview.title"),
+				v.cat.T("common.save"),
+				v.cat.T("common.cancel"),
+				content,
+				func(ok bool) {
+					if ok {
+						v.importPhoto(path, data)
+					}
+				},
+				v.w,
+			)
+		})
 	}, v.w)
 	resizeFileDialog(open)
 	open.Show()
