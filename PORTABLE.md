@@ -8,9 +8,10 @@ copy the whole folder anywhere, including a USB drive.
 ## Start without administrator rights
 
 On Windows, double-click `ColumGo.exe`: no elevation prompt appears and no
-console window opens. On Raspberry Pi, run `./columgo`. To use the command
-line, open a terminal in the package folder and run `columgo-cli.exe --help` or
-`./columgo-cli --help`.
+console window opens. On Linux, double-click `ColumGo.sh` or `ColumGo.desktop` to
+launch the application without a command line, or run `./columgo` in a terminal.
+To use the command line, open a terminal in the package folder and run
+`columgo-cli.exe --help` or `./columgo-cli --help`.
 
 ## Data folder
 

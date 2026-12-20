@@ -39,13 +39,13 @@ PLATFORMS = {
         "archive": "ColumGo-windows-x64",
     },
     "linux-arm64": {
-        "manifest": ("columgo", "columgo-cli", README),
-        "executables": ("columgo", "columgo-cli"),
+        "manifest": ("columgo", "columgo-cli", "ColumGo.sh", "ColumGo.desktop", README),
+        "executables": ("columgo", "columgo-cli", "ColumGo.sh"),
         "archive": "ColumGo-linux-arm64",
     },
     "linux-x64": {
-        "manifest": ("columgo", "columgo-cli", README),
-        "executables": ("columgo", "columgo-cli"),
+        "manifest": ("columgo", "columgo-cli", "ColumGo.sh", "ColumGo.desktop", README),
+        "executables": ("columgo", "columgo-cli", "ColumGo.sh"),
         "archive": "ColumGo-linux-x64",
     },
 }
@@ -201,12 +201,19 @@ def make(args: argparse.Namespace) -> None:
     if out.name != expected:
         raise RuntimeError(f"archive name {out.name!r}, want {expected!r}")
 
-    gui, cli = spec["executables"]
     sources = {
-        gui: pathlib.Path(args.exe),
-        cli: pathlib.Path(args.cli),
         README: pathlib.Path(args.readme),
     }
+    if args.platform == "windows":
+        sources["ColumGo.exe"] = pathlib.Path(args.exe)
+        sources["columgo-cli.exe"] = pathlib.Path(args.cli)
+    else:
+        sources["columgo"] = pathlib.Path(args.exe)
+        sources["columgo-cli"] = pathlib.Path(args.cli)
+        here = pathlib.Path(__file__).parent
+        sources["ColumGo.sh"] = here / ".." / "dist" / "ColumGo.sh"
+        sources["ColumGo.desktop"] = here / ".." / "dist" / "ColumGo.desktop"
+
     for name, path in sources.items():
         if not path.is_file():
             raise RuntimeError(f"{name} not found at {path}")
@@ -217,7 +224,9 @@ def make(args: argparse.Namespace) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, path in sources.items():
-            archive.write(path, arcname=name)
+            info = zipfile.ZipInfo(name)
+            info.external_attr = 0o755 << 16 if name in ("columgo", "columgo-cli", "ColumGo.sh", "ColumGo.exe", "columgo-cli.exe") else 0o644 << 16
+            archive.writestr(info, path.read_bytes())
     print(out)
 
 
@@ -268,6 +277,12 @@ def smoke(args: argparse.Namespace) -> int:
     cli = root / "columgo-cli"
     if not cli.is_file() or not os.access(cli, os.X_OK):
         problems.append("columgo-cli is not executable")
+    sh = root / "ColumGo.sh"
+    if not sh.is_file() or not os.access(sh, os.X_OK):
+        problems.append("ColumGo.sh is not executable")
+    desktop = root / "ColumGo.desktop"
+    if not desktop.is_file():
+        problems.append("ColumGo.desktop is missing")
     if problems:
         for problem in problems:
             print(problem, file=sys.stderr)
@@ -348,12 +363,16 @@ def self_test() -> None:
         root = pathlib.Path(tmp)
         readme_text = "\n".join(["# ColumGo portable package", *README_SECTIONS, *[f"Term: {t}." for t in README_TERMS]])
         for platform, spec in PLATFORMS.items():
-            gui, cli = spec["executables"]
+            gui = spec["executables"][0]
+            cli = spec["executables"][1]
             sources = {
                 gui: root / platform / gui,
                 cli: root / platform / cli,
                 README: root / platform / README,
             }
+            if platform != "windows":
+                sources["ColumGo.sh"] = root / platform / "ColumGo.sh"
+                sources["ColumGo.desktop"] = root / platform / "ColumGo.desktop"
             for name, path in sources.items():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 machine = ELF_MACHINES[platform][0] if platform in ELF_MACHINES else AARCH64
