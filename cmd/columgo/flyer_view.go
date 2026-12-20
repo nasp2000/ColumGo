@@ -42,6 +42,7 @@ type FlyerView struct {
 	body     *fyne.Container
 	status   *widget.Label
 	stepLbl  *widget.Label
+	boot     <-chan struct{}
 
 	// previewShown is a test seam for the preview dialog; nil opens it.
 	previewShown func(*image.RGBA)
@@ -73,8 +74,8 @@ func flyerTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FlyerView {
 		}
 	})
 	v.Content = container.NewPadded(container.NewVBox(title, subtitle, widget.NewSeparator(), v.stepLbl, v.body, container.NewHBox(prev, next), v.status))
-	v.refresh()
 	v.renderStep()
+	v.boot = v.refresh()
 	return v
 }
 

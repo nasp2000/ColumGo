@@ -38,8 +38,8 @@ const (
 )
 
 var (
-	// Version is replaced by the build with -ldflags.
-	Version = "0.1.0-dev"
+	// Version is the ColumGo release version.
+	Version = "0.1.0"
 
 	lightAppTheme fyne.Theme = theme.LightTheme()
 	darkAppTheme  fyne.Theme = theme.DarkTheme()
@@ -479,16 +479,30 @@ func restoreAction(w fyne.Window, cat *i18n.Catalog, dbPath string, reload func(
 // optional because the View menu can hide it. Simple mode hides advanced tabs.
 // refreshPigeonViews reloads the views that borrow the bird catalogue after a
 // bird is added, edited, archived, deleted or photographed.
-func refreshPigeonViews(dashboard *DashboardView, breeding *BreedingView, tree *FamilyTreeView) {
+// refreshPigeonViews reloads the views that borrow the bird catalogue after a
+// bird is added, edited, archived, deleted or photographed. The returned
+// channel closes once all three reloads have reached the interface.
+func refreshPigeonViews(dashboard *DashboardView, breeding *BreedingView, tree *FamilyTreeView) <-chan struct{} {
+	var pending []<-chan struct{}
 	if dashboard != nil {
-		dashboard.refresh()
+		pending = append(pending, dashboard.refresh())
 	}
 	if breeding != nil {
-		breeding.refresh()
+		pending = append(pending, breeding.refresh())
 	}
 	if tree != nil {
-		tree.refreshSubjects()
+		pending = append(pending, tree.refreshSubjects())
 	}
+	done := make(chan struct{})
+	go func() {
+		for _, ch := range pending {
+			if ch != nil {
+				<-ch
+			}
+		}
+		close(done)
+	}()
+	return done
 }
 
 func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang func(string), showRaces bool, simple bool) (*container.AppTabs, []string, <-chan struct{}) {

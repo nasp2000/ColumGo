@@ -18,8 +18,8 @@ import (
 	"github.com/nasp2000/columgo/internal/service"
 )
 
-// Version is replaced by the build with the commit hash.
-var Version = "dev"
+// Version is the ColumGo release version.
+var Version = "0.1.0"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {

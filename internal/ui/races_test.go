@@ -67,8 +67,8 @@ func newTestView(t *testing.T, db string) *RacesView {
 	test.NewApp()
 	window := test.NewWindow(nil)
 	view := NewRacesTab(window, i18n.New("pt-PT"), db)
-	window.SetContent(view.Content)
 	waitCount(t, view, 1)
+	window.SetContent(view.Content)
 	return view
 }
 

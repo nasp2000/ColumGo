@@ -58,9 +58,9 @@ jobs:
         run: |
           rm -rf dist
           mkdir -p dist
-          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=${GITHUB_SHA::8}" \
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" \
             -o dist/columgo-cli ./cmd/columgo-cli
-          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=${GITHUB_SHA::8}" \
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" \
             -o dist/columgo-mcp ./cmd/columgo-mcp
           ./dist/columgo-cli version
           ./dist/columgo-cli pdf --out dist/pedigree.pdf
@@ -123,7 +123,7 @@ jobs:
       - name: CLI smoke
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags "-s -w -X main.Version=${env:GITHUB_SHA}" -o dist/columgo-cli.exe ./cmd/columgo-cli
+          go build -trimpath -ldflags "-s -w" -o dist/columgo-cli.exe ./cmd/columgo-cli
           .\dist\columgo-cli.exe version
           .\dist\columgo-cli.exe pdf --demo
           if (-not (Test-Path dist\ColumGoData\exports\pedigree-demo.pdf)) { throw "demo PDF missing" }
@@ -153,10 +153,10 @@ jobs:
           rm -rf dist
           mkdir -p dist
           go build -trimpath \
-            -ldflags "-s -w -H=windowsgui -extldflags=-static -X main.Version=${GITHUB_SHA::8}" \
+            -ldflags "-s -w -H=windowsgui -extldflags=-static" \
             -o dist/ColumGo.exe ./cmd/columgo
           CGO_ENABLED=0 GOOS=windows go build -trimpath \
-            -ldflags "-s -w -X main.Version=${GITHUB_SHA::8}" \
+            -ldflags "-s -w" \
             -o dist/columgo-cli.exe ./cmd/columgo-cli
       - name: Package and check portable zip
         run: |
@@ -200,10 +200,10 @@ jobs:
         run: |
           mkdir -p dist
           go build -trimpath -buildmode=pie \
-            -ldflags "-s -w -X main.Version=${GITHUB_SHA::8}" \
+            -ldflags "-s -w" \
             -o dist/columgo ./cmd/columgo
           CGO_ENABLED=0 go build -trimpath \
-            -ldflags "-s -w -X main.Version=${GITHUB_SHA::8}" \
+            -ldflags "-s -w" \
             -o dist/columgo-cli ./cmd/columgo-cli
       - name: Smoke test
         run: ./dist/columgo-cli version && ./dist/columgo-cli pdf --out dist/pedigree.pdf

@@ -25,8 +25,8 @@ import (
 	"github.com/nasp2000/columgo/internal/store"
 )
 
-// Version is replaced by the build with -ldflags.
-var Version = "0.1.0-dev"
+// Version is the ColumGo release version.
+var Version = "0.1.0"
 
 func main() {
 	cat := i18n.New(i18n.DefaultLang)

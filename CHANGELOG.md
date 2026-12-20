@@ -3,7 +3,9 @@
 All notable changes to ColumGo are recorded here. The format follows
 Keep a Changelog and the project uses semantic versioning.
 
-## [Unreleased]
+## [0.1.0] — 2026-12-20
+
+First public release: portable Windows amd64 and Raspberry Pi arm64 archives.
 
 ### Added
 
@@ -44,13 +46,9 @@ Keep a Changelog and the project uses semantic versioning.
   traversal zip entries, and tampered database paths cannot escape the data
   folder.
 - Documentation, README, developer guide and package readme are in English;
-  README includes an application screenshot.
+  README includes an English-interface screenshot of the family tree.
 
-## [0.1.0] — 2026-11-28
-
-First public source drop.
-
-### Added
+### Initial source drop (2026-11-28)
 
 - Repository layout: `cmd/columgo` (graphical), `cmd/columgo-cli` (headless),
   `internal/core`, `internal/doc`, `internal/store`, `internal/i18n`.

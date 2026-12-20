@@ -34,7 +34,7 @@ func TestFlyerViewWritesA4AndRecords(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
 	view := flyerTab(w, cat, db)
-	waitDone(t, view.refresh())
+	waitDone(t, view.boot)
 	if len(view.Subject.Options) != 20 || view.selected == "" {
 		t.Fatalf("subjects = %d, selected = %q", len(view.Subject.Options), view.selected)
 	}
@@ -70,7 +70,7 @@ func TestFlyerViewEmptyDatabase(t *testing.T) {
 	dir := redirectFlyerExports(t)
 	cat := i18n.New("pt-PT")
 	view := flyerTab(test.NewWindow(nil), cat, filepath.Join(t.TempDir(), "empty.sqlite"))
-	waitDone(t, view.refresh())
+	waitDone(t, view.boot)
 	if len(view.Subject.Options) != 0 || view.selected != "" {
 		t.Fatalf("subjects = %v, selected = %q", view.Subject.Options, view.selected)
 	}
@@ -88,7 +88,7 @@ func TestFlyerViewExportFailure(t *testing.T) {
 	t.Cleanup(func() { flyerExportsDir = original })
 
 	view := flyerTab(test.NewWindow(nil), i18n.New("pt-PT"), seededDB(t))
-	waitDone(t, view.refresh())
+	waitDone(t, view.boot)
 	if _, err := view.write(); err == nil || !strings.Contains(err.Error(), "sem exports") {
 		t.Fatalf("error = %v", err)
 	}

@@ -45,9 +45,10 @@ func TestPigeonChangeRefreshesOtherTabs(t *testing.T) {
 	}
 
 	changed := 0
+	var refreshed <-chan struct{}
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{Changed: func() {
 		changed++
-		refreshPigeonViews(dashboard, breeding, tree)
+		refreshed = refreshPigeonViews(dashboard, breeding, tree)
 	}})
 	waitDone(t, view.boot)
 	waitDone(t, view.save())
@@ -61,16 +62,7 @@ func TestPigeonChangeRefreshesOtherTabs(t *testing.T) {
 	if changed != 1 {
 		t.Fatalf("save notified %d times, want 1", changed)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if len(tree.subjects) == 1 && len(breeding.birds) == 1 &&
-			dashboard.Total.Text == "1" && tree.data != nil &&
-			tree.data.Subject != nil && tree.data.Subject.Name == "Alça" &&
-			tree.graphData != nil && len(tree.graphData.Nodes) == 1 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitDone(t, refreshed)
 	if len(tree.subjects) != 1 || len(breeding.birds) != 1 || dashboard.Total.Text != "1" ||
 		tree.data == nil || tree.data.Subject == nil || tree.data.Subject.Name != "Alça" ||
 		tree.graphData == nil || len(tree.graphData.Nodes) != 1 {
@@ -92,7 +84,7 @@ func TestFlyerViewPreview(t *testing.T) {
 	test.NewApp()
 	cat := i18n.New("pt-PT")
 	view := flyerTab(test.NewWindow(nil), cat, seededDB(t))
-	waitDone(t, view.refresh())
+	waitDone(t, view.boot)
 	view.Subject.SetSelectedIndex(0)
 	view.Generations.SetSelected("4")
 	shots := make(chan *image.RGBA, 1)
