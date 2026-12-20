@@ -172,15 +172,15 @@ jobs:
             --cli dist/columgo-cli.exe \
             --readme PORTABLE.md \
             --version "${{ steps.release.outputs.tag }}" \
-            --out "dist/ColumGo-windows-amd64-${{ steps.release.outputs.tag }}.zip"
+            --out "dist/ColumGo-windows-${{ steps.release.outputs.tag }}.zip"
           python3 scripts/package-portable.py --platform windows check \
-            --zip "dist/ColumGo-windows-amd64-${{ steps.release.outputs.tag }}.zip" \
+            --zip "dist/ColumGo-windows-${{ steps.release.outputs.tag }}.zip" \
             --exe dist/ColumGo.exe
-          unzip -l "dist/ColumGo-windows-amd64-${{ steps.release.outputs.tag }}.zip"
+          unzip -l "dist/ColumGo-windows-${{ steps.release.outputs.tag }}.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ColumGo-windows-amd64
-          path: dist/ColumGo-windows-amd64-*.zip
+          path: dist/ColumGo-windows-*.zip
           if-no-files-found: error
 
   linux-x64:
