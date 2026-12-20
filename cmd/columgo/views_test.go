@@ -55,6 +55,9 @@ func TestPigeonsViewReadsStore(t *testing.T) {
 	if label.Text != "Alcance" {
 		t.Fatalf("name cell = %q, want Alcance", label.Text)
 	}
+	if label.Truncation != fyne.TextTruncateEllipsis {
+		t.Fatal("table cells must clip long text instead of overlapping neighbours")
+	}
 	waitDone(t, view.reload("sem-tal-pombo"))
 	if rows, _ := view.Table.Length(); rows != 1 {
 		t.Fatalf("table rows = %d, want 1", rows)
@@ -111,8 +114,8 @@ func TestPigeonsContextMenu(t *testing.T) {
 	}
 	ring := view.rows[0].Ring
 	items := view.menuFor(0).Items
-	if len(items) != 5 {
-		t.Fatalf("menu items = %d, want 5", len(items))
+	if len(items) != 6 {
+		t.Fatalf("menu items = %d, want 6", len(items))
 	}
 
 	view.photoPicker = func(got string) { photoRing = got }
@@ -137,6 +140,45 @@ func TestPigeonsContextMenu(t *testing.T) {
 
 	if items := view.menuFor(-1).Items; len(items) != 0 {
 		t.Fatalf("menu outside the table has %d items", len(items))
+	}
+}
+
+// Typical case: editing a bird and then changing the search still saves the
+// edited bird instead of failing because it left the visible rows.
+func TestPigeonsViewEditSurvivesSearch(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	db := filepath.Join(t.TempDir(), "edit.sqlite")
+	loft, err := service.AddLoft(db, store.LoftInput{Name: "Norte"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []store.PigeonInput{
+		{LoftID: loft.ID, Ring: "POR 2024 8100001", Name: "Antes"},
+		{LoftID: loft.ID, Ring: "POR 2024 8100002", Name: "Outro"},
+	} {
+		if _, err := service.AddPigeon(db, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.reload(""))
+	row := -1
+	for i := range view.rows {
+		if view.rows[i].Ring == "POR 2024 8100001" {
+			row = i
+		}
+	}
+	if row < 0 {
+		t.Fatal("bird to edit not found")
+	}
+	view.editRow(row)
+	waitDone(t, view.reload("Outro"))
+	view.Name.SetText("Depois")
+	waitDone(t, view.save())
+	rows, err := service.Pigeons(db, "POR 2024 8100001")
+	if err != nil || len(rows) != 1 || rows[0].Name != "Depois" {
+		t.Fatalf("edited bird = %+v, %v", rows, err)
 	}
 }
 

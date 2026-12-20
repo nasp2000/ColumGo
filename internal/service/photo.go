@@ -149,7 +149,44 @@ func PhotoImage(s *store.Store, photoID string) image.Image {
 	// The PDF renderer re-encodes the image as PNG. A decoded JPEG has a
 	// YCbCr colour model, which Go's PNG writer stores at 16 bits per channel
 	// and the PDF image reader rejects. An RGBA copy stays at 8 bits.
+	if rgba, ok := img.(*image.RGBA); ok {
+		return rgba
+	}
 	rgba := image.NewRGBA(img.Bounds())
 	draw.Draw(rgba, rgba.Bounds(), img, img.Bounds().Min, draw.Src)
 	return rgba
+}
+
+// PhotoBytesByID reads the stored bytes for each photo id, opening the store
+// once. Missing or unreadable photos are skipped so a broken row never blocks
+// the list. Callers can hand the bytes to an image resource without decoding
+// and re-encoding every photo on the window goroutine.
+func PhotoBytesByID(dbPath string, photoIDs []string) map[string][]byte {
+	out := map[string][]byte{}
+	if len(photoIDs) == 0 {
+		return out
+	}
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return out
+	}
+	defer s.Close()
+	for _, id := range photoIDs {
+		if id == "" {
+			continue
+		}
+		if _, seen := out[id]; seen {
+			continue
+		}
+		attachment, err := s.GetAttachment(id)
+		if err != nil {
+			continue
+		}
+		data, err := os.ReadFile(s.AttachmentPath(attachment))
+		if err != nil {
+			continue
+		}
+		out[id] = data
+	}
+	return out
 }

@@ -70,8 +70,17 @@ func (s *Store) DeletePigeon(id string) error {
 		tx.Rollback()
 		return err
 	}
+	docPaths, err := documentPaths(tx, id)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM attachment WHERE entity_type = ? AND entity_id = ?`,
 		AttachmentPigeon, id); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM document WHERE entity_id = ?`, id); err != nil {
 		tx.Rollback()
 		return err
 	}
@@ -93,20 +102,93 @@ func (s *Store) DeletePigeon(id string) error {
 		return err
 	}
 	dir := filepath.Dir(s.Path())
-	for _, rel := range paths {
-		if err := os.Remove(filepath.Join(dir, filepath.FromSlash(rel))); err != nil &&
-			!os.IsNotExist(err) {
+	return removeStoredPaths(dir, paths, docPaths)
+}
+
+// DeleteAllPigeons clears every bird in one transaction, including their
+// attachments and generated documents. Parent links inside the table are
+// dropped first; birds referenced by other records are kept so history is
+// never silently destroyed.
+func (s *Store) DeleteAllPigeons() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	var references int
+	err = tx.QueryRow(`SELECT
+		(SELECT count(*) FROM transfer) +
+		(SELECT count(*) FROM breeding_pair) +
+		(SELECT count(*) FROM race_entry) +
+		(SELECT count(*) FROM team_member) +
+		(SELECT count(*) FROM health_record WHERE pigeon_id IS NOT NULL) +
+		(SELECT count(*) FROM band WHERE pigeon_id IS NOT NULL)`).Scan(&references)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	if references > 0 {
+		tx.Rollback()
+		return invalid(KeyPigeonsInUse, strconv.Itoa(references))
+	}
+	paths, err := attachmentPaths(tx, "")
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	docPaths, err := documentPathsForPigeons(tx)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+	for _, statement := range []string{
+		`DELETE FROM document WHERE entity_id IN (SELECT id FROM pigeon)`,
+		`DELETE FROM attachment WHERE entity_type = 'pigeon'`,
+		`UPDATE pigeon SET sire_id = NULL, dam_id = NULL, photo_id = NULL`,
+		`DELETE FROM pigeon`,
+	} {
+		if _, err := tx.Exec(statement); err != nil {
+			tx.Rollback()
 			return err
 		}
 	}
-	return nil
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return removeStoredPaths(filepath.Dir(s.Path()), paths, docPaths)
 }
 
 // attachmentPaths reads the relative file names inside the deletion
 // transaction, so the list always matches the rows about to be removed.
+// An empty pigeonID selects every pigeon attachment.
 func attachmentPaths(tx *sql.Tx, pigeonID string) ([]string, error) {
+	if pigeonID == "" {
+		rows, err := tx.Query(`SELECT path FROM attachment WHERE entity_type = ?`, AttachmentPigeon)
+		return collectPaths(rows, err)
+	}
 	rows, err := tx.Query(`SELECT path FROM attachment WHERE entity_type = ? AND entity_id = ?`,
 		AttachmentPigeon, pigeonID)
+	return collectPaths(rows, err)
+}
+
+// documentPaths reads generated document files for one pigeon, or for every
+// pigeon when pigeonID is empty.
+func documentPaths(tx *sql.Tx, pigeonID string) ([]string, error) {
+	if pigeonID == "" {
+		rows, err := tx.Query(`SELECT path FROM document`)
+		return collectPaths(rows, err)
+	}
+	rows, err := tx.Query(`SELECT path FROM document WHERE entity_id = ?`, pigeonID)
+	return collectPaths(rows, err)
+}
+
+// documentPathsForPigeons reads only the documents owned by birds that are
+// about to be cleared, leaving documents for any future entity type alone.
+func documentPathsForPigeons(tx *sql.Tx) ([]string, error) {
+	rows, err := tx.Query(`SELECT path FROM document WHERE entity_id IN (SELECT id FROM pigeon)`)
+	return collectPaths(rows, err)
+}
+
+func collectPaths(rows *sql.Rows, err error) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -120,4 +202,17 @@ func attachmentPaths(tx *sql.Tx, pigeonID string) ([]string, error) {
 		out = append(out, rel)
 	}
 	return out, rows.Err()
+}
+
+func removeStoredPaths(dir string, groups ...[]string) error {
+	var firstErr error
+	for _, group := range groups {
+		for _, rel := range group {
+			err := os.Remove(filepath.Join(dir, filepath.FromSlash(rel)))
+			if err != nil && !os.IsNotExist(err) && firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
 }

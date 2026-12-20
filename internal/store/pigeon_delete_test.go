@@ -131,3 +131,99 @@ func TestDeletePigeonBlocksParentsAndReferences(t *testing.T) {
 		t.Fatal("the child seed is missing")
 	}
 }
+
+// Typical case: deleting one bird also removes its generated documents and
+// attachment files. Boundary case: clearing an empty database succeeds.
+func TestDeletePigeonRemovesDocumentsAndClearEmpty(t *testing.T) {
+	s, _ := tempDB(t)
+	if err := s.DeleteAllPigeons(); err != nil {
+		t.Fatalf("clearing an empty database failed: %v", err)
+	}
+	loft, err := s.CreateLoft(LoftInput{Name: "Pombal"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bird, err := s.CreatePigeon(PigeonInput{LoftID: loft.ID, Ring: "POR 24 700010"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := s.RecordDocument(DocumentInput{
+		Kind: DocumentPedigree, TemplateID: "pedigree-4", EntityID: bird.ID, Data: []byte("%PDF-1.4"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := s.DocumentPath(doc)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("document file missing before delete: %v", err)
+	}
+	if err := s.DeletePigeon(bird.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("document file still present: %v", err)
+	}
+	var docs int
+	if err := s.DB().QueryRow(`SELECT count(*) FROM document`).Scan(&docs); err != nil || docs != 0 {
+		t.Fatalf("document rows = %d, %v", docs, err)
+	}
+}
+
+// Typical case: clearing removes parent-linked birds and their files in one
+// transaction while keeping the loft. Invalid case: a bird used by another
+// record blocks the clear and leaves every bird untouched.
+func TestDeleteAllPigeonsTypicalAndBlocked(t *testing.T) {
+	s, _ := tempDB(t)
+	loft, err := s.CreateLoft(LoftInput{Name: "Pombal"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := s.CreatePigeon(PigeonInput{LoftID: loft.ID, Ring: "POR 24 700020", Sex: "M"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := s.CreatePigeon(PigeonInput{
+		LoftID: loft.ID, Ring: "POR 24 700021", SireID: parent.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	photo, err := s.AddPigeonPhoto(parent.ID, AddAttachmentInput{
+		OriginalName: "foto.jpg", MIME: "image/jpeg", Data: jpegData(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	photoPath := s.AttachmentPath(photo)
+	if _, err := s.DB().Exec(`INSERT INTO transfer (id, pigeon_id, date, kind)
+		VALUES ('t1', ?, '2024-01-01', 'venda')`, child.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteAllPigeons(); errorKey(t, err) != KeyPigeonsInUse {
+		t.Fatalf("blocked clear error = %v", err)
+	}
+	var birds int
+	if err := s.DB().QueryRow(`SELECT count(*) FROM pigeon`).Scan(&birds); err != nil || birds != 2 {
+		t.Fatalf("blocked clear changed birds: %d, %v", birds, err)
+	}
+	if _, err := s.DB().Exec(`DELETE FROM transfer`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteAllPigeons(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DB().QueryRow(`SELECT count(*) FROM pigeon`).Scan(&birds); err != nil || birds != 0 {
+		t.Fatalf("birds after clear = %d, %v", birds, err)
+	}
+	var attachments int
+	if err := s.DB().QueryRow(`SELECT count(*) FROM attachment`).Scan(&attachments); err != nil || attachments != 0 {
+		t.Fatalf("attachments after clear = %d, %v", attachments, err)
+	}
+	if _, err := os.Stat(photoPath); !os.IsNotExist(err) {
+		t.Fatalf("photo file still present: %v", err)
+	}
+	var lofts int
+	if err := s.DB().QueryRow(`SELECT count(*) FROM loft`).Scan(&lofts); err != nil || lofts != 1 {
+		t.Fatalf("lofts after clear = %d, %v", lofts, err)
+	}
+}

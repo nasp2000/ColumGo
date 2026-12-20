@@ -20,6 +20,7 @@ const (
 	KeyPigeonMissing        = "store.pigeon.missing"
 	KeyPigeonHasOffspring   = "store.pigeon.has.offspring"
 	KeyPigeonInUse          = "store.pigeon.in.use"
+	KeyPigeonsInUse         = "store.pigeons.in.use"
 	KeyPigeonParentSelf     = "store.pigeon.parent.self"
 	KeyPigeonParentCycle    = "store.pigeon.parent.cycle"
 	KeyPigeonSireFemale     = "store.pigeon.sire.female"

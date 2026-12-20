@@ -4,7 +4,6 @@ package main
 
 import (
 	"errors"
-	"image"
 	"io"
 	"path/filepath"
 	"strings"
@@ -47,7 +46,6 @@ type ContactsView struct {
 	header     []string
 	selectedID string
 	editingID  string
-	photos     map[string]image.Image
 
 	// photoPicker is the headless seam for the file dialog.
 	photoPicker func(contactID string)
@@ -85,7 +83,6 @@ func contactsTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *ContactsView 
 	v.Photo = canvas.NewImageFromImage(nil)
 	v.Photo.FillMode = canvas.ImageFillContain
 	v.Photo.SetMinSize(fyne.NewSize(140, 140))
-	v.photos = map[string]image.Image{}
 	v.Search = widget.NewEntry()
 	v.Search.SetPlaceHolder(cat.T("contacts.search"))
 	v.Search.OnChanged = func(string) { v.applyFilter() }
@@ -190,39 +187,24 @@ func (v *ContactsView) cell(row, col int) string {
 	}
 }
 
-// load reads contacts, lofts and their photos off the window goroutine.
-func (v *ContactsView) load() ([]store.Contact, []store.Loft, map[string]image.Image, error) {
+// load reads contacts and lofts off the window goroutine. Photos are decoded
+// only for the selected contact, so a large address book does not keep every
+// image in memory.
+func (v *ContactsView) load() ([]store.Contact, []store.Loft, error) {
 	rows, err := service.Contacts(v.dbPath)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	lofts, err := service.Lofts(v.dbPath)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
-	photos := map[string]image.Image{}
-	s, err := store.Open(v.dbPath)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	for _, row := range rows {
-		if row.PhotoID == "" {
-			continue
-		}
-		if img := service.PhotoImage(s, row.PhotoID); img != nil {
-			photos[row.ID] = img
-		}
-	}
-	if err := s.Close(); err != nil {
-		return nil, nil, nil, err
-	}
-	return rows, lofts, photos, nil
+	return rows, lofts, nil
 }
 
-func (v *ContactsView) apply(rows []store.Contact, lofts []store.Loft, photos map[string]image.Image) {
+func (v *ContactsView) apply(rows []store.Contact, lofts []store.Loft) {
 	v.all = rows
 	v.lofts = lofts
-	v.photos = photos
 	options := []string{v.cat.T("contacts.no.loft")}
 	for _, loft := range lofts {
 		options = append(options, loft.Name)
@@ -252,8 +234,13 @@ func (v *ContactsView) applyFilter() {
 // showPhoto puts the selected fancier's stored photo beside the form. A
 // contact without a photo simply leaves the preview blank.
 func (v *ContactsView) showPhoto(contactID string) {
-	img := v.photos[contactID]
-	v.Photo.Image = img
+	v.Photo.Image = nil
+	for _, contact := range v.all {
+		if contact.ID == contactID && contact.PhotoID != "" {
+			v.Photo.Image = service.PhotoImageByID(v.dbPath, contact.PhotoID)
+			break
+		}
+	}
 	v.Photo.Refresh()
 }
 
@@ -262,10 +249,10 @@ func (v *ContactsView) showPhoto(contactID string) {
 func (v *ContactsView) refresh() <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
-		rows, lofts, photos, err := v.load()
+		rows, lofts, err := v.load()
 		fyne.Do(func() {
 			if err == nil {
-				v.apply(rows, lofts, photos)
+				v.apply(rows, lofts)
 			}
 			close(done)
 		})
@@ -354,15 +341,14 @@ func (v *ContactsView) save() <-chan struct{} {
 		}
 		var rows []store.Contact
 		var lofts []store.Loft
-		var photos map[string]image.Image
 		if err == nil {
-			rows, lofts, photos, err = v.load()
+			rows, lofts, err = v.load()
 		}
 		fyne.Do(func() {
 			if err != nil {
 				v.showError(err)
 			} else {
-				v.apply(rows, lofts, photos)
+				v.apply(rows, lofts)
 				v.clearForm()
 				v.Message.SetText(v.cat.Tf("contacts.saved", in.Name))
 			}
@@ -420,15 +406,14 @@ func (v *ContactsView) deleteContact(id string) <-chan struct{} {
 		err := service.DeleteContact(v.dbPath, id)
 		var rows []store.Contact
 		var lofts []store.Loft
-		var photos map[string]image.Image
 		if err == nil {
-			rows, lofts, photos, err = v.load()
+			rows, lofts, err = v.load()
 		}
 		fyne.Do(func() {
 			if err != nil {
 				v.showError(err)
 			} else {
-				v.apply(rows, lofts, photos)
+				v.apply(rows, lofts)
 				v.clearForm()
 				v.Message.SetText(v.cat.Tf("contacts.removed", name))
 			}
@@ -475,15 +460,14 @@ func (v *ContactsView) importPhoto(contactID, path string, data []byte) <-chan p
 			v.dbPath, contactID, filepath.Base(path), data)
 		var rows []store.Contact
 		var lofts []store.Loft
-		var photos map[string]image.Image
 		if outcome.err == nil {
-			rows, lofts, photos, outcome.err = v.load()
+			rows, lofts, outcome.err = v.load()
 		}
 		fyne.Do(func() {
 			if outcome.err != nil {
 				v.showError(outcome.err)
 			} else {
-				v.apply(rows, lofts, photos)
+				v.apply(rows, lofts)
 				v.Message.SetText(v.cat.Tf("contacts.photo.imported",
 					outcome.imported.Attachment.OriginalName, outcome.imported.Width,
 					outcome.imported.Height))

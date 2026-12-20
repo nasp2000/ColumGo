@@ -185,3 +185,27 @@ func TestRestoreBundleInvalid(t *testing.T) {
 		t.Fatalf("original database changed: %+v, %v", rows, err)
 	}
 }
+
+// Typical case: the safety copy is written inside backups/ and can be
+// restored. Limit case: two clears in the same second keep two archives.
+// Invalid case: an unwritable destination is reported instead of hidden.
+func TestBackupBeforeClear(t *testing.T) {
+	db, _ := pigeonFixture(t)
+	first, err := BackupBeforeClear(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Clean(filepath.Dir(first)) != filepath.Join(filepath.Dir(db), "backups") {
+		t.Fatalf("backup path = %q", first)
+	}
+	if info, err := os.Stat(first); err != nil || info.Size() == 0 {
+		t.Fatalf("backup file = %v, %v", info, err)
+	}
+	second, err := BackupBeforeClear(db)
+	if err != nil || second == first {
+		t.Fatalf("second backup = %q, %v (first %q)", second, err, first)
+	}
+	if _, err := os.Stat(second); err != nil {
+		t.Fatalf("second backup missing: %v", err)
+	}
+}

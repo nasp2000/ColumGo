@@ -284,3 +284,36 @@ func TestContactsViewSearch(t *testing.T) {
 		t.Fatalf("cleared search = %+v", v.rows)
 	}
 }
+
+// Typical case: a stored photo is decoded only when its contact is selected,
+// and the preview is cleared when the selection has no photo.
+func TestContactsViewPhotoLoadedOnSelection(t *testing.T) {
+	test.NewApp()
+	cat := i18n.New("pt-PT")
+	db := filepath.Join(t.TempDir(), "lazy.sqlite")
+	withPhoto, err := service.AddContact(db, store.ContactInput{Name: "Ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := service.AddContact(db, store.ContactInput{Name: "Rui"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, data := photoViewFile(t, "ana.png", 400, 300)
+	if _, err := service.ImportContactPhoto(db, withPhoto.ID, path, data); err != nil {
+		t.Fatal(err)
+	}
+	v := contactsTab(test.NewWindow(nil), cat, db)
+	waitDone(t, v.boot)
+	if v.Photo.Image != nil {
+		t.Fatal("photo was decoded before any contact was selected")
+	}
+	v.showPhoto(withPhoto.ID)
+	if v.Photo.Image == nil {
+		t.Fatal("selected contact with a photo shows no preview")
+	}
+	v.showPhoto(plain.ID)
+	if v.Photo.Image != nil {
+		t.Fatal("preview kept the previous contact photo")
+	}
+}

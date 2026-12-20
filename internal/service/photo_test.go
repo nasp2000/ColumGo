@@ -317,3 +317,29 @@ func TestImportContactPhotoInvalid(t *testing.T) {
 		t.Fatalf("wrong-owner error = %v", err)
 	}
 }
+
+// Typical case: stored bytes are read once per photo with the store opened
+// only once. Limit case: duplicates, missing ids and empty lists are skipped;
+// a missing database yields an empty map.
+func TestPhotoBytesByID(t *testing.T) {
+	db, ring, _ := photoFixture(t)
+	imported, err := ImportPigeonPhoto(db, ring, "foto.png", photoBytes(t, 300, 200))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := PhotoBytesByID(db, []string{
+		imported.Attachment.ID, imported.Attachment.ID, "ausente", "",
+	})
+	if len(got) != 1 || len(got[imported.Attachment.ID]) == 0 {
+		t.Fatalf("photo bytes = %v", got)
+	}
+	if len(got[imported.Attachment.ID]) != imported.OutputBytes {
+		t.Fatalf("bytes = %d, want %d", len(got[imported.Attachment.ID]), imported.OutputBytes)
+	}
+	if empty := PhotoBytesByID(db, nil); len(empty) != 0 {
+		t.Fatalf("empty request = %v", empty)
+	}
+	if missing := PhotoBytesByID(filepath.Join(t.TempDir(), "missing.sqlite"), []string{"x"}); len(missing) != 0 {
+		t.Fatalf("missing database = %v", missing)
+	}
+}

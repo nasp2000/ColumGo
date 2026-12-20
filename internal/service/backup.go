@@ -76,6 +76,27 @@ func BackupBundle(dbPath, target string) error {
 	return nil
 }
 
+// BackupBeforeClear writes a timestamped safety copy into backups/ before a
+// destructive clear, returning the archive path. Names never collide, so two
+// clears in the same second keep both copies.
+func BackupBeforeClear(dbPath string) (string, error) {
+	dir := filepath.Join(dataRoot(dbPath), "backups")
+	base := "before-clear-" + time.Now().UTC().Format("20060102-150405")
+	target := filepath.Join(dir, base+".zip")
+	for i := 1; ; i++ {
+		if _, err := os.Stat(target); os.IsNotExist(err) {
+			break
+		} else if err != nil {
+			return "", err
+		}
+		target = filepath.Join(dir, fmt.Sprintf("%s-%d.zip", base, i))
+	}
+	if err := BackupBundle(dbPath, target); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
 // RestoreBundle replaces the database and merges the stored photographs from
 // a bundle. The current data is written to backups/ first, and the archive
 // database is validated before anything is replaced.

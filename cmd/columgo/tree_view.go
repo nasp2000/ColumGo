@@ -3,10 +3,8 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"image"
-	"image/jpeg"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -58,6 +56,10 @@ type FamilyTreeView struct {
 	seq       uint64
 	boot      <-chan struct{}
 	ready     <-chan struct{}
+
+	// previewShown is a test seam for the preview dialog; nil opens it.
+	previewShown  func(*image.RGBA)
+	previewDialog *dialog.CustomDialog
 }
 
 func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeView {
@@ -89,7 +91,7 @@ func familyTreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *FamilyTreeV
 		}
 	}
 	v.Graph = newTreeGraph(v)
-	v.Load = newTipButtonWithIcon(cat.T("tree.load"), cat.T("tip.tree.load"), theme.VisibilityIcon(), func() { v.load() })
+	v.Load = newTipButtonWithIcon(cat.T("tree.load"), cat.T("tip.tree.load"), theme.VisibilityIcon(), func() { v.loadPreview() })
 
 	title := widget.NewLabelWithStyle(cat.T("tree.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	controls := widget.NewForm(
@@ -290,6 +292,16 @@ func (v *FamilyTreeView) insideTree(pos fyne.Position) bool {
 // call waits for the previous one, so a slow earlier read cannot replace a
 // newer selection.
 func (v *FamilyTreeView) load() <-chan struct{} {
+	return v.loadTree(false)
+}
+
+// loadPreview is the Carregar button action: it loads the tree and then shows
+// the A4 flyer preview for the same bird and generation window.
+func (v *FamilyTreeView) loadPreview() <-chan struct{} {
+	return v.loadTree(true)
+}
+
+func (v *FamilyTreeView) loadTree(withPreview bool) <-chan struct{} {
 	previous := v.ready
 	done := make(chan struct{})
 	v.ready = done
@@ -305,17 +317,40 @@ func (v *FamilyTreeView) load() <-chan struct{} {
 	}
 	direction := v.direction()
 	generations := v.generations()
+	labels := service.FlyerLabels{
+		Title:    v.cat.T("flyer.title"),
+		Contacts: v.cat.T("flyer.contacts"),
+	}
 	go func() {
 		if previous != nil {
 			<-previous
 		}
 		data, err := service.FamilyTree(v.dbPath, ring, direction, generations)
 		var graph *service.FamilyTreeData
+		var photoBytes map[string][]byte
+		var preview *image.RGBA
+		var previewErr error
 		if err == nil {
 			graph, _ = service.FamilyTreeGraph(v.dbPath, ring, generations)
+			if graph != nil {
+				ids := make([]string, 0, len(graph.Nodes))
+				for _, n := range graph.Nodes {
+					if n.PhotoID != "" {
+						ids = append(ids, n.PhotoID)
+					}
+				}
+				photoBytes = service.PhotoBytesByID(v.dbPath, ids)
+			}
 			_ = service.SaveTreePrefs(v.dbPath, service.TreePrefs{
 				Ring: ring, Direction: direction, Generations: generations,
 			})
+			if withPreview {
+				previewGens := generations
+				if previewGens > 4 {
+					previewGens = 4
+				}
+				preview, previewErr = flyerPreviewImage(v.dbPath, ring, previewGens, labels)
+			}
 		}
 		fyne.Do(func() {
 			if err != nil {
@@ -326,7 +361,7 @@ func (v *FamilyTreeView) load() <-chan struct{} {
 				v.Tree.OpenAllBranches()
 				if graph != nil {
 					v.graphData = graph
-					v.renderGraph(graph)
+					v.renderGraph(graph, photoBytes)
 				}
 				if len(data.Entries) == 0 && (graph == nil || len(graph.Nodes) <= 1) {
 					v.Message.SetText(v.cat.T("tree.empty"))
@@ -335,11 +370,28 @@ func (v *FamilyTreeView) load() <-chan struct{} {
 				}
 				v.Header.SetText(v.cat.Tf("tree.coi", data.COI))
 				v.Selected.SetText("")
+				switch {
+				case previewErr != nil:
+					v.showError(previewErr)
+				case preview != nil:
+					v.displayPreview(preview)
+				}
 			}
 			close(done)
 		})
 	}()
 	return done
+}
+
+func (v *FamilyTreeView) displayPreview(img *image.RGBA) {
+	if v.previewShown != nil {
+		v.previewShown(img)
+		return
+	}
+	if v.previewDialog != nil {
+		v.previewDialog.Hide()
+	}
+	v.previewDialog = showFlyerPreview(v.w, v.cat, img)
 }
 
 func (v *FamilyTreeView) showError(err error) {
@@ -454,7 +506,7 @@ func (v *FamilyTreeView) persistPositions() {
 	// keep in memory only; offsets already updated.
 }
 
-func (v *FamilyTreeView) renderGraph(data *service.FamilyTreeData) {
+func (v *FamilyTreeView) renderGraph(data *service.FamilyTreeData, photoBytes map[string][]byte) {
 	if v.Graph == nil || data == nil {
 		return
 	}
@@ -462,22 +514,10 @@ func (v *FamilyTreeView) renderGraph(data *service.FamilyTreeData) {
 	defaults := treeDefaultPositions(data.Nodes)
 	photos := map[string]fyne.Resource{}
 	for _, n := range data.Nodes {
-		if n.PhotoID == "" {
-			continue
+		if data := photoBytes[n.PhotoID]; len(data) > 0 {
+			photos[n.ID] = fyne.NewStaticResource(n.ID+".jpg", data)
 		}
-		img := service.PhotoImageByID(v.dbPath, n.PhotoID)
-		if img == nil {
-			continue
-		}
-		res := fyne.NewStaticResource(n.ID+".jpg", encodeJPEG(img))
-		photos[n.ID] = res
 	}
 	v.Graph.setData(data.Nodes, defaults, photos)
 	v.Graph.Refresh()
-}
-
-func encodeJPEG(img image.Image) []byte {
-	var buf bytes.Buffer
-	_ = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 80})
-	return buf.Bytes()
 }

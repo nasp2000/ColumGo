@@ -36,7 +36,9 @@ images, lines and rectangles, and needs no system library. A native PDF stack
 
 Documents are described in millimetres and rendered to PDF; the same model
 feeds the on-screen preview. There is no PDF rasteriser in the application, so
-the preview cannot drift from the printed sheet.
+the preview cannot drift from the printed sheet. The preview draws with
+`golang.org/x/image`, already in the Fyne dependency graph, using the same
+embedded DejaVu fonts as the PDF.
 
 ## D6 — Declarative templates
 

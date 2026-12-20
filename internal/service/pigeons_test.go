@@ -199,3 +199,84 @@ func TestErrorKeyFallback(t *testing.T) {
 		t.Fatalf("errorKey = %q", got)
 	}
 }
+
+// Typical case: deleting by ring removes the bird. Invalid cases: an unknown
+// ring and a parent with offspring are refused with the store keys.
+func TestDeletePigeonService(t *testing.T) {
+	db, loft := pigeonFixture(t)
+	bird, err := AddPigeon(db, store.PigeonInput{LoftID: loft.ID, Ring: "POR 2025 0000070"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := AddPigeon(db, store.PigeonInput{
+		LoftID: loft.ID, Ring: "POR 2025 0000071", SireID: bird.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := DeletePigeon(db, bird.Ring); errorKey(err) != store.KeyPigeonHasOffspring {
+		t.Fatalf("parent delete error = %v", err)
+	}
+	if err := DeletePigeon(db, "POR 2025 9999999"); errorKey(err) != store.KeyPigeonMissing {
+		t.Fatalf("missing delete error = %v", err)
+	}
+	if err := DeletePigeon(db, child.Ring); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeletePigeon(db, bird.Ring); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := Pigeons(db, "")
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("rows after delete = %d, %v", len(rows), err)
+	}
+}
+
+// Typical case: clearing removes every bird and their files. Invalid case: a
+// transfer referencing a bird blocks the clear without losing rows.
+func TestDeleteAllPigeonsService(t *testing.T) {
+	db, loft := pigeonFixture(t)
+	first, err := AddPigeon(db, store.PigeonInput{LoftID: loft.ID, Ring: "POR 2025 0000080"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddPigeon(db, store.PigeonInput{
+		LoftID: loft.ID, Ring: "POR 2025 0000081", SireID: first.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportPigeonPhoto(db, first.Ring, "foto.png", photoBytes(t, 200, 200)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec(`INSERT INTO transfer (id, pigeon_id, date, kind)
+		VALUES ('t1', ?, '2024-01-01', 'venda')`, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteAllPigeons(db); errorKey(err) != store.KeyPigeonsInUse {
+		t.Fatalf("blocked clear error = %v", err)
+	}
+	s, err = store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB().Exec(`DELETE FROM transfer`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteAllPigeons(db); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := Pigeons(db, "")
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("rows after clear = %d, %v", len(rows), err)
+	}
+}

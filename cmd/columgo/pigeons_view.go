@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/nasp2000/columgo/internal/i18n"
@@ -57,14 +58,19 @@ type PigeonsView struct {
 	header      []string
 	selected    string
 	editing     string
+	editingBird store.Pigeon
 	seq         uint64
 	parentIDs   []string
 	pendingLoft string
 	boot        <-chan struct{}
 
-	// Seams used by headless tests for the two dialogs that cannot run there.
-	photoPicker func(ring string)
-	printer     func(path string) error
+	// Seams used by headless tests for the dialogs that cannot run there.
+	photoPicker        func(ring string)
+	printer            func(path string) error
+	confirmDelete      func(label string) bool
+	confirmClearBackup func(count int) bool
+	confirmClearDelete func(count int, backup string) bool
+	backupForClear     func(dbPath string) (string, error)
 }
 
 func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonActions) *PigeonsView {
@@ -84,6 +90,7 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 			cell := o.(*pigeonCell)
 			cell.view = v
 			cell.row = id.Row - 1
+			cell.Truncation = fyne.TextTruncateEllipsis
 			if id.Row == 0 {
 				cell.TextStyle = fyne.TextStyle{Bold: true}
 				cell.SetText(v.header[id.Col])
@@ -133,6 +140,7 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 	v.Buttons["loft"] = newTipButton(cat.T("pigeons.loft.new"), cat.T("tip.pigeons.loft"), func() { v.newLoft() })
 	v.Buttons["save"] = newTipButton(cat.T("common.save"), cat.T("tip.pigeons.save"), func() { v.save() })
 	v.Buttons["menu"] = newTipButton(cat.T("pigeons.actions"), cat.T("tip.pigeons.menu"), func() { v.showSelectedMenu() })
+	v.Buttons["clear"] = newTipButton(cat.T("pigeons.clear"), cat.T("tip.pigeons.clear"), func() { v.clearAll() })
 
 	title := widget.NewLabelWithStyle(cat.T("pigeons.title"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	hint := widget.NewLabel(cat.T("pigeons.menu.hint"))
@@ -157,7 +165,7 @@ func pigeonsTab(w fyne.Window, cat *i18n.Catalog, dbPath string, actions PigeonA
 				widget.NewFormItem(cat.T("pigeons.field.notes"), v.Notes),
 			),
 		),
-		container.NewHBox(v.Buttons["new"], v.Buttons["save"], v.Buttons["menu"]),
+		container.NewHBox(v.Buttons["new"], v.Buttons["save"], v.Buttons["menu"], v.Buttons["clear"]),
 		v.Message,
 	)
 	top := container.NewVBox(title, v.Search, hint, widget.NewSeparator())
@@ -223,9 +231,12 @@ func (v *PigeonsView) load(query string) ([]store.Pigeon, []store.Pigeon, []stor
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	parents, err := service.Pigeons(v.dbPath, "")
-	if err != nil {
-		return nil, nil, nil, err
+	parents := rows
+	if query != "" {
+		parents, err = service.Pigeons(v.dbPath, "")
+		if err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	lofts, err := service.Lofts(v.dbPath)
 	if err != nil {
@@ -268,9 +279,7 @@ func (v *PigeonsView) apply(rows, parents []store.Pigeon, lofts []store.Loft) {
 func (v *PigeonsView) autoColumnWidths() {
 	widths := []float32{120, 100, 110, 60, 50, 90}
 	measure := func(s string, bold bool) float32 {
-		l := widget.NewLabel(s)
-		l.TextStyle = fyne.TextStyle{Bold: bold}
-		return l.MinSize().Width + 18
+		return fyne.MeasureText(s, theme.TextSize(), fyne.TextStyle{Bold: bold}).Width + 18
 	}
 	for col, h := range v.header {
 		if col >= len(widths) {
@@ -406,6 +415,7 @@ func (v *PigeonsView) startNew() {
 	v.Notes.SetText("")
 	v.selected = ""
 	v.editing = ""
+	v.editingBird = store.Pigeon{}
 	v.refreshParentOptions()
 	v.selectParent(v.Sire, "")
 	v.selectParent(v.Dam, "")
@@ -422,6 +432,7 @@ func (v *PigeonsView) editRow(row int) {
 		return
 	}
 	bird := v.rows[row]
+	v.editingBird = bird
 	v.Ring.SetText(bird.Ring)
 	v.Name.SetText(bird.Name)
 	v.setSex(bird.Sex)
@@ -503,15 +514,8 @@ func (v *PigeonsView) save() <-chan struct{} {
 		var saved *store.Pigeon
 		var err error
 		if editing != "" {
-			var bird *store.Pigeon
-			for i := range v.rows {
-				if v.rows[i].ID == editing {
-					copy := v.rows[i]
-					bird = &copy
-					break
-				}
-			}
-			if bird == nil {
+			bird := v.editingBird
+			if bird.ID != editing {
 				err = errors.New("pigeons: edited row vanished")
 			} else {
 				bird.Ring = in.Ring
@@ -527,7 +531,7 @@ func (v *PigeonsView) save() <-chan struct{} {
 				if in.LoftID != "" {
 					bird.LoftID = in.LoftID
 				}
-				saved, err = service.UpdatePigeon(v.dbPath, *bird)
+				saved, err = service.UpdatePigeon(v.dbPath, bird)
 			}
 		} else {
 			if in.LoftID == "" {
@@ -610,8 +614,163 @@ func (v *PigeonsView) menuFor(row int) *fyne.Menu {
 		fyne.NewMenuItem(v.cat.T("pigeons.photo"), func() { v.choosePhoto(bird.Ring) }),
 		fyne.NewMenuItem(v.cat.T("pigeons.print"), func() { v.printPedigree(bird.Ring) }),
 		fyne.NewMenuItem(v.cat.T("pigeons.archive"), func() { v.archiveRow(row) }),
+		fyne.NewMenuItem(v.cat.T("pigeons.delete"), func() { v.deleteRow(row) }),
 	)
 	return fyne.NewMenu("", items...)
+}
+
+// deleteRow removes one bird after confirmation. The store refuses birds
+// used by other records; the translated error stays in the message bar.
+func (v *PigeonsView) deleteRow(row int) <-chan struct{} {
+	done := make(chan struct{})
+	if row < 0 || row >= len(v.rows) {
+		v.Message.SetText(v.cat.T("pigeons.select.required"))
+		close(done)
+		return done
+	}
+	bird := v.rows[row]
+	label := service.PigeonLabel(bird)
+	if v.confirmDelete != nil {
+		if !v.confirmDelete(label) {
+			close(done)
+			return done
+		}
+		return v.deletePigeon(bird.ID, bird.Ring)
+	}
+	message := widget.NewLabel(v.cat.Tf("pigeons.delete.confirm", label))
+	message.Wrapping = fyne.TextWrapWord
+	dialog.NewCustomConfirm(v.cat.T("pigeons.delete"),
+		v.cat.T("pigeons.delete.action"), v.cat.T("common.cancel"), message,
+		func(ok bool) {
+			if ok {
+				v.deletePigeon(bird.ID, bird.Ring)
+			}
+		}, v.w).Show()
+	close(done)
+	return done
+}
+
+func (v *PigeonsView) deletePigeon(id, ring string) <-chan struct{} {
+	done := make(chan struct{})
+	query := v.Search.Text
+	go func() {
+		err := service.DeletePigeon(v.dbPath, ring)
+		var rows, parents []store.Pigeon
+		var lofts []store.Loft
+		if err == nil {
+			rows, parents, lofts, err = v.load(query)
+		}
+		fyne.Do(func() {
+			if err != nil {
+				v.showError(err)
+			} else {
+				v.apply(rows, parents, lofts)
+				if v.editing == id {
+					v.startNew()
+				} else if v.selected == id {
+					v.selected = ""
+				}
+				v.Message.SetText(v.cat.Tf("pigeons.deleted", ring))
+			}
+			close(done)
+		})
+	}()
+	return done
+}
+
+// clearAll removes every stored bird behind a double confirmation: first the
+// user agrees to write a safety backup, then sees the backup path and accepts
+// the deletion. Linked history is never discarded silently: the store rejects
+// the clear when any record still points at a bird.
+func (v *PigeonsView) clearAll() <-chan struct{} {
+	done := make(chan struct{})
+	count := len(v.parents)
+	if count == 0 {
+		v.Message.SetText(v.cat.T("pigeons.clear.empty"))
+		close(done)
+		return done
+	}
+	v.askClearBackup(count, func(ok bool) {
+		if !ok {
+			close(done)
+			return
+		}
+		go func() {
+			backupFn := v.backupForClear
+			if backupFn == nil {
+				backupFn = service.BackupBeforeClear
+			}
+			backup, err := backupFn(v.dbPath)
+			fyne.Do(func() {
+				if err != nil {
+					v.showError(err)
+					close(done)
+					return
+				}
+				v.Message.SetText(v.cat.Tf("pigeons.clear.backup.created", backup))
+				v.askClearDelete(count, backup, func(ok bool) {
+					if !ok {
+						close(done)
+						return
+					}
+					cleared := v.clearPigeons(count)
+					go func() {
+						<-cleared
+						close(done)
+					}()
+				})
+			})
+		}()
+	})
+	return done
+}
+
+func (v *PigeonsView) askClearBackup(count int, respond func(bool)) {
+	if v.confirmClearBackup != nil {
+		respond(v.confirmClearBackup(count))
+		return
+	}
+	message := widget.NewLabel(v.cat.Tf("pigeons.clear.backup.confirm", count))
+	message.Wrapping = fyne.TextWrapWord
+	dialog.NewCustomConfirm(v.cat.T("pigeons.clear.backup"),
+		v.cat.T("pigeons.clear.backup.action"), v.cat.T("common.cancel"), message,
+		respond, v.w).Show()
+}
+
+func (v *PigeonsView) askClearDelete(count int, backup string, respond func(bool)) {
+	if v.confirmClearDelete != nil {
+		respond(v.confirmClearDelete(count, backup))
+		return
+	}
+	message := widget.NewLabel(v.cat.Tf("pigeons.clear.confirm.backup", backup, count))
+	message.Wrapping = fyne.TextWrapWord
+	dialog.NewCustomConfirm(v.cat.T("pigeons.clear"),
+		v.cat.T("pigeons.clear.action"), v.cat.T("common.cancel"), message,
+		respond, v.w).Show()
+}
+
+func (v *PigeonsView) clearPigeons(count int) <-chan struct{} {
+	done := make(chan struct{})
+	query := v.Search.Text
+	go func() {
+		err := service.DeleteAllPigeons(v.dbPath)
+		var rows, parents []store.Pigeon
+		var lofts []store.Loft
+		if err == nil {
+			rows, parents, lofts, err = v.load(query)
+		}
+		fyne.Do(func() {
+			if err != nil {
+				v.showError(err)
+			} else {
+				v.apply(rows, parents, lofts)
+				v.startNew()
+				v.Message.SetText(v.cat.Tf("pigeons.cleared", count))
+			}
+			close(done)
+		})
+	}()
+	return done
 }
 
 func (v *PigeonsView) showSelectedMenu() {

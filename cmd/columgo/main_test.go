@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/nasp2000/columgo/internal/i18n"
 )
@@ -164,6 +166,57 @@ func waitDone(t *testing.T, done <-chan struct{}) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for the GUI worker")
 	}
+}
+
+// Typical case: toggling simple mode asks for exactly one rebuild; the fresh
+// settings tab must not fire the handler again while it restores its state.
+func TestSimpleModeToggleRebuildsOnce(t *testing.T) {
+	a := test.NewApp()
+	prefs := a.Preferences()
+	prefs.SetBool(prefSimpleMode, false)
+	cat := i18n.New("pt-PT")
+	rebuilds := 0
+	var view fyne.CanvasObject
+	var rebuild func()
+	rebuild = func() {
+		rebuilds++
+		if rebuilds > 3 {
+			return
+		}
+		view = settingsTab(test.NewWindow(nil), a, cat, nil, rebuild)
+	}
+	view = settingsTab(test.NewWindow(nil), a, cat, nil, rebuild)
+	check := findSimpleCheck(view)
+	if check == nil {
+		t.Fatal("settings tab has no simple mode check")
+	}
+	check.SetChecked(true)
+	if rebuilds != 1 {
+		t.Fatalf("rebuilds = %d, want 1", rebuilds)
+	}
+	if !prefs.Bool(prefSimpleMode) {
+		t.Fatal("simple mode preference was not stored")
+	}
+}
+
+func findSimpleCheck(obj fyne.CanvasObject) *widget.Check {
+	switch o := obj.(type) {
+	case *widget.Check:
+		return o
+	case *widget.Form:
+		for _, item := range o.Items {
+			if found := findSimpleCheck(item.Widget); found != nil {
+				return found
+			}
+		}
+	case *fyne.Container:
+		for _, child := range o.Objects {
+			if found := findSimpleCheck(child); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
 }
 
 // Typical case: the default theme is light. Limit case: an unknown stored

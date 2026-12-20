@@ -443,16 +443,27 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 	var tabs *container.AppTabs
 	var dashboardItem, pigeonsItem, breedingItem, racesItem, contactsItem, treeItem *container.TabItem
 
-	tree := familyTreeTab(w, cat, dbPath)
-	treeItem = container.NewTabItemWithIcon(cat.T("nav.family.tree"), theme.GridIcon(), tree.Content)
-	actions := PigeonActions{ShowTree: func(ring string) {
-		if tabs != nil {
-			tabs.Select(treeItem)
+	// Simple mode never builds the hidden advanced tabs: building them used to
+	// load their tables and photos at startup even when the user could not see
+	// them, which matters on machines with little RAM.
+	actions := PigeonActions{}
+	var tree *FamilyTreeView
+	if !simple {
+		tree = familyTreeTab(w, cat, dbPath)
+		treeItem = container.NewTabItemWithIcon(cat.T("nav.family.tree"), theme.GridIcon(), tree.Content)
+		actions.ShowTree = func(ring string) {
+			if tabs != nil {
+				tabs.Select(treeItem)
+			}
+			tree.selectRing(ring)
 		}
-		tree.selectRing(ring)
-	}}
+	}
 	pigeons := pigeonsTab(w, cat, dbPath, actions)
-	breeding := breedingTab(w, cat, dbPath)
+	var breeding *BreedingView
+	if !simple {
+		breeding = breedingTab(w, cat, dbPath)
+		breedingItem = container.NewTabItemWithIcon(cat.T("nav.breeding"), theme.ContentAddIcon(), breeding.Content)
+	}
 	contacts := contactsTab(w, cat, dbPath)
 	dashboard := dashboardTab(cat, dbPath, DashboardActions{
 		Pigeons: func() {
@@ -480,7 +491,6 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 
 	dashboardItem = container.NewTabItemWithIcon(cat.T("nav.dashboard"), theme.HomeIcon(), dashboard.Content)
 	pigeonsItem = container.NewTabItemWithIcon(cat.T("nav.pigeons"), theme.ListIcon(), pigeons.Content)
-	breedingItem = container.NewTabItemWithIcon(cat.T("nav.breeding"), theme.ContentAddIcon(), breeding.Content)
 	contactsItem = container.NewTabItemWithIcon(cat.T("nav.contacts"), theme.AccountIcon(), contacts.Content)
 
 	items := []*container.TabItem{dashboardItem, pigeonsItem}
@@ -533,13 +543,14 @@ func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, onLang func(strin
 
 	themeSel := themeSelect(a, cat)
 	prefs := a.Preferences()
-	simple := widget.NewCheck(cat.T("settings.simple.on"), func(on bool) {
+	simple := widget.NewCheck(cat.T("settings.simple.on"), nil)
+	simple.SetChecked(prefs.BoolWithFallback(prefSimpleMode, false))
+	simple.OnChanged = func(on bool) {
 		prefs.SetBool(prefSimpleMode, on)
 		if rebuild != nil {
 			rebuild()
 		}
-	})
-	simple.SetChecked(prefs.BoolWithFallback(prefSimpleMode, false))
+	}
 
 	dir, err := platform.DataDir()
 	if err != nil {

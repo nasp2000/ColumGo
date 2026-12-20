@@ -49,6 +49,31 @@ func ArchivePigeon(dbPath, ring string) error {
 	return s.ArchivePigeon(bird.ID)
 }
 
+// DeletePigeon removes a bird that has no offspring and no linked records,
+// along with its attachments and generated documents.
+func DeletePigeon(dbPath, ring string) error {
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	bird, err := s.GetPigeonByRing(ring)
+	if err != nil {
+		return err
+	}
+	return s.DeletePigeon(bird.ID)
+}
+
+// DeleteAllPigeons removes every bird when no external record references one.
+func DeleteAllPigeons(dbPath string) error {
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	return s.DeleteAllPigeons()
+}
+
 // AddLoft stores a loft, used when the first manually entered bird needs an
 // owner and the database has none yet.
 func AddLoft(dbPath string, in store.LoftInput) (*store.Loft, error) {
