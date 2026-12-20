@@ -3,6 +3,20 @@
 All notable changes to ColumGo are recorded here. The format follows
 Keep a Changelog and the project uses semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Consanguinity calculator window with two three-generation sides: prefilled
+  from a registered pigeon or typed by hand, name matching ignores case,
+  accents and repeated spaces, and the result shows the expected offspring
+  COI and shared ancestors. Available from Data and from a pigeon's context
+  menu.
+- Colour inheritance calculator for a pair: sex-linked base colour (ash red,
+  blue, brown), visible or hidden pattern (dark check, check, bar, barless)
+  and spread, with possible offspring colours and percentages.
+- Help paragraphs use the first word in bold separated by one blank line.
+
 ## [1.0.0] — 2026-12-20
 
 First public release: portable Windows amd64, Linux x86-64 and Linux arm64 archives.

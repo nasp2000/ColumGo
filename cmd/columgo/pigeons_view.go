@@ -26,6 +26,7 @@ import (
 // A nil callback means the entry is not offered, so no menu item is ever dead.
 type PigeonActions struct {
 	ShowTree func(ring string)
+	ShowCOI  func(ring string)
 	// Changed runs after a bird mutation so the other tabs reload their bird
 	// lists and the tree reloads from the stored parent links.
 	Changed func()
@@ -610,6 +611,11 @@ func (v *PigeonsView) menuFor(row int) *fyne.Menu {
 	if v.actions.ShowTree != nil {
 		items = append(items, fyne.NewMenuItem(v.cat.T("pigeons.tree"), func() {
 			v.actions.ShowTree(bird.Ring)
+		}))
+	}
+	if v.actions.ShowCOI != nil {
+		items = append(items, fyne.NewMenuItem(v.cat.T("pigeons.coi"), func() {
+			v.actions.ShowCOI(bird.Ring)
 		}))
 	}
 	items = append(items,

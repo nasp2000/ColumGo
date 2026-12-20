@@ -106,9 +106,10 @@ func TestPigeonsContextMenu(t *testing.T) {
 	test.NewApp()
 	cat := i18n.New("pt-PT")
 	db := seededDB(t)
-	var treeRing, photoRing string
+	var treeRing, coiRing, photoRing string
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{
 		ShowTree: func(ring string) { treeRing = ring },
+		ShowCOI:  func(ring string) { coiRing = ring },
 	})
 	waitDone(t, view.boot)
 	waitDone(t, view.reload("Alcance"))
@@ -117,8 +118,8 @@ func TestPigeonsContextMenu(t *testing.T) {
 	}
 	ring := view.rows[0].Ring
 	items := view.menuFor(0).Items
-	if len(items) != 6 {
-		t.Fatalf("menu items = %d, want 6", len(items))
+	if len(items) != 7 {
+		t.Fatalf("menu items = %d, want 7", len(items))
 	}
 
 	view.photoPicker = func(got string) { photoRing = got }
@@ -131,6 +132,10 @@ func TestPigeonsContextMenu(t *testing.T) {
 		t.Fatalf("tree action ring = %q, want %q", treeRing, ring)
 	}
 	items[2].Action()
+	if coiRing != ring {
+		t.Fatalf("COI action ring = %q, want %q", coiRing, ring)
+	}
+	items[3].Action()
 	if photoRing != ring {
 		t.Fatalf("photo action ring = %q, want %q", photoRing, ring)
 	}

@@ -9,17 +9,19 @@ package nav
 type Action string
 
 const (
-	ActionBackup     Action = "backup"
-	ActionRestore    Action = "restore"
-	ActionQuit       Action = "quit"
-	ActionViewRaces  Action = "view_races"
-	ActionImportCSV  Action = "import_csv"
-	ActionExportCSV  Action = "export_csv"
-	ActionDataFolder Action = "data_folder"
-	ActionPedigree   Action = "pedigree"
-	ActionFlyer      Action = "flyer"
-	ActionHelp       Action = "help"
-	ActionAbout      Action = "about"
+	ActionBackup          Action = "backup"
+	ActionRestore         Action = "restore"
+	ActionQuit            Action = "quit"
+	ActionViewRaces       Action = "view_races"
+	ActionImportCSV       Action = "import_csv"
+	ActionExportCSV       Action = "export_csv"
+	ActionDataFolder      Action = "data_folder"
+	ActionCOICalculator   Action = "coi_calculator"
+	ActionColorCalculator Action = "color_calculator"
+	ActionPedigree        Action = "pedigree"
+	ActionFlyer           Action = "flyer"
+	ActionHelp            Action = "help"
+	ActionAbout           Action = "about"
 )
 
 // Item is one menu entry. Separator entries have no action or label.
@@ -52,6 +54,9 @@ func Menus() []Group {
 		{LabelKey: "menu.data", Items: []Item{
 			{Action: ActionImportCSV, LabelKey: "menu.data.import"},
 			{Action: ActionExportCSV, LabelKey: "menu.data.export"},
+			{Separator: true},
+			{Action: ActionCOICalculator, LabelKey: "menu.data.coi"},
+			{Action: ActionColorCalculator, LabelKey: "menu.data.colors"},
 			{Separator: true},
 			{Action: ActionDataFolder, LabelKey: "menu.data.folder"},
 		}},

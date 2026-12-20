@@ -87,20 +87,22 @@ func TestShellTabGroups(t *testing.T) {
 func TestMainMenuGroups(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
-	var backup, restore, imported, exported, folder, races, quit, pedigree, flyer, help, about int
+	var backup, restore, imported, exported, folder, coi, colors, races, quit, pedigree, flyer, help, about int
 	installMenu(w, cat, menuActions{
-		Backup:      func() { backup++ },
-		Restore:     func() { restore++ },
-		Import:      func() { imported++ },
-		Export:      func() { exported++ },
-		DataFolder:  func() { folder++ },
-		ShowRaces:   true,
-		ToggleRaces: func() { races++ },
-		Pedigree:    func() { pedigree++ },
-		Flyer:       func() { flyer++ },
-		Help:        func() { help++ },
-		About:       func() { about++ },
-		Quit:        func() { quit++ },
+		Backup:          func() { backup++ },
+		Restore:         func() { restore++ },
+		Import:          func() { imported++ },
+		Export:          func() { exported++ },
+		DataFolder:      func() { folder++ },
+		COICalculator:   func() { coi++ },
+		ColorCalculator: func() { colors++ },
+		ShowRaces:       true,
+		ToggleRaces:     func() { races++ },
+		Pedigree:        func() { pedigree++ },
+		Flyer:           func() { flyer++ },
+		Help:            func() { help++ },
+		About:           func() { about++ },
+		Quit:            func() { quit++ },
 	}, false)
 	menu := w.MainMenu()
 	if menu == nil || len(menu.Items) != 5 {
@@ -119,12 +121,14 @@ func TestMainMenuGroups(t *testing.T) {
 	}
 	view.Items[0].Action()
 	data := menu.Items[2]
-	if len(data.Items) != 4 || !data.Items[2].IsSeparator {
+	if len(data.Items) != 7 || !data.Items[2].IsSeparator || !data.Items[5].IsSeparator {
 		t.Fatalf("data = %+v", data.Items)
 	}
 	data.Items[0].Action()
 	data.Items[1].Action()
 	data.Items[3].Action()
+	data.Items[4].Action()
+	data.Items[6].Action()
 	menu.Items[3].Items[0].Action()
 	menu.Items[3].Items[1].Action()
 	helpMenu := menu.Items[4]
@@ -138,8 +142,8 @@ func TestMainMenuGroups(t *testing.T) {
 	}
 	helpMenu.Items[0].Action()
 	helpMenu.Items[2].Action()
-	if backup != 1 || restore != 1 || imported != 1 || exported != 1 || folder != 1 || races != 1 || quit != 1 || pedigree != 1 || flyer != 1 || help != 1 || about != 1 {
-		t.Fatalf("actions backup=%d restore=%d imported=%d exported=%d folder=%d races=%d quit=%d pedigree=%d flyer=%d help=%d about=%d", backup, restore, imported, exported, folder, races, quit, pedigree, flyer, help, about)
+	if backup != 1 || restore != 1 || imported != 1 || exported != 1 || folder != 1 || coi != 1 || colors != 1 || races != 1 || quit != 1 || pedigree != 1 || flyer != 1 || help != 1 || about != 1 {
+		t.Fatalf("actions backup=%d restore=%d imported=%d exported=%d folder=%d coi=%d colors=%d races=%d quit=%d pedigree=%d flyer=%d help=%d about=%d", backup, restore, imported, exported, folder, coi, colors, races, quit, pedigree, flyer, help, about)
 	}
 }
 

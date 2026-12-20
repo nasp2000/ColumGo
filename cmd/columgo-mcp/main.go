@@ -19,7 +19,7 @@ import (
 )
 
 // Version is the ColumGo release version.
-var Version = "1.0.0"
+var Version = "1.1.0-dev"
 
 func main() {
 	if err := run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {

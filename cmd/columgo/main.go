@@ -42,7 +42,7 @@ const (
 
 var (
 	// Version is the ColumGo release version.
-	Version = "1.0.0"
+	Version = "1.1.0-dev"
 
 	lightAppTheme fyne.Theme = theme.LightTheme()
 	darkAppTheme  fyne.Theme = theme.DarkTheme()
@@ -125,18 +125,20 @@ func main() {
 		}
 		w.SetContent(tabs)
 		installMenu(w, cat, menuActions{
-			Backup:      func() { backupAction(w, cat, dbPath) },
-			Restore:     func() { restoreAction(w, cat, dbPath, build) },
-			Import:      func() { importPigeonsAction(w, cat, dbPath, build) },
-			Export:      func() { exportPigeonsAction(w, cat, dbPath) },
-			DataFolder:  func() { openDataFolder(w, cat) },
-			ShowRaces:   state.races,
-			ToggleRaces: func() { state.races = !state.races; build() },
-			Pedigree:    func() { openDocumentWindow(a, cat, dbPath, documentPedigree) },
-			Flyer:       func() { openDocumentWindow(a, cat, dbPath, documentFlyer) },
-			Help:        func() { showHelp(w, cat) },
-			About:       func() { showAbout(w, cat) },
-			Quit:        func() { a.Quit() },
+			Backup:          func() { backupAction(w, cat, dbPath) },
+			Restore:         func() { restoreAction(w, cat, dbPath, build) },
+			Import:          func() { importPigeonsAction(w, cat, dbPath, build) },
+			Export:          func() { exportPigeonsAction(w, cat, dbPath) },
+			DataFolder:      func() { openDataFolder(w, cat) },
+			COICalculator:   func() { showConsanguinityCalculator(w, cat, dbPath, "") },
+			ColorCalculator: func() { showColorCalculator(w, cat) },
+			ShowRaces:       state.races,
+			ToggleRaces:     func() { state.races = !state.races; build() },
+			Pedigree:        func() { openDocumentWindow(a, cat, dbPath, documentPedigree) },
+			Flyer:           func() { openDocumentWindow(a, cat, dbPath, documentFlyer) },
+			Help:            func() { showHelp(w, cat) },
+			About:           func() { showAbout(w, cat) },
+			Quit:            func() { a.Quit() },
 		}, state.simple)
 	}
 	build()
@@ -148,19 +150,21 @@ func main() {
 // the way desktop applications usually are: File, View, Data, Documents and
 // Help.
 type menuActions struct {
-	Backup      func()
-	Restore     func()
-	Import      func()
-	Export      func()
-	DataFolder  func()
-	Samples     func()
-	ShowRaces   bool
-	ToggleRaces func()
-	Pedigree    func()
-	Flyer       func()
-	Help        func()
-	About       func()
-	Quit        func()
+	Backup          func()
+	Restore         func()
+	Import          func()
+	Export          func()
+	DataFolder      func()
+	COICalculator   func()
+	ColorCalculator func()
+	Samples         func()
+	ShowRaces       bool
+	ToggleRaces     func()
+	Pedigree        func()
+	Flyer           func()
+	Help            func()
+	About           func()
+	Quit            func()
 }
 
 func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions, simple bool) {
@@ -168,8 +172,9 @@ func installMenu(w fyne.Window, cat *i18n.Catalog, a menuActions, simple bool) {
 		nav.ActionBackup: a.Backup, nav.ActionRestore: a.Restore, nav.ActionQuit: a.Quit,
 		nav.ActionViewRaces: a.ToggleRaces,
 		nav.ActionImportCSV: a.Import, nav.ActionExportCSV: a.Export,
-		nav.ActionDataFolder: a.DataFolder,
-		nav.ActionPedigree:   a.Pedigree, nav.ActionFlyer: a.Flyer,
+		nav.ActionDataFolder:    a.DataFolder,
+		nav.ActionCOICalculator: a.COICalculator, nav.ActionColorCalculator: a.ColorCalculator,
+		nav.ActionPedigree: a.Pedigree, nav.ActionFlyer: a.Flyer,
 		nav.ActionHelp: a.Help, nav.ActionAbout: a.About,
 	}
 	checked := map[nav.Action]bool{
@@ -571,6 +576,9 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 	actions := PigeonActions{Changed: func() {
 		refreshPigeonViews(dashboard, breeding, tree)
 	}}
+	actions.ShowCOI = func(ring string) {
+		showConsanguinityCalculator(w, cat, dbPath, ring)
+	}
 	if !simple {
 		tree = familyTreeTab(w, cat, dbPath)
 		treeItem = container.NewTabItemWithIcon(cat.T("nav.family.tree"), theme.GridIcon(), tree.Content)
