@@ -28,6 +28,8 @@ README_SECTIONS = (
 )
 # One readme travels in both archives, so it answers both platforms.
 README_TERMS = ("ColumGoData", "database/", "exports/", "A4")
+# Linux launcher templates travel in the source tree, not in dist/ (ignored).
+TEMPLATES = pathlib.Path(__file__).resolve().parent / "portable"
 FORBIDDEN_DLLS = ("libgcc", "libwinpthread", "libstdc++", "libssp")
 AARCH64 = 183
 X86_64 = 62
@@ -210,9 +212,8 @@ def make(args: argparse.Namespace) -> None:
     else:
         sources["columgo"] = pathlib.Path(args.exe)
         sources["columgo-cli"] = pathlib.Path(args.cli)
-        here = pathlib.Path(__file__).parent
-        sources["ColumGo.sh"] = here / ".." / "dist" / "ColumGo.sh"
-        sources["ColumGo.desktop"] = here / ".." / "dist" / "ColumGo.desktop"
+        sources["ColumGo.sh"] = TEMPLATES / "ColumGo.sh"
+        sources["ColumGo.desktop"] = TEMPLATES / "ColumGo.desktop"
 
     for name, path in sources.items():
         if not path.is_file():
@@ -225,7 +226,8 @@ def make(args: argparse.Namespace) -> None:
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, path in sources.items():
             info = zipfile.ZipInfo(name)
-            info.external_attr = 0o755 << 16 if name in ("columgo", "columgo-cli", "ColumGo.sh", "ColumGo.exe", "columgo-cli.exe") else 0o644 << 16
+            executable = name in ("columgo", "columgo-cli", "ColumGo.sh", "ColumGo.desktop", "ColumGo.exe", "columgo-cli.exe")
+            info.external_attr = (0o755 if executable else 0o644) << 16
             archive.writestr(info, path.read_bytes())
     print(out)
 
@@ -359,8 +361,11 @@ def fake_elf(machine: int = AARCH64, elf_class: int = 2) -> bytes:
 
 def self_test() -> None:
     """Typical, boundary and invalid cases of both package contracts."""
+    global TEMPLATES
+    saved_templates = TEMPLATES
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
+        missing = make
         readme_text = "\n".join(["# ColumGo portable package", *README_SECTIONS, *[f"Term: {t}." for t in README_TERMS]])
         for platform, spec in PLATFORMS.items():
             gui = spec["executables"][0]
@@ -405,8 +410,20 @@ def self_test() -> None:
             for name in spec["manifest"]:
                 if not (unpacked / name).is_file():
                     raise SystemExit(f"self-test failed: {platform} extraction lost {name}")
-            if not os.access(unpacked / cli, os.X_OK):
-                raise SystemExit(f"self-test failed: {platform} CLI lost execute bit")
+            for name in spec["executables"]:
+                if not os.access(unpacked / name, os.X_OK):
+                    raise SystemExit(f"self-test failed: {platform} {name} lost execute bit")
+            with zipfile.ZipFile(out) as archive:
+                modes = {i.filename: (i.external_attr >> 16) & 0o777 for i in archive.infolist()}
+                if platform != "windows":
+                    for launcher in ("ColumGo.sh", "ColumGo.desktop"):
+                        if modes.get(launcher) != 0o755:
+                            raise SystemExit(f"self-test failed: {platform} {launcher} mode {modes.get(launcher):o}")
+                    desktop_text = archive.read("ColumGo.desktop").decode("utf-8")
+                    if "Exec=" not in desktop_text or "ColumGo.sh" not in desktop_text:
+                        raise SystemExit(f"self-test failed: {platform} launcher entry invalid")
+                if modes.get(gui) != 0o755:
+                    raise SystemExit(f"self-test failed: {platform} {gui} mode {modes.get(gui):o}")
 
             bad_names = [gui, cli, "dist/pedigree.pdf", f"../{README}"]
             if not any("missing" in p for p in check_manifest(bad_names, platform)):
@@ -459,6 +476,29 @@ def self_test() -> None:
             pass
         else:
             raise SystemExit("self-test failed: Windows smoke accepted")
+
+        # Missing launcher templates must stop the package before writing a zip.
+        TEMPLATES = root / "no-templates"
+        missing_readme = root / "missing-case.md"
+        missing_readme.write_text(readme_text, encoding="utf-8")
+        missing_exe = root / "columgo"
+        missing_cli = root / "columgo-cli"
+        missing_exe.write_bytes(b"x")
+        missing_cli.write_bytes(b"x")
+        try:
+            missing(
+                argparse.Namespace(
+                    platform="linux-x64", version="v1.0.0",
+                    out=str(root / "x" / "ColumGo-linux-x64-v1.0.0.zip"),
+                    exe=str(missing_exe), cli=str(missing_cli), readme=str(missing_readme),
+                )
+            )
+        except RuntimeError as exc:
+            if "ColumGo.sh not found" not in str(exc):
+                raise SystemExit(f"self-test failed: unexpected error {exc}") from exc
+        else:
+            raise SystemExit("self-test failed: missing launcher template accepted")
+        TEMPLATES = saved_templates
 
 
 def parser() -> argparse.ArgumentParser:

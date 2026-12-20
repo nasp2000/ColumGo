@@ -45,6 +45,10 @@ A4 documents. It runs on Windows 10/11 (amd64) and on Raspberry Pi 4/5 with a
   and an automatic backup.
 - Create lofts and owners directly from the pigeon form; search by ring, name
   or breeder; changes refresh the dashboard, breeding, tree and other views.
+- Sample mode in Settings loads 60 example pigeons with photos, a complete
+  family tree, breeders, pairs and offspring so every screen can be tried
+  before real birds are entered; the samples are ordinary rows that can be
+  edited, and switching the option off clears them again.
 
 ### Contacts
 
@@ -109,7 +113,7 @@ installer, administrator rights or registry entries are used.
 
 ### Windows 10/11 (amd64)
 
-Download `ColumGo-windows-<version>.zip`, extract it into a folder of your
+Download `ColumGo-windows-x64-<version>.zip`, extract it into a folder of your
 choice, and double-click `ColumGo.exe`. The archive contains:
 
 - `ColumGo.exe` — the graphical application (single executable, embedded
@@ -122,15 +126,18 @@ writable (avoid `C:\Program Files`).
 
 ### Raspberry Pi 4/5 (arm64)
 
-Use a 64-bit Raspberry Pi OS. Download `ColumGo-linux-arm64-<version>.zip`,
-extract it and run `./columgo` from that folder; `columgo-cli` sits beside it.
-Neither file needs root. The first run creates `ColumGoData/` beside the
-binaries. Raspberry Pi 4 and Raspberry Pi 5 share the same arm64 build.
+Use a 64-bit Raspberry Pi OS. Download `ColumGo-linux-arm64-<version>.zip`
+and extract it into a folder. Start the application by double-clicking
+`ColumGo.sh` or `ColumGo.desktop`, or run `./columgo` in a terminal;
+`columgo-cli` sits beside it and needs no root. The first run creates
+`ColumGoData/` beside the binaries. Raspberry Pi 4 and Raspberry Pi 5 share the
+same arm64 build.
 
 ### Linux (x86-64)
 
-Download `ColumGo-linux-x64-<version>.zip`, extract it and run `./columgo`
-from that folder; `columgo-cli` sits beside it. The first run creates
+Download `ColumGo-linux-x64-<version>.zip` and extract it into a folder. Start
+the application by double-clicking `ColumGo.sh` or `ColumGo.desktop`, or run
+`./columgo` in a terminal; `columgo-cli` sits beside it. The first run creates
 `ColumGoData/` beside the binaries.
 
 Only the Windows amd64, Linux x86-64 and Linux arm64 portable archives are

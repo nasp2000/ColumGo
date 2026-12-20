@@ -34,6 +34,16 @@ Keep a Changelog and the project uses semantic versioning.
   blue, brown), visible or hidden pattern (dark check, check, bar, barless)
   and spread, with possible offspring colours and percentages.
 - Help paragraphs use the first word in bold separated by one blank line.
+- Sample mode in Settings loads 60 example pigeons with photos, a complete
+  family tree, breeders, pairs and offspring for trying every screen; the
+  samples are ordinary rows that can be edited.
+
+### Changed
+
+- Windows portable archive renamed to carry the architecture in its name
+  (`ColumGo-windows-x64-<version>.zip`).
+- Linux portable packages include `ColumGo.sh` and `ColumGo.desktop`
+  double-click launchers beside the executables.
 
 ## [1.0.0] — 2026-12-20
 

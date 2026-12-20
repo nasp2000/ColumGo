@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ColumGo
+Comment=Racing pigeon loft management
+Exec=sh -c "cd \\"\\$(dirname \\"\\${1:-.}\\")\\" && exec ./ColumGo.sh" sh %k
+Terminal=false
+Categories=Utility;
