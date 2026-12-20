@@ -3,7 +3,7 @@
 All notable changes to ColumGo are recorded here. The format follows
 Keep a Changelog and the project uses semantic versioning.
 
-## [0.1.0] — 2026-12-20
+## [1.0.0] — 2026-12-20
 
 First public release: portable Windows amd64 and Raspberry Pi arm64 archives.
 
@@ -36,6 +36,18 @@ First public release: portable Windows amd64 and Raspberry Pi arm64 archives.
 - Automated clean-machine restore and migration tests, cross-platform CI,
   footprint guard, race tests, vulnerability scan and fuzzing of CSV and photo
   inputs.
+
+- Dashboard photo slideshow with previous/next arrows, caption and counter;
+  clicking a pigeon photo opens its pedigree. Photos are listed as metadata and
+  loaded one at a time, so large galleries stay responsive.
+- Stored photos keep a 897 px print-quality master; PDFs shrink each photo to
+  its printed box density and embed it as JPEG, keeping print sharpness while
+  keeping flyers and large pedigrees compact.
+- Flyer text uses readable A4 sizes: 10 pt details and ring, 9 pt contacts and
+  footer, with a wider contact block and larger tree labels.
+- Polished About and Help dialogs: left-aligned About text inside the box, Help
+  paragraphs separated by one blank line with the first word in bold, and the
+  print command fixed with localized error messages.
 
 ### Changed
 

@@ -86,8 +86,8 @@ func TestPedigreeViewImportsPhoto(t *testing.T) {
 	if outcome.imported.Width != photo.TargetSide || outcome.imported.Height != photo.TargetSide {
 		t.Fatalf("size = %dx%d, want %d", outcome.imported.Width, outcome.imported.Height, photo.TargetSide)
 	}
-	if outcome.imported.OutputBytes >= len(data) {
-		t.Fatalf("stored bytes = %d, input = %d; no reduction", outcome.imported.OutputBytes, len(data))
+	if outcome.imported.OutputBytes <= 0 || outcome.imported.OutputBytes > 512<<10 {
+		t.Fatalf("stored bytes = %d, want a compact print master", outcome.imported.OutputBytes)
 	}
 	s, err := store.Open(db)
 	if err != nil {

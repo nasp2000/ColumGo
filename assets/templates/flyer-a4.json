@@ -23,19 +23,19 @@
       "w_mm": 102
     },
     "contact": {
-      "x_mm": 110,
-      "y_mm": 240,
-      "w_mm": 88,
-      "h_mm": 34
+      "x_mm": 106,
+      "y_mm": 208,
+      "w_mm": 92,
+      "h_mm": 64
     }
   },
   "fonts": {
     "title_size": 22,
     "name_size": 14,
-    "ring_size": 9,
-    "detail_size": 8.5,
-    "contact_size": 5.5,
-    "footer_size": 5.5
+    "ring_size": 10,
+    "detail_size": 10,
+    "contact_size": 9,
+    "footer_size": 9
   },
   "colours": {
     "ink": "#1b1b1b",

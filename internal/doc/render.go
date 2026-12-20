@@ -8,6 +8,7 @@ import (
 	"math"
 
 	"github.com/nasp2000/columgo/assets"
+	"github.com/nasp2000/columgo/internal/core/photo"
 	"github.com/signintech/gopdf"
 )
 
@@ -149,11 +150,32 @@ func drawLine(pdf *gopdf.GoPdf, l Line) error {
 	return nil
 }
 
+// drawImage shrinks each photo to the density needed by its printed box and
+// embeds it as JPEG, keeping print quality while keeping flyers and large
+// pedigrees compact.
 func drawImage(pdf *gopdf.GoPdf, im Image) error {
 	if im.Img == nil {
 		return nil
 	}
-	return pdf.ImageFrom(im.Img, im.X, im.Y, &gopdf.Rect{W: im.W, H: im.H})
+	if target, err := photo.PixelsForPrintWidth(maxFloat(im.W, im.H), photo.DefaultDPI); err == nil && target > 0 {
+		bounds := im.Img.Bounds()
+		if bounds.Dx() > target || bounds.Dy() > target {
+			im.Img = photo.Resize(im.Img, target)
+		}
+	}
+	return pdf.ImageFromWithOption(im.Img, gopdf.ImageFromOption{
+		Format: "jpeg",
+		X:      im.X,
+		Y:      im.Y,
+		Rect:   &gopdf.Rect{W: im.W, H: im.H},
+	})
+}
+
+func maxFloat(a, b float64) float64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func alignOf(a Align) int {

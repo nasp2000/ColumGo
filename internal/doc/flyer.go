@@ -56,9 +56,9 @@ func DefaultFlyerStyle() FlyerStyle {
 		Margin: 12, HeaderH: 30, FooterY: 282,
 		PhotoX: 12, PhotoY: 42, PhotoW: 76, PhotoH: 76,
 		DetailX: 96, DetailY: 44, DetailW: 102,
-		ContactX: 110, ContactY: 240, ContactW: 88, ContactH: 34,
-		TitleSize: 22, NameSize: 14, RingSize: 9, DetailSize: 8.5,
-		ContactSize: 5.5, FooterSize: 5.5,
+		ContactX: 106, ContactY: 208, ContactW: 92, ContactH: 64,
+		TitleSize: 22, NameSize: 14, RingSize: 10, DetailSize: 10,
+		ContactSize: 9, FooterSize: 9,
 		Ink:        MustHex("#1b1b1b"),
 		Muted:      MustHex("#6b6b6b"),
 		Accent:     MustHex("#1f4e79"),
@@ -339,11 +339,11 @@ func flyerTreeStyle(generations int) Style {
 	s.Gap = 2
 	s.Padding = 1.2
 	s.Rule = 0.2
-	s.RingSize = 5.5
-	s.NameSize = 4.8
-	s.NoteSize = 4.2
-	s.HeaderSize = 8
-	s.FooterSize = 5
+	s.RingSize = 7
+	s.NameSize = 6.2
+	s.NoteSize = 5.4
+	s.HeaderSize = 9
+	s.FooterSize = 6
 	s.ShowPhotos = true
 	s.ShowBreeder = false
 	s.MarkUnknown = true

@@ -23,13 +23,15 @@ const (
 	MinPrintWidthMM = 18.625
 	MaxPrintWidthMM = 26.0
 
-	// TargetSide is floor(MinPrintWidthMM * DefaultDPI / 25.4) = 219 px.
-	// It gives 299 dpi in the smallest box and 214 dpi in the largest one.
-	TargetSide = 219
+	// TargetSide is floor(76 * DefaultDPI / 25.4) = 897 px: the 76 mm flyer
+	// box at 300 dpi. Documents shrink only the copy they print at their own
+	// box size, so the stored master keeps print quality without weighing
+	// down the PDF or decoding every photo at once in the gallery.
+	TargetSide = 897
 
-	// JPEGQuality is fixed so a stored photo is deterministic and smaller
-	// than the imported one without visible loss at the printed size.
-	JPEGQuality = 82
+	// JPEGQuality is fixed so a stored photo stays deterministic and compact
+	// while keeping enough detail for A4 printing and on-screen inspection.
+	JPEGQuality = 85
 
 	// Import caps stop a tiny compressed file from expanding into a huge
 	// decoded bitmap on the heap. 40 MP still accepts current phone and

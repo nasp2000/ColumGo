@@ -4,12 +4,14 @@ package main
 
 import (
 	"errors"
+	"image"
 	"io"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/theme"
@@ -28,6 +30,7 @@ type DashboardActions struct {
 	Pairs     func()
 	Contacts  func()
 	NewPigeon func()
+	Pedigree  func(ring string)
 }
 
 // dashboardCard makes a card clickable without changing its appearance.
@@ -55,6 +58,54 @@ type DashboardView struct {
 	cat    *i18n.Catalog
 	dbPath string
 	boot   <-chan struct{}
+
+	galleryBox     *fyne.Container
+	galleryImage   *galleryPhotoWidget
+	galleryPrev    *widget.Button
+	galleryNext    *widget.Button
+	galleryCaption *widget.Label
+	galleryCounter *widget.Label
+	photos         []service.GalleryPhoto
+	photoIndex     int
+	photoID        string
+	actions        DashboardActions
+}
+
+// galleryPhotoWidget shows the current photo and reports a tap so a pigeon
+// photo can open its pedigree. The image itself is loaded one at a time.
+type galleryPhotoWidget struct {
+	widget.BaseWidget
+	image *canvas.Image
+	onTap func()
+}
+
+func newGalleryPhotoWidget(onTap func()) *galleryPhotoWidget {
+	img := canvas.NewImageFromImage(nil)
+	img.FillMode = canvas.ImageFillContain
+	img.SetMinSize(fyne.NewSize(360, 280))
+	w := &galleryPhotoWidget{image: img, onTap: onTap}
+	w.ExtendBaseWidget(w)
+	return w
+}
+
+func (w *galleryPhotoWidget) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(w.image)
+}
+
+func (w *galleryPhotoWidget) MinSize() fyne.Size {
+	return w.image.MinSize()
+}
+
+func (w *galleryPhotoWidget) Tapped(*fyne.PointEvent) {
+	if w.onTap != nil {
+		w.onTap()
+	}
+}
+
+func (w *galleryPhotoWidget) setImage(img image.Image) {
+	w.image.Image = img
+	w.image.Refresh()
+	w.Refresh()
 }
 
 func dashboardTab(cat *i18n.Catalog, dbPath string, actions DashboardActions) *DashboardView {
@@ -62,6 +113,7 @@ func dashboardTab(cat *i18n.Catalog, dbPath string, actions DashboardActions) *D
 		Total: widget.NewLabel(""), Active: widget.NewLabel(""), Pairs: widget.NewLabel(""),
 		Contacts: widget.NewLabel(""),
 		cat:      cat, dbPath: dbPath, Cards: map[string]*dashboardCard{},
+		actions: actions,
 	}
 	for _, label := range []*widget.Label{v.Total, v.Active, v.Pairs} {
 		label.TextStyle = fyne.TextStyle{Bold: true}
@@ -84,23 +136,44 @@ func dashboardTab(cat *i18n.Catalog, dbPath string, actions DashboardActions) *D
 		v.Cards["total"], v.Cards["active"], v.Cards["pairs"],
 	)
 	names := container.NewGridWithColumns(1, v.Cards["contacts"])
+	v.galleryPrev = widget.NewButtonWithIcon(cat.T("dashboard.photos.previous"), theme.NavigateBackIcon(), func() {
+		v.stepPhoto(-1)
+	})
+	v.galleryNext = widget.NewButtonWithIcon(cat.T("dashboard.photos.next"), theme.NavigateNextIcon(), func() {
+		v.stepPhoto(1)
+	})
+	v.galleryImage = newGalleryPhotoWidget(func() { v.openGalleryPedigree() })
+	v.galleryCaption = widget.NewLabelWithStyle("", fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
+	v.galleryCounter = widget.NewLabel("")
+	hint := widget.NewLabel(cat.T("dashboard.photos.hint"))
+	hint.Alignment = fyne.TextAlignLeading
+	hint.Wrapping = fyne.TextWrapWord
+	v.galleryBox = container.NewVBox(
+		widget.NewLabelWithStyle(cat.T("dashboard.photos"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		widget.NewSeparator(),
+		container.NewBorder(nil, nil, container.NewCenter(v.galleryPrev), container.NewCenter(v.galleryNext), container.NewCenter(v.galleryImage)),
+		container.NewBorder(nil, nil, nil, v.galleryCounter, v.galleryCaption),
+		hint,
+	)
+	v.galleryBox.Hide()
 	parts := []fyne.CanvasObject{title}
 	if addBtn != nil {
 		parts = append(parts, addBtn)
 	}
-	parts = append(parts, grid, names)
+	parts = append(parts, grid, names, v.galleryBox)
 	v.Content = container.NewPadded(container.NewVBox(parts...))
 	v.boot = v.refresh()
 	return v
 }
 
-// refresh reads the counters and the stored names off the window goroutine
-// and closes the returned channel once the labels show the result.
+// refresh reads the counters, the stored names and the photo list off the
+// window goroutine and closes the returned channel once the widgets show it.
 func (v *DashboardView) refresh() <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		counts, err := service.Overview(v.dbPath)
 		contacts, contactErr := service.Contacts(v.dbPath)
+		photos, photoErr := service.PhotoGallery(v.dbPath)
 		fyne.Do(func() {
 			if err == nil {
 				v.Total.SetText(strconv.Itoa(counts.Pigeons))
@@ -110,10 +183,91 @@ func (v *DashboardView) refresh() <-chan struct{} {
 			if contactErr == nil {
 				v.Contacts.SetText(v.contactNames(contacts))
 			}
+			if photoErr == nil {
+				v.applyGallery(photos)
+			}
 			close(done)
 		})
 	}()
 	return done
+}
+
+func (v *DashboardView) applyGallery(photos []service.GalleryPhoto) {
+	v.photos = photos
+	if len(photos) == 0 {
+		v.photoID = ""
+		v.photoIndex = 0
+		v.galleryBox.Hide()
+		v.Content.Refresh()
+		return
+	}
+	index := 0
+	if v.photoID != "" {
+		for i, photo := range photos {
+			if photo.PhotoID == v.photoID {
+				index = i
+				break
+			}
+		}
+	}
+	v.showPhoto(index)
+	v.galleryBox.Show()
+	v.Content.Refresh()
+}
+
+func (v *DashboardView) showPhoto(index int) {
+	if len(v.photos) == 0 {
+		return
+	}
+	index %= len(v.photos)
+	if index < 0 {
+		index += len(v.photos)
+	}
+	v.photoIndex = index
+	photo := v.photos[index]
+	v.photoID = photo.PhotoID
+	v.galleryImage.setImage(service.ScaledPhotoByID(v.dbPath, photo.PhotoID, 420))
+	v.galleryCaption.SetText(v.photoCaption(photo))
+	v.galleryCounter.SetText(v.cat.Tf("dashboard.photos.counter", index+1, len(v.photos)))
+	if len(v.photos) > 1 {
+		v.galleryPrev.Enable()
+		v.galleryNext.Enable()
+	} else {
+		v.galleryPrev.Disable()
+		v.galleryNext.Disable()
+	}
+}
+
+func (v *DashboardView) stepPhoto(delta int) {
+	if len(v.photos) == 0 {
+		return
+	}
+	v.showPhoto(v.photoIndex + delta)
+}
+
+func (v *DashboardView) photoCaption(photo service.GalleryPhoto) string {
+	if photo.Kind == service.GalleryPigeon {
+		if photo.Ring != "" && photo.Name != "" {
+			return photo.Ring + " — " + photo.Name
+		}
+		if photo.Ring != "" {
+			return photo.Ring
+		}
+	}
+	if photo.Name != "" {
+		return photo.Name
+	}
+	return v.cat.T("common.empty")
+}
+
+func (v *DashboardView) openGalleryPedigree() {
+	if len(v.photos) == 0 {
+		return
+	}
+	photo := v.photos[v.photoIndex]
+	if photo.Kind == service.GalleryPigeon && v.actions.Pedigree != nil {
+		v.actions.Pedigree(photo.Ring)
+	}
 }
 
 // loftNames shows the loft and its owner, so the fancier is visible on the
@@ -166,17 +320,22 @@ type PedigreeView struct {
 	Subject     *widget.Select
 	PhotoButton *widget.Button
 
-	w        fyne.Window
-	cat      *i18n.Catalog
-	dbPath   string
-	selected string
-	byLabel  map[string]string
-	ready    <-chan struct{}
+	w           fyne.Window
+	cat         *i18n.Catalog
+	dbPath      string
+	selected    string
+	initialRing string
+	byLabel     map[string]string
+	ready       <-chan struct{}
 }
 
 func pedigreeTab(w fyne.Window, cat *i18n.Catalog, dbPath string) *PedigreeView {
+	return pedigreeTabFor(w, cat, dbPath, "")
+}
+
+func pedigreeTabFor(w fyne.Window, cat *i18n.Catalog, dbPath, initialRing string) *PedigreeView {
 	v := &PedigreeView{
-		w: w, cat: cat, dbPath: dbPath, byLabel: map[string]string{},
+		w: w, cat: cat, dbPath: dbPath, byLabel: map[string]string{}, initialRing: initialRing,
 	}
 	v.Subject = widget.NewSelect([]string{}, func(choice string) {
 		v.selected = v.byLabel[choice]
@@ -226,8 +385,15 @@ func (v *PedigreeView) refresh() <-chan struct{} {
 				v.Subject.Options = labels
 				v.Subject.Refresh()
 				if len(labels) > 0 && v.selected == "" {
-					v.Subject.SetSelected(labels[0])
-					v.selected = v.byLabel[labels[0]]
+					chosen := labels[0]
+					for _, label := range labels {
+						if v.byLabel[label] == v.initialRing {
+							chosen = label
+							break
+						}
+					}
+					v.Subject.SetSelected(chosen)
+					v.selected = v.byLabel[chosen]
 				}
 			}
 			close(done)

@@ -108,6 +108,20 @@ func TestFlyerIRGolden(t *testing.T) {
 // Boundary case: the photo is in the top-left box, the contacts in the
 // bottom-right box, and the contact lines are visibly smaller than the detail
 // lines. These are the layout rules of the A4 flyer, checked on the IR itself.
+func TestFlyerReadableTextSizes(t *testing.T) {
+	s := DefaultFlyerStyle()
+	if s.DetailSize < 10 || s.RingSize < 10 || s.ContactSize < 9 || s.FooterSize < 9 {
+		t.Fatalf("flyer text too small: ring=%.1f detail=%.1f contact=%.1f footer=%.1f",
+			s.RingSize, s.DetailSize, s.ContactSize, s.FooterSize)
+	}
+	if s.ContactSize >= s.DetailSize {
+		t.Fatalf("contact size %.1f must stay below detail size %.1f", s.ContactSize, s.DetailSize)
+	}
+	if s.ContactW < 80 || s.ContactH < 60 {
+		t.Fatalf("contact box %.1fx%.1f is too small for 9 pt lines", s.ContactW, s.ContactH)
+	}
+}
+
 func TestFlyerLayoutCorners(t *testing.T) {
 	d := Flyer(demoFlyerInput())
 	s := DefaultFlyerStyle()
@@ -204,7 +218,7 @@ func TestFlyerTemplateVariations(t *testing.T) {
 		{"bad colour", func(s string) string { return strings.Replace(s, `"#1f4e79"`, `"not-a-colour"`, 1) }},
 		{"generations declared", func(s string) string { return strings.Replace(s, `"schema": 1,`, `"schema": 1, "generations": 4,`, 1) }},
 		{"photo outside page", func(s string) string { return strings.Replace(s, `"x_mm": 12,`, `"x_mm": 190,`, 1) }},
-		{"contacts not smaller", func(s string) string { return strings.Replace(s, `"contact_size": 5.5`, `"contact_size": 20`, 1) }},
+		{"contacts not smaller", func(s string) string { return strings.Replace(s, `"contact_size": 9`, `"contact_size": 20`, 1) }},
 	}
 	base := string(raw)
 	for _, tc := range bad {

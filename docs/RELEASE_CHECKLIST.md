@@ -37,7 +37,7 @@ commit being tagged. Nothing is tagged until the owner explicitly requests it.
 ## Versioning and publishing
 
 - [ ] Set the release version in `cmd/columgo/main.go`, `cmd/columgo-cli` and
-      `cmd/columgo-mcp` (`0.1.0` for the first public release) and move the
+      `cmd/columgo-mcp` (`1.0.0` for the first public release) and move the
       `CHANGELOG.md` entries from `[Unreleased]` to the release heading with
       the date.
 - [ ] Commit the version and changelog update and push; wait for the CI run on

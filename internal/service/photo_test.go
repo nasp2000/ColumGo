@@ -88,8 +88,8 @@ func TestImportPigeonPhotoTypical(t *testing.T) {
 	if result.Width != photo.TargetSide || result.Height != photo.TargetSide {
 		t.Fatalf("stored size = %dx%d, want %d", result.Width, result.Height, photo.TargetSide)
 	}
-	if result.OutputBytes >= result.InputBytes {
-		t.Fatalf("stored bytes = %d, input = %d; no reduction", result.OutputBytes, result.InputBytes)
+	if result.OutputBytes <= 0 || result.OutputBytes > 512<<10 {
+		t.Fatalf("stored bytes = %d, want a compact print master", result.OutputBytes)
 	}
 	if result.Attachment.MIME != "image/jpeg" || result.Attachment.Size != int64(result.OutputBytes) {
 		t.Fatalf("attachment = %+v", result.Attachment)

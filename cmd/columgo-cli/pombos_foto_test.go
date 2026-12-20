@@ -71,7 +71,7 @@ func TestPombosFotoTypical(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "alcance.png") ||
-		!strings.Contains(out.String(), "219x219") ||
+		!strings.Contains(out.String(), "897x897") ||
 		!strings.Contains(out.String(), " bytes") {
 		t.Fatalf("output = %q", out.String())
 	}
@@ -186,8 +186,8 @@ func TestPombosFotoTranslated(t *testing.T) {
 	}
 }
 
-// Typical case: the PDF produced by pombos pedigree embeds the resized photo
-// of the subject at the golden pixel size, stays A4 and fits under 2 MB.
+// Typical case: the PDF produced by pombos pedigree embeds the subject photo
+// at 300 dpi for its printed box, stays A4 and fits under 2 MB.
 func TestPombosPedigreePDFEmbedsPhoto(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "data.sqlite")
 	seedPedigreeDB(t, db)
@@ -217,10 +217,14 @@ func TestPombosPedigreePDFEmbedsPhoto(t *testing.T) {
 	if !strings.Contains(string(pdf), "/Subtype /Image") {
 		t.Fatal("pedigree with photo has no image XObject")
 	}
+	wantSide, err := photo.PixelsForPrintWidth(photo.MaxPrintWidthMM, photo.DefaultDPI)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, dimension := range []string{"Width", "Height"} {
-		pattern := regexp.MustCompile(`/` + dimension + `\s+` + strconv.Itoa(photo.TargetSide))
+		pattern := regexp.MustCompile(`/` + dimension + `\s+` + strconv.Itoa(wantSide))
 		if !pattern.Match(pdf) {
-			t.Fatalf("image XObject has no %s %d", dimension, photo.TargetSide)
+			t.Fatalf("image XObject has no %s %d", dimension, wantSide)
 		}
 	}
 }

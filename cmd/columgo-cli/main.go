@@ -26,7 +26,7 @@ import (
 )
 
 // Version is the ColumGo release version.
-var Version = "0.1.0"
+var Version = "1.0.0"
 
 func main() {
 	cat := i18n.New(i18n.DefaultLang)

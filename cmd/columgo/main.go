@@ -39,7 +39,7 @@ const (
 
 var (
 	// Version is the ColumGo release version.
-	Version = "0.1.0"
+	Version = "1.0.0"
 
 	lightAppTheme fyne.Theme = theme.LightTheme()
 	darkAppTheme  fyne.Theme = theme.DarkTheme()
@@ -238,6 +238,12 @@ func resizeFileDialog(d *dialog.FileDialog) {
 // openDocumentWindow shows the pedigree or flyer in its own window, so the
 // document generators live in a menu instead of taking permanent tab space.
 func openDocumentWindow(a fyne.App, cat *i18n.Catalog, dbPath, kind string) fyne.Window {
+	return openDocumentWindowFor(a, cat, dbPath, kind, "")
+}
+
+// openDocumentWindowFor opens the document and optionally preselects a pigeon
+// ring, used when a photo in the dashboard gallery opens its pedigree.
+func openDocumentWindowFor(a fyne.App, cat *i18n.Catalog, dbPath, kind, ring string) fyne.Window {
 	title := cat.T("menu.documents.pedigree")
 	if kind == documentFlyer {
 		title = cat.T("menu.documents.flyer")
@@ -247,7 +253,7 @@ func openDocumentWindow(a fyne.App, cat *i18n.Catalog, dbPath, kind string) fyne
 	if kind == documentFlyer {
 		win.SetContent(flyerTab(win, cat, dbPath).Content)
 	} else {
-		win.SetContent(pedigreeTab(win, cat, dbPath).Content)
+		win.SetContent(pedigreeTabFor(win, cat, dbPath, ring).Content)
 	}
 	win.Show()
 	return win
@@ -582,6 +588,9 @@ func shell(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, onLang f
 				tabs.Select(pigeonsItem)
 			}
 			pigeons.startNew()
+		},
+		Pedigree: func(ring string) {
+			openDocumentWindowFor(a, cat, dbPath, documentPedigree, ring)
 		},
 	})
 
