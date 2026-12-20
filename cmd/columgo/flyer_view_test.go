@@ -35,7 +35,7 @@ func TestFlyerViewWritesA4AndRecords(t *testing.T) {
 	w := test.NewWindow(nil)
 	view := flyerTab(w, cat, db)
 	waitDone(t, view.boot)
-	if len(view.Subject.Options) != 20 || view.selected == "" {
+	if len(view.Subject.Options) != 60 || view.selected == "" {
 		t.Fatalf("subjects = %d, selected = %q", len(view.Subject.Options), view.selected)
 	}
 

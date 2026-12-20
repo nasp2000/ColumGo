@@ -24,7 +24,7 @@ fi
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64|Linux-amd64) pattern='ColumGo-linux-x64-zip*'; platform='linux-x64' ;;
   Linux-aarch64|Linux-arm64) pattern='ColumGo-linux-arm64-zip*'; platform='linux-arm64' ;;
-  *)       pattern='ColumGo-windows-amd64'; platform='windows' ;;
+  *)       pattern='ColumGo-windows-x64'; platform='windows' ;;
 esac
 
 if ! command -v python3 >/dev/null 2>&1; then

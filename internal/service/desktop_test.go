@@ -25,7 +25,7 @@ func TestDesktopReadsRealData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if view.Pigeons != 20 || view.Active < 1 || view.Pairs != 0 {
+	if view.Pigeons != 60 || view.Active < 1 || view.Pairs != 0 {
 		t.Fatalf("overview = %+v", view)
 	}
 	rows, err := Pigeons(db, "Alcance")
@@ -39,7 +39,7 @@ func TestDesktopReadsRealData(t *testing.T) {
 func TestDesktopLimits(t *testing.T) {
 	db := desktopFixture(t)
 	rows, err := Pigeons(db, "")
-	if err != nil || len(rows) != 20 {
+	if err != nil || len(rows) != 60 {
 		t.Fatalf("pigeons = %d, %v", len(rows), err)
 	}
 	input, err := PedigreeData(db, "POR 2024 1234567", "Pedigree", 1)

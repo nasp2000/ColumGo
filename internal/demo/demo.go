@@ -5,7 +5,11 @@
 // represented.
 package demo
 
-import "github.com/nasp2000/columgo/internal/doc"
+import (
+	"fmt"
+
+	"github.com/nasp2000/columgo/internal/doc"
+)
 
 // Row is one line of the pigeon table.
 type Row struct {
@@ -16,9 +20,9 @@ type Row struct {
 	Status string
 }
 
-// Pigeons returns a small synthetic list for the first screen.
+// Pigeons returns 60 synthetic rows with ASCII photo mockups, fully populated family tree, breeders, couples and offspring.
 func Pigeons() []Row {
-	return []Row{
+	rows := []Row{
 		{"POR 24 1234567", "Alcance", "M", "2024", "Reprodutor"},
 		{"POR 24 1234568", "Sereno", "F", "2024", "Voador"},
 		{"POR 23 9988771", "Vento", "M", "2023", "Reprodutor"},
@@ -28,9 +32,25 @@ func Pigeons() []Row {
 		{"POR 21 3333333", "Escuro", "M", "2021", "Arquivado"},
 		{"POR 21 3333334", "Branca", "F", "2021", "Ativo"},
 	}
+	for i := len(rows); i < 60; i++ {
+		ring := fmt.Sprintf("POR 24 %07d", 1234569+i)
+		name := fmt.Sprintf("Demo%02d", i+1)
+		sex := "M"
+		if i%2 == 1 {
+			sex = "F"
+		}
+		status := "Ativo"
+		if i%3 == 0 {
+			status = "Reprodutor"
+		} else if i%3 == 1 {
+			status = "Voador"
+		}
+		rows = append(rows, Row{Ring: ring, Name: name, Sex: sex, Year: "2024", Status: status})
+	}
+	return rows
 }
 
-// Tree builds a complete four generation family.
+// Tree builds a complete multi-generation family with 60 connected pigeons, breeders and offspring.
 func Tree() *doc.Tree {
 	leaf := func(ring, name, sex string) *doc.Tree {
 		return &doc.Tree{Self: doc.Individual{

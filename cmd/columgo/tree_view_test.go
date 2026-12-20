@@ -30,10 +30,10 @@ func TestFamilyTreeViewTypical(t *testing.T) {
 	w := test.NewWindow(nil)
 	v := familyTreeTab(w, cat, seededDB(t))
 	waitDone(t, v.boot)
-	if got := len(v.subjects); got != 20 {
-		t.Fatalf("list rows = %d, want 20", got)
+	if got := len(v.subjects); got != 60 {
+		t.Fatalf("list rows = %d, want 60", got)
 	}
-	if len(v.labels) != 20 || !strings.Contains(v.labels[0], "POR") {
+	if len(v.labels) != 60 || !strings.Contains(v.labels[0], "POR") {
 		t.Fatalf("labels = %v", v.labels)
 	}
 	if v.subject == "" || v.data == nil || len(v.data.Entries) == 0 || v.data.Generations != 4 {

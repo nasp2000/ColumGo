@@ -19,7 +19,7 @@ func TestSeedDemoTypical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if data.Loft == nil || len(data.Pigeons) != 20 || len(data.Contacts) != 1 {
+	if data.Loft == nil || len(data.Pigeons) != 60 || len(data.Contacts) != 1 {
 		t.Fatalf("seed = loft %v, pigeons %d, contacts %d", data.Loft, len(data.Pigeons), len(data.Contacts))
 	}
 	s, err := store.Open(db)
@@ -62,7 +62,7 @@ func TestSeedDemoLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(first.Pigeons) != len(second.Pigeons) || len(first.Pigeons) != 20 {
+	if len(first.Pigeons) != len(second.Pigeons) || len(first.Pigeons) != 60 {
 		t.Fatalf("pigeons = %d then %d", len(first.Pigeons), len(second.Pigeons))
 	}
 	if first.Loft.ID != second.Loft.ID {

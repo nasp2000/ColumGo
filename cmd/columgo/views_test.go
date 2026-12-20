@@ -30,7 +30,7 @@ func TestDashboardReadsStore(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	view := dashboardTab(cat, seededDB(t), DashboardActions{})
 	waitDone(t, view.boot)
-	if view.Total.Text != "20" || view.Active.Text == "0" || view.Pairs.Text != "0" {
+	if view.Total.Text != "60" || view.Active.Text == "0" || view.Pairs.Text != "0" {
 		t.Fatalf("counters = %q, %q, %q", view.Total.Text, view.Active.Text, view.Pairs.Text)
 	}
 	empty := dashboardTab(cat, filepath.Join(t.TempDir(), "empty.sqlite"), DashboardActions{})
@@ -87,7 +87,7 @@ func TestPedigreeViewReadsStore(t *testing.T) {
 	w := test.NewWindow(nil)
 	view := pedigreeTab(w, cat, seededDB(t))
 	waitDone(t, view.ready)
-	if len(view.Subject.Options) != 20 || view.selected == "" {
+	if len(view.Subject.Options) != 60 || view.selected == "" {
 		t.Fatalf("subjects = %d, selected = %q", len(view.Subject.Options), view.selected)
 	}
 

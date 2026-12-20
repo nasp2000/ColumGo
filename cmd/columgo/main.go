@@ -29,6 +29,7 @@ import (
 	"github.com/nasp2000/columgo/internal/nav"
 	"github.com/nasp2000/columgo/internal/platform"
 	"github.com/nasp2000/columgo/internal/service"
+	"github.com/nasp2000/columgo/internal/store"
 	"github.com/nasp2000/columgo/internal/ui"
 )
 
@@ -684,6 +685,28 @@ func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, on
 		}
 	}
 
+	demoCheck := widget.NewCheck(cat.T("settings.demo.on"), nil)
+	sOpen, _ := store.Open(dbPath)
+	var isDemo bool
+	if sOpen != nil {
+		var val string
+		if sOpen.DB().QueryRow(`SELECT value FROM setting WHERE key = 'samples.loaded'`).Scan(&val) == nil {
+			isDemo = (val == "1")
+		}
+		sOpen.Close()
+	}
+	demoCheck.SetChecked(isDemo)
+	demoCheck.OnChanged = func(on bool) {
+		if on {
+			_, _ = service.SeedDemo(dbPath)
+		} else {
+			_ = service.RemoveSeed(dbPath)
+		}
+		if rebuild != nil {
+			rebuild()
+		}
+	}
+
 	dir, err := platform.DataDir()
 	if err != nil {
 		dir = err.Error()
@@ -700,6 +723,7 @@ func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, on
 		widget.NewFormItem(cat.T("settings.language"), lang),
 		widget.NewFormItem(cat.T("settings.theme"), themeSel),
 		widget.NewFormItem(cat.T("settings.simple"), simple),
+		widget.NewFormItem(cat.T("settings.demo"), demoCheck),
 		widget.NewFormItem(cat.T("settings.sale"), sale),
 		widget.NewFormItem(cat.T("settings.data"), widget.NewLabel(dir)),
 	)

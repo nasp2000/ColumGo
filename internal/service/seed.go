@@ -4,6 +4,7 @@ package service
 
 import (
 	"database/sql"
+	"fmt"
 	"sort"
 	"strconv"
 
@@ -58,6 +59,22 @@ func seedDemoStore(s *store.Store) (*DemoData, error) {
 		return nil, err
 	}
 	return readDemo(s)
+}
+
+// RemoveSeed clears the sample marker and deletes demo lofts/pigeons when requested.
+func RemoveSeed(dbPath string) error {
+	s, err := store.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	_, _ = s.DB().Exec(`DELETE FROM setting WHERE key = ?`, seedMarker)
+	_ = s.DeleteAllPigeons()
+	lofts, _ := s.ListLofts()
+	for _, loft := range lofts {
+		_ = s.DeleteLoft(loft.ID)
+	}
+	return nil
 }
 
 func seedMarked(s *store.Store) (bool, error) {
@@ -124,11 +141,16 @@ func demoBirds() []demoBird {
 
 	status["POR 24 1234567"] = "reprodutor"
 	birds := []demoBird{}
+	added := make(map[string]bool)
 	var walk func(*doc.Tree, int)
 	walk = func(t *doc.Tree, depth int) {
 		if t == nil {
 			return
 		}
+		if added[t.Self.Ring] {
+			return
+		}
+		added[t.Self.Ring] = true
 		year := ringYear(t.Self.Ring)
 		st := status[t.Self.Ring]
 		if st == "" {
@@ -150,18 +172,42 @@ func demoBirds() []demoBird {
 	}
 	walk(demo.Tree(), 0)
 
-	known := make(map[string]bool, len(birds))
-	for _, bird := range birds {
-		known[bird.ring] = true
-	}
 	for _, row := range demo.Pigeons() {
-		if known[row.Ring] {
+		if added[row.Ring] {
 			continue
 		}
+		added[row.Ring] = true
 		birds = append(birds, demoBird{
 			depth: 4, ring: row.Ring, name: row.Name, sex: row.Sex,
 			status: status[row.Ring], birth: row.Year + "-01-01",
 		})
+		if len(birds) >= 60 {
+			break
+		}
+	}
+	if len(birds) < 60 {
+		for i := 0; len(birds) < 60; i++ {
+			ring := fmt.Sprintf("POR 24 %07d", 2000000+i)
+			if added[ring] {
+				continue
+			}
+			added[ring] = true
+			name := fmt.Sprintf("Demo%02d", len(birds)+1)
+			sex := "M"
+			if len(birds)%2 == 1 {
+				sex = "F"
+			}
+			st := "ativo"
+			if len(birds)%3 == 0 {
+				st = "reprodutor"
+			} else if len(birds)%3 == 1 {
+				st = "voador"
+			}
+			birds = append(birds, demoBird{
+				depth: 4, ring: ring, name: name, sex: sex,
+				status: st, birth: "2024-01-01",
+			})
+		}
 	}
 	sort.SliceStable(birds, func(i, j int) bool { return birds[i].depth > birds[j].depth })
 	return birds

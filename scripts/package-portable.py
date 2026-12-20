@@ -36,7 +36,7 @@ PLATFORMS = {
     "windows": {
         "manifest": ("ColumGo.exe", "columgo-cli.exe", README),
         "executables": ("ColumGo.exe", "columgo-cli.exe"),
-        "archive": "ColumGo-windows",
+        "archive": "ColumGo-windows-x64",
     },
     "linux-arm64": {
         "manifest": ("columgo", "columgo-cli", README),
