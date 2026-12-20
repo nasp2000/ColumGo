@@ -6,6 +6,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"net/url"
 	"os"
@@ -15,8 +16,10 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
@@ -269,6 +272,21 @@ func showHelp(w fyne.Window, cat *i18n.Catalog) {
 
 const aboutTextWidth float32 = 440
 
+// aboutEmblem keeps the pigeon icon inside the dialog on a dark rounded tile,
+// so the pale bird stays visible against the light dialog background.
+func aboutEmblem() fyne.CanvasObject {
+	icon, err := assets.Icon()
+	if err != nil {
+		return nil
+	}
+	bg := canvas.NewRectangle(color.NRGBA{R: 0x14, G: 0x55, B: 0x63, A: 0xff})
+	bg.CornerRadius = 14
+	img := canvas.NewImageFromResource(fyne.NewStaticResource("columgo-about.png", icon))
+	img.FillMode = canvas.ImageFillContain
+	img.SetMinSize(fyne.NewSize(40, 40))
+	return container.NewGridWrap(fyne.NewSize(60, 60), container.NewStack(bg, container.NewPadded(img)))
+}
+
 // aboutContent keeps the About dialog readable: every line is left aligned,
 // the application name is the repository link and the description wraps inside
 // the dialog width instead of crossing the box.
@@ -284,9 +302,14 @@ func aboutContent(cat *i18n.Catalog) fyne.CanvasObject {
 	description.Resize(fyne.NewSize(aboutTextWidth, 10000))
 	descriptionHeight := description.MinSize().Height
 	wrapped := container.NewGridWrap(fyne.NewSize(aboutTextWidth, descriptionHeight), description)
+	heading := container.NewVBox(name, version)
+	header := heading
+	if emblem := aboutEmblem(); emblem != nil {
+		text := container.NewVBox(layout.NewSpacer(), name, version, layout.NewSpacer())
+		header = container.NewBorder(nil, nil, container.NewCenter(emblem), nil, text)
+	}
 	box := container.NewVBox(
-		name,
-		version,
+		header,
 		widget.NewSeparator(),
 		wrapped,
 		widget.NewSeparator(),
@@ -298,9 +321,6 @@ func aboutContent(cat *i18n.Catalog) fyne.CanvasObject {
 func showAbout(w fyne.Window, cat *i18n.Catalog) {
 	box := container.NewVBox(aboutContent(cat))
 	d := dialog.NewCustom(cat.T("menu.about"), cat.T("common.close"), box, w)
-	if icon, err := assets.Icon(); err == nil {
-		d.SetIcon(fyne.NewStaticResource("columgo.png", icon))
-	}
 	d.Resize(fyne.NewSize(520, 300))
 	d.Show()
 }

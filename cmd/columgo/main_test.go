@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
@@ -179,6 +180,9 @@ func TestHelpAndAboutContent(t *testing.T) {
 	if description.Size().Width != aboutTextWidth || description.Size().Height <= 0 || description.Size().Width > 520 {
 		t.Fatalf("description size = %v, want width %.0f inside the About dialog", description.Size(), aboutTextWidth)
 	}
+	if findImage(content) == nil {
+		t.Fatal("about content is missing the embedded pigeon emblem")
+	}
 	for _, text := range []string{cat.Tf("menu.about.version", Version), cat.T("menu.about.license")} {
 		label := findLabel(content, text)
 		if label == nil || label.Alignment != fyne.TextAlignLeading {
@@ -236,6 +240,20 @@ func TestHelpRichTextFirstWordBoldAndSpacing(t *testing.T) {
 	if len(empty.Segments) != 0 {
 		t.Fatalf("empty help segments = %d, want 0", len(empty.Segments))
 	}
+}
+
+func findImage(obj fyne.CanvasObject) *canvas.Image {
+	if img, ok := obj.(*canvas.Image); ok {
+		return img
+	}
+	if box, ok := obj.(*fyne.Container); ok {
+		for _, child := range box.Objects {
+			if found := findImage(child); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
 }
 
 func findLabel(obj fyne.CanvasObject, text string) *widget.Label {
