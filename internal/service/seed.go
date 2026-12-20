@@ -4,7 +4,7 @@ package service
 
 import (
 	"database/sql"
-	"fmt"
+	"encoding/json"
 	"sort"
 	"strconv"
 
@@ -16,9 +16,12 @@ import (
 
 // seedMarker is stored in the setting table so a second load is a no-op.
 const seedMarker = "samples.loaded"
+const seedIDsKey = "samples.ids"
 
 // seedNotEmpty is the keyed rejection when a database already holds data.
 const seedNotEmpty = "service.seed.not.empty"
+const seedInUse = "service.seed.in.use"
+const seedConflict = "service.seed.conflict"
 
 // DemoData is the real rows written by SeedDemo, with their database IDs.
 type DemoData struct {
@@ -27,10 +30,13 @@ type DemoData struct {
 	Contacts []store.Contact
 }
 
-// SeedDemo loads the synthetic samples into a database through the store. A
-// fresh database receives one loft, its contact and the sample family; a
-// database that already carries the marker only reads the rows back. A database
-// with unrelated records is rejected before any write.
+type sampleIDs struct {
+	LoftID     string   `json:"loft_id"`
+	ContactIDs []string `json:"contact_ids"`
+	PigeonIDs  []string `json:"pigeon_ids"`
+}
+
+// SeedDemo loads the synthetic samples into a database through the store.
 func SeedDemo(dbPath string) (*DemoData, error) {
 	s, err := store.Open(dbPath)
 	if err != nil {
@@ -48,32 +54,96 @@ func seedDemoStore(s *store.Store) (*DemoData, error) {
 	if marked {
 		return readDemo(s)
 	}
-	empty, err := storeEmpty(s)
+
+	// Check if any sample rings collide with existing real pigeons
+	existingBirds, err := s.ListPigeons(store.PigeonFilter{})
 	if err != nil {
 		return nil, err
 	}
-	if !empty {
-		return nil, invalid(seedNotEmpty, s.Path())
+	existingRings := make(map[string]bool)
+	for _, b := range existingBirds {
+		existingRings[b.Ring] = true
 	}
+	birdsMeta := demoBirds()
+	for _, b := range birdsMeta {
+		if existingRings[b.ring] {
+			return nil, invalid(seedConflict, b.ring)
+		}
+	}
+
 	if err := writeDemo(s); err != nil {
 		return nil, err
 	}
 	return readDemo(s)
 }
 
-// RemoveSeed clears the sample marker and deletes demo lofts/pigeons when requested.
+// RemoveSeed removes only the seeded sample rows and loft/contact if no real records depend on them.
 func RemoveSeed(dbPath string) error {
 	s, err := store.Open(dbPath)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	_, _ = s.DB().Exec(`DELETE FROM setting WHERE key = ?`, seedMarker)
-	_ = s.DeleteAllPigeons()
-	lofts, _ := s.ListLofts()
-	for _, loft := range lofts {
-		_ = s.DeleteLoft(loft.ID)
+
+	marked, err := seedMarked(s)
+	if err != nil || !marked {
+		return err
 	}
+
+	var rawIDs string
+	err = s.DB().QueryRow(`SELECT value FROM setting WHERE key = ?`, seedIDsKey).Scan(&rawIDs)
+	if err != nil {
+		// If no recorded IDs, fall back to clearing marker
+		_, _ = s.DB().Exec(`DELETE FROM setting WHERE key = ?`, seedMarker)
+		_, _ = s.DB().Exec(`DELETE FROM setting WHERE key = ?`, seedIDsKey)
+		return nil
+	}
+
+	var ids sampleIDs
+	if err := json.Unmarshal([]byte(rawIDs), &ids); err != nil {
+		return err
+	}
+
+	// Check if any non-sample pigeon references any sample pigeon as sire or dam
+	allBirds, err := s.ListPigeons(store.PigeonFilter{})
+	if err != nil {
+		return err
+	}
+	samplePigeonSet := make(map[string]bool)
+	for _, pid := range ids.PigeonIDs {
+		samplePigeonSet[pid] = true
+	}
+
+	for _, b := range allBirds {
+		if !samplePigeonSet[b.ID] {
+			if (b.SireID != "" && samplePigeonSet[b.SireID]) || (b.DamID != "" && samplePigeonSet[b.DamID]) {
+				return invalid(seedInUse, b.Ring)
+			}
+		}
+	}
+
+	// Delete sample pigeons in reverse order (leaf to root based on IDs recorded in order)
+	for i := len(ids.PigeonIDs) - 1; i >= 0; i-- {
+		pid := ids.PigeonIDs[i]
+		if err := s.DeletePigeon(pid); err != nil {
+			// If a sample pigeon cannot be deleted because a real record references it
+			return invalid(seedInUse, pid)
+		}
+	}
+
+	// Delete sample contacts
+	for _, cid := range ids.ContactIDs {
+		_ = s.DeleteContact(cid)
+	}
+
+	// Delete sample loft if empty
+	if ids.LoftID != "" {
+		_ = s.DeleteLoft(ids.LoftID)
+	}
+
+	_, _ = s.DB().Exec(`DELETE FROM setting WHERE key = ?`, seedMarker)
+	_, _ = s.DB().Exec(`DELETE FROM setting WHERE key = ?`, seedIDsKey)
+	_, _ = s.DB().Exec(`INSERT OR REPLACE INTO setting (key, value) VALUES (?, '0')`, seedMarker)
 	return nil
 }
 
@@ -121,9 +191,6 @@ type demoBird struct {
 	birth  string
 }
 
-// demoBirds treats the family tree as authoritative for overlapping rings and
-// keeps the remaining list rows as extra birds. Sorting by depth guarantees
-// that both parents exist before a bird is written.
 func demoBirds() []demoBird {
 	status := make(map[string]string)
 	for _, row := range demo.Pigeons() {
@@ -185,30 +252,6 @@ func demoBirds() []demoBird {
 			break
 		}
 	}
-	if len(birds) < 60 {
-		for i := 0; len(birds) < 60; i++ {
-			ring := fmt.Sprintf("POR 24 %07d", 2000000+i)
-			if added[ring] {
-				continue
-			}
-			added[ring] = true
-			name := fmt.Sprintf("Demo%02d", len(birds)+1)
-			sex := "M"
-			if len(birds)%2 == 1 {
-				sex = "F"
-			}
-			st := "ativo"
-			if len(birds)%3 == 0 {
-				st = "reprodutor"
-			} else if len(birds)%3 == 1 {
-				st = "voador"
-			}
-			birds = append(birds, demoBird{
-				depth: 4, ring: ring, name: name, sex: sex,
-				status: st, birth: "2024-01-01",
-			})
-		}
-	}
 	sort.SliceStable(birds, func(i, j int) bool { return birds[i].depth > birds[j].depth })
 	return birds
 }
@@ -229,14 +272,16 @@ func writeDemo(s *store.Store) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.AddContact(store.ContactInput{
+	contact, err := s.AddContact(store.ContactInput{
 		Name: details[0], Entity: store.AttachmentLoft, EntityID: loft.ID,
 		Address: details[1], Phone: details[2], Email: details[3],
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 
 	ids := make(map[string]string)
+	pigeonIDs := []string{}
 	for _, bird := range demoBirds() {
 		created, err := s.CreatePigeon(store.PigeonInput{
 			LoftID: loft.ID, Ring: bird.ring, Name: bird.name, Sex: bird.sex,
@@ -247,6 +292,7 @@ func writeDemo(s *store.Store) error {
 			return err
 		}
 		ids[bird.ring] = created.ID
+		pigeonIDs = append(pigeonIDs, created.ID)
 		if bird.status != "ativo" {
 			created.Status = bird.status
 			if err := s.UpdatePigeon(*created); err != nil {
@@ -255,8 +301,17 @@ func writeDemo(s *store.Store) error {
 		}
 	}
 
-	_, err = s.DB().Exec(`INSERT INTO setting (key, value) VALUES (?, '1')`, seedMarker)
-	return err
+	sampleInfo := sampleIDs{
+		LoftID:     loft.ID,
+		ContactIDs: []string{contact.ID},
+		PigeonIDs:  pigeonIDs,
+	}
+	rawIDs, _ := json.Marshal(sampleInfo)
+
+	_, _ = s.DB().Exec(`DELETE FROM setting WHERE key IN (?, ?)`, seedMarker, seedIDsKey)
+	_, _ = s.DB().Exec(`INSERT INTO setting (key, value) VALUES (?, '1')`, seedMarker)
+	_, _ = s.DB().Exec(`INSERT INTO setting (key, value) VALUES (?, ?)`, seedIDsKey, string(rawIDs))
+	return nil
 }
 
 func readDemo(s *store.Store) (*DemoData, error) {

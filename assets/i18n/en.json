@@ -11,6 +11,8 @@
   "nav.family.tree": "Family tree",
   "nav.settings": "Settings",
   "service.seed.not.empty": "The database already contains records.",
+  "service.seed.in.use": "Cannot remove sample mode: real records depend on sample pigeons.",
+  "service.seed.conflict": "Cannot enable sample mode: ring collision with existing real records.",
   "dashboard.title": "Dashboard",
   "dashboard.photos": "Photos",
   "dashboard.photos.previous": "Previous photo",

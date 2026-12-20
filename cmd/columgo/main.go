@@ -685,6 +685,8 @@ func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, on
 		}
 	}
 
+	demoMsg := widget.NewLabel("")
+	demoMsg.Wrapping = fyne.TextWrapWord
 	demoCheck := widget.NewCheck(cat.T("settings.demo.on"), nil)
 	sOpen, _ := store.Open(dbPath)
 	var isDemo bool
@@ -697,10 +699,26 @@ func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, on
 	}
 	demoCheck.SetChecked(isDemo)
 	demoCheck.OnChanged = func(on bool) {
+		demoMsg.SetText("")
+		var err error
 		if on {
-			_, _ = service.SeedDemo(dbPath)
+			_, err = service.SeedDemo(dbPath)
 		} else {
-			_ = service.RemoveSeed(dbPath)
+			err = service.RemoveSeed(dbPath)
+		}
+		if err != nil {
+			demoMsg.SetText(service.ErrorText(cat, err))
+		}
+		// Refresh checked state from actual DB
+		sOpen, _ = store.Open(dbPath)
+		if sOpen != nil {
+			var val string
+			if sOpen.DB().QueryRow(`SELECT value FROM setting WHERE key = 'samples.loaded'`).Scan(&val) == nil {
+				demoCheck.SetChecked(val == "1")
+			} else {
+				demoCheck.SetChecked(false)
+			}
+			sOpen.Close()
 		}
 		if rebuild != nil {
 			rebuild()
@@ -732,7 +750,7 @@ func settingsTab(w fyne.Window, a fyne.App, cat *i18n.Catalog, dbPath string, on
 	about := widget.NewLabel(fmt.Sprintf("%s — %s", cat.T("app.name"), cat.T("app.tagline")))
 	about.Wrapping = fyne.TextWrapWord
 
-	return container.NewPadded(container.NewVBox(title, form, widget.NewSeparator(), about))
+	return container.NewPadded(container.NewVBox(title, form, demoMsg, widget.NewSeparator(), about))
 }
 
 // themeSelect persists the choice in the same preferences as the language,

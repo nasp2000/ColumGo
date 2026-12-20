@@ -11,6 +11,8 @@
   "nav.family.tree": "Árvore",
   "nav.settings": "Definições",
   "service.seed.not.empty": "A base de dados já contém registos.",
+  "service.seed.in.use": "Não é possível desativar as amostras: existem registos reais dependentes de pombos de amostra.",
+  "service.seed.conflict": "Não é possível ativar as amostras: conflito de anilhas com pombos reais existentes.",
   "dashboard.title": "Painel",
   "dashboard.photos": "Fotografias",
   "dashboard.photos.previous": "Fotografia anterior",

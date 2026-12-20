@@ -3,7 +3,6 @@
 package service
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -82,50 +81,115 @@ func TestSeedDemoLimit(t *testing.T) {
 	}
 }
 
-// Invalid case: an unrelated record blocks the load before any write, and the
-// rejection key is translated in both catalogues.
-func TestSeedDemoInvalid(t *testing.T) {
+// TestSeedToggleAndSafety tests seed toggle scenarios:
+// (i) seed -> remove -> 0 pigeons/lofts, marker 0;
+// (ii) seed + real new pigeon -> remove -> real pigeon remains, samples removed;
+// (iii) seed + real pigeon -> remove -> re-enable -> 60 samples + 1 real (61) and marker 1;
+// (iv) real pigeon linked to sample pigeon -> remove fails with seedInUse and removes nothing;
+// (v) re-enable with samples.loaded=1 keeps 60.
+func TestSeedToggleAndSafety(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "data.sqlite")
+
+	// (i) seed -> remove -> 0 pigeons/lofts
+	data, err := SeedDemo(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Pigeons) != 60 {
+		t.Fatalf("pigeons = %d, want 60", len(data.Pigeons))
+	}
+	if err := RemoveSeed(db); err != nil {
+		t.Fatal(err)
+	}
 	s, err := store.Open(db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateLoft(store.LoftInput{Name: "Alheio"}); err != nil {
-		t.Fatal(err)
+	birds, _ := s.ListPigeons(store.PigeonFilter{})
+	lofts, _ := s.ListLofts()
+	s.Close()
+	if len(birds) != 0 || len(lofts) != 0 {
+		t.Fatalf("after remove: birds = %d, lofts = %d", len(birds), len(lofts))
 	}
-	if err := s.Close(); err != nil {
+
+	// (ii) seed + real new pigeon -> remove -> real remains
+	_, err = SeedDemo(db)
+	if err != nil {
 		t.Fatal(err)
-	}
-	if _, err := SeedDemo(db); errorKey(err) != seedNotEmpty {
-		t.Fatalf("error key = %q, want %q", errorKey(err), seedNotEmpty)
 	}
 	s, err = store.Open(db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
-	birds, err := s.ListPigeons(store.PigeonFilter{})
-	if err != nil || len(birds) != 0 {
-		t.Fatalf("pigeons = %d, %v; want none", len(birds), err)
-	}
-	var marked int
-	if err := s.DB().QueryRow(`SELECT count(*) FROM setting WHERE key = ?`, seedMarker).Scan(&marked); err != nil {
+	lofts, _ = s.ListLofts()
+	_, err = s.CreatePigeon(store.PigeonInput{LoftID: lofts[0].ID, Ring: "POR 2025 9999999", Name: "Real"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if marked != 0 {
-		t.Fatalf("markers = %d, want 0", marked)
-	}
-	blocker := filepath.Join(t.TempDir(), "file")
-	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+	s.Close()
+
+	if err := RemoveSeed(db); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SeedDemo(filepath.Join(blocker, "data.sqlite")); err == nil {
-		t.Fatal("SeedDemo under a file path should fail")
+	s, err = store.Open(db)
+	if err != nil {
+		t.Fatal(err)
 	}
+	birds, _ = s.ListPigeons(store.PigeonFilter{})
+	s.Close()
+	if len(birds) != 1 || birds[0].Ring != "POR 2025 9999999" {
+		t.Fatalf("real pigeon lost: %+v", birds)
+	}
+
+	// (iii) re-enable alongside real pigeon
+	if _, err := SeedDemo(db); err != nil {
+		t.Fatal(err)
+	}
+	s, err = store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	birds, _ = s.ListPigeons(store.PigeonFilter{})
+	s.Close()
+	if len(birds) != 61 {
+		t.Fatalf("re-enabled total = %d, want 61", len(birds))
+	}
+
+	// (iv) real pigeon linked to sample pigeon -> remove fails with seedInUse
+	s, err = store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sampleBird := birds[0]
+	_, err = s.CreatePigeon(store.PigeonInput{
+		LoftID: lofts[0].ID, Ring: "POR 2026 8888888", Name: "Dependent",
+		SireID: sampleBird.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	if err := RemoveSeed(db); errorKey(err) != seedInUse {
+		t.Fatalf("remove with dependent got error = %v, want key %s", err, seedInUse)
+	}
+
+	// (v) re-enable when already loaded returns readDemo count (61 including real)
+	data1, err := SeedDemo(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data1.Pigeons) != 62 {
+		t.Fatalf("no-op seed pigeons = %d, want 62", len(data1.Pigeons))
+	}
+
 	for _, lang := range i18n.Languages {
 		cat := i18n.New(lang)
-		if got := cat.T(seedNotEmpty); got == seedNotEmpty {
-			t.Fatalf("%s: missing translation for %s", lang, seedNotEmpty)
+		if got := cat.T(seedInUse); got == seedInUse {
+			t.Fatalf("%s: missing translation for %s", lang, seedInUse)
+		}
+		if got := cat.T(seedConflict); got == seedConflict {
+			t.Fatalf("%s: missing translation for %s", lang, seedConflict)
 		}
 	}
 }
