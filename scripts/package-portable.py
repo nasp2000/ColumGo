@@ -36,23 +36,23 @@ PLATFORMS = {
     "windows": {
         "manifest": ("ColumGo.exe", "columgo-cli.exe", README),
         "executables": ("ColumGo.exe", "columgo-cli.exe"),
-        "archive": "ColumGo-windows-amd64",
+        "archive": "ColumGo-windows",
     },
     "linux-arm64": {
         "manifest": ("columgo", "columgo-cli", README),
         "executables": ("columgo", "columgo-cli"),
         "archive": "ColumGo-linux-arm64",
     },
-    "linux-amd64": {
+    "linux-x64": {
         "manifest": ("columgo", "columgo-cli", README),
         "executables": ("columgo", "columgo-cli"),
-        "archive": "ColumGo-linux-amd64",
+        "archive": "ColumGo-linux-x64",
     },
 }
 
 ELF_MACHINES = {
     "linux-arm64": (AARCH64, "arm64"),
-    "linux-amd64": (X86_64, "x86-64"),
+    "linux-x64": (X86_64, "x86-64"),
 }
 
 
@@ -193,10 +193,10 @@ def archive_problems(archive: zipfile.ZipFile, platform: str) -> list[str]:
 
 def make(args: argparse.Namespace) -> None:
     spec = spec_for(args.platform)
-    sha = args.sha.strip().lower()
-    if not re.fullmatch(r"[0-9a-f]{8,}", sha):
-        raise RuntimeError(f"invalid commit sha: {args.sha!r}")
-    expected = f"{spec['archive']}-{sha[:8]}.zip"
+    version = args.version.strip().lower()
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise RuntimeError(f"invalid release version: {args.version!r}")
+    expected = f"{spec['archive']}-{version}.zip"
     out = pathlib.Path(args.out)
     if out.name != expected:
         raise RuntimeError(f"archive name {out.name!r}, want {expected!r}")
@@ -364,11 +364,11 @@ def self_test() -> None:
                 )
                 path.write_bytes(image if name != README else readme_text.encode("utf-8"))
 
-            out = root / platform / "dist" / f"{spec['archive']}-1234abcd.zip"
+            out = root / platform / "dist" / f"{spec['archive']}-v1.0.0.zip"
             make(
                 argparse.Namespace(
                     platform=platform,
-                    sha="1234abcdef012345",
+                    version="v1.0.0",
                     out=str(out),
                     exe=str(sources[gui]),
                     cli=str(sources[cli]),
@@ -451,7 +451,7 @@ def parser() -> argparse.ArgumentParser:
     pack.add_argument("--exe", required=True)
     pack.add_argument("--cli", required=True)
     pack.add_argument("--readme", required=True)
-    pack.add_argument("--sha", required=True)
+    pack.add_argument("--version", required=True)
     pack.add_argument("--out", required=True)
 
     verify = commands.add_parser("check", help="verify manifest, readme and image")

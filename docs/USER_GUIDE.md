@@ -38,7 +38,7 @@ folder, backup, restore and A4 printing. Nothing is written outside
 ## Install on Raspberry Pi (arm64)
 
 Use a 64-bit Raspberry Pi OS on a Pi 4 or Pi 5. Download
-`ColumGo-linux-arm64-<sha8>.zip`, extract it into a folder of your choice and
+`ColumGo-linux-arm64-<version>.zip`, extract it into a folder of your choice and
 run `./columgo` from that folder; `columgo-cli` sits beside it.
 
 No installer, package manager or root access is needed. The first run creates
@@ -47,7 +47,7 @@ a clean home, starting the CLI and confirming `ColumGoData/exports`.
 
 ## Install on Linux (x86-64)
 
-Download `ColumGo-linux-amd64-<sha8>.zip`, extract it into a folder of your
+Download `ColumGo-linux-x64-<version>.zip`, extract it into a folder of your
 choice and run `./columgo` from that folder; `columgo-cli` sits beside it. The
 first run creates `ColumGoData/` beside the binaries.
 

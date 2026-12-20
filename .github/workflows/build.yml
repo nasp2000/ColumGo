@@ -50,7 +50,7 @@ jobs:
           python3 scripts/package-portable.py --self-test
           python3 scripts/package-portable.py --platform windows check-readme --file PORTABLE.md
           python3 scripts/package-portable.py --platform linux-arm64 check-readme --file PORTABLE.md
-          python3 scripts/package-portable.py --platform linux-amd64 check-readme --file PORTABLE.md
+          python3 scripts/package-portable.py --platform linux-x64 check-readme --file PORTABLE.md
       - name: Vulnerability scan
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
@@ -140,6 +140,12 @@ jobs:
       CC: x86_64-w64-mingw32-gcc
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Release version
+        id: release
+        run: |
+          version="$(sed -n 's/.*Version = "\([^"]*\)".*/\1/p' cmd/columgo-cli/main.go | head -1)"
+          test -n "$version"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
@@ -165,19 +171,19 @@ jobs:
             --exe dist/ColumGo.exe \
             --cli dist/columgo-cli.exe \
             --readme PORTABLE.md \
-            --sha "$GITHUB_SHA" \
-            --out "dist/ColumGo-windows-amd64-${GITHUB_SHA::8}.zip"
+            --version "${{ steps.release.outputs.tag }}" \
+            --out "dist/ColumGo-windows-amd64-${{ steps.release.outputs.tag }}.zip"
           python3 scripts/package-portable.py --platform windows check \
-            --zip "dist/ColumGo-windows-amd64-${GITHUB_SHA::8}.zip" \
+            --zip "dist/ColumGo-windows-amd64-${{ steps.release.outputs.tag }}.zip" \
             --exe dist/ColumGo.exe
-          unzip -l "dist/ColumGo-windows-amd64-${GITHUB_SHA::8}.zip"
+          unzip -l "dist/ColumGo-windows-amd64-${{ steps.release.outputs.tag }}.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ColumGo-windows-amd64
           path: dist/ColumGo-windows-amd64-*.zip
           if-no-files-found: error
 
-  linux-amd64:
+  linux-x64:
     name: Linux x86-64 portable
     needs: test
     runs-on: ubuntu-24.04
@@ -187,6 +193,12 @@ jobs:
       GOARCH: amd64
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Release version
+        id: release
+        run: |
+          version="$(sed -n 's/.*Version = "\([^"]*\)".*/\1/p' cmd/columgo-cli/main.go | head -1)"
+          test -n "$version"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
@@ -215,29 +227,29 @@ jobs:
         run: python3 scripts/measure-footprint.py verify --binary dist/columgo-cli --runs 7
       - name: Package and check portable zip
         run: |
-          python3 scripts/package-portable.py --platform linux-amd64 make \
+          python3 scripts/package-portable.py --platform linux-x64 make \
             --exe dist/columgo \
             --cli dist/columgo-cli \
             --readme PORTABLE.md \
-            --sha "$GITHUB_SHA" \
-            --out "dist/ColumGo-linux-amd64-${GITHUB_SHA::8}.zip"
-          python3 scripts/package-portable.py --platform linux-amd64 check \
-            --zip "dist/ColumGo-linux-amd64-${GITHUB_SHA::8}.zip" \
+            --version "${{ steps.release.outputs.tag }}" \
+            --out "dist/ColumGo-linux-x64-${{ steps.release.outputs.tag }}.zip"
+          python3 scripts/package-portable.py --platform linux-x64 check \
+            --zip "dist/ColumGo-linux-x64-${{ steps.release.outputs.tag }}.zip" \
             --exe dist/columgo
-          unzip -l "dist/ColumGo-linux-amd64-${GITHUB_SHA::8}.zip"
+          unzip -l "dist/ColumGo-linux-x64-${{ steps.release.outputs.tag }}.zip"
       - name: Portable smoke on a clean home
         run: |
           extracted="$(mktemp -d)"
-          python3 scripts/package-portable.py --platform linux-amd64 extract \
-            --zip "dist/ColumGo-linux-amd64-${GITHUB_SHA::8}.zip" \
+          python3 scripts/package-portable.py --platform linux-x64 extract \
+            --zip "dist/ColumGo-linux-x64-${{ steps.release.outputs.tag }}.zip" \
             --dir "$extracted"
-          python3 scripts/package-portable.py --platform linux-amd64 smoke --dir "$extracted"
+          python3 scripts/package-portable.py --platform linux-x64 smoke --dir "$extracted"
           test -d "$extracted/ColumGoData"
           test -s "$extracted/ColumGoData/exports/pedigree-demo.pdf"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ColumGo-linux-amd64-zip
-          path: dist/ColumGo-linux-amd64-*.zip
+          name: ColumGo-linux-x64-zip
+          path: dist/ColumGo-linux-x64-*.zip
           if-no-files-found: error
 
   linux-arm64:
@@ -250,6 +262,12 @@ jobs:
       GOARCH: arm64
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Release version
+        id: release
+        run: |
+          version="$(sed -n 's/.*Version = "\([^"]*\)".*/\1/p' cmd/columgo-cli/main.go | head -1)"
+          test -n "$version"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: go.mod
@@ -281,17 +299,17 @@ jobs:
             --exe dist/columgo \
             --cli dist/columgo-cli \
             --readme PORTABLE.md \
-            --sha "$GITHUB_SHA" \
-            --out "dist/ColumGo-linux-arm64-${GITHUB_SHA::8}.zip"
+            --version "${{ steps.release.outputs.tag }}" \
+            --out "dist/ColumGo-linux-arm64-${{ steps.release.outputs.tag }}.zip"
           python3 scripts/package-portable.py --platform linux-arm64 check \
-            --zip "dist/ColumGo-linux-arm64-${GITHUB_SHA::8}.zip" \
+            --zip "dist/ColumGo-linux-arm64-${{ steps.release.outputs.tag }}.zip" \
             --exe dist/columgo
-          unzip -l "dist/ColumGo-linux-arm64-${GITHUB_SHA::8}.zip"
+          unzip -l "dist/ColumGo-linux-arm64-${{ steps.release.outputs.tag }}.zip"
       - name: Portable smoke on a clean home
         run: |
           extracted="$(mktemp -d)"
           python3 scripts/package-portable.py --platform linux-arm64 extract \
-            --zip "dist/ColumGo-linux-arm64-${GITHUB_SHA::8}.zip" \
+            --zip "dist/ColumGo-linux-arm64-${{ steps.release.outputs.tag }}.zip" \
             --dir "$extracted"
           python3 scripts/package-portable.py --platform linux-arm64 smoke --dir "$extracted"
           test -d "$extracted/ColumGoData"

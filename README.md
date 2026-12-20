@@ -109,7 +109,7 @@ installer, administrator rights or registry entries are used.
 
 ### Windows 10/11 (amd64)
 
-Download `ColumGo-windows-amd64-<sha8>.zip`, extract it into a folder of your
+Download `ColumGo-windows-<version>.zip`, extract it into a folder of your
 choice, and double-click `ColumGo.exe`. The archive contains:
 
 - `ColumGo.exe` — the graphical application (single executable, embedded
@@ -122,14 +122,14 @@ writable (avoid `C:\Program Files`).
 
 ### Raspberry Pi 4/5 (arm64)
 
-Use a 64-bit Raspberry Pi OS. Download `ColumGo-linux-arm64-<sha8>.zip`,
+Use a 64-bit Raspberry Pi OS. Download `ColumGo-linux-arm64-<version>.zip`,
 extract it and run `./columgo` from that folder; `columgo-cli` sits beside it.
 Neither file needs root. The first run creates `ColumGoData/` beside the
 binaries. Raspberry Pi 4 and Raspberry Pi 5 share the same arm64 build.
 
 ### Linux (x86-64)
 
-Download `ColumGo-linux-amd64-<sha8>.zip`, extract it and run `./columgo`
+Download `ColumGo-linux-x64-<version>.zip`, extract it and run `./columgo`
 from that folder; `columgo-cli` sits beside it. The first run creates
 `ColumGoData/` beside the binaries.
 
