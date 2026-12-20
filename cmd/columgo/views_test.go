@@ -46,6 +46,7 @@ func TestPigeonsViewReadsStore(t *testing.T) {
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
 	view := pigeonsTab(w, cat, seededDB(t), PigeonActions{})
+	waitDone(t, view.boot)
 	waitDone(t, view.reload("Alcance"))
 	if rows, cols := view.Table.Length(); rows != 2 || cols != 6 {
 		t.Fatalf("table = %dx%d, want 2x6", rows, cols)
@@ -68,6 +69,7 @@ func TestPigeonsViewReadsStore(t *testing.T) {
 // when an older query finishes later.
 func TestPigeonsViewKeepsNewestQuery(t *testing.T) {
 	view := pigeonsTab(test.NewWindow(nil), i18n.New("pt-PT"), seededDB(t), PigeonActions{})
+	waitDone(t, view.boot)
 	first := view.reload("")
 	second := view.reload("sem-tal-pombo")
 	waitDone(t, first)
@@ -108,6 +110,7 @@ func TestPigeonsContextMenu(t *testing.T) {
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{
 		ShowTree: func(ring string) { treeRing = ring },
 	})
+	waitDone(t, view.boot)
 	waitDone(t, view.reload("Alcance"))
 	if len(view.rows) != 1 {
 		t.Fatalf("rows = %d, want 1", len(view.rows))
@@ -162,6 +165,7 @@ func TestPigeonsViewEditSurvivesSearch(t *testing.T) {
 		}
 	}
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.boot)
 	waitDone(t, view.reload(""))
 	row := -1
 	for i := range view.rows {
@@ -209,6 +213,7 @@ func TestPigeonsViewAssignsParents(t *testing.T) {
 	}
 
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.boot)
 	waitDone(t, view.reload(""))
 	if view.Sire.PlaceHolder != cat.T("pigeons.parent.hint") {
 		t.Fatalf("sire placeholder = %q", view.Sire.PlaceHolder)
@@ -280,6 +285,7 @@ func TestPigeonsViewTypesUnlinkedParentNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.boot)
 	waitDone(t, view.reload(""))
 	view.editRow(0)
 	view.Sire.SetText("  Campeão do Norte  ")

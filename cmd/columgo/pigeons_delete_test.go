@@ -34,6 +34,7 @@ func TestPigeonsViewDeleteConfirm(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.boot)
 	waitDone(t, view.reload(""))
 	row := -1
 	for i := range view.rows {
@@ -88,6 +89,7 @@ func TestPigeonsViewDeleteBlocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.boot)
 	waitDone(t, view.reload(""))
 	row := -1
 	for i := range view.rows {
@@ -130,6 +132,7 @@ func TestPigeonsViewClearList(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.boot)
 	waitDone(t, view.reload(""))
 	asked := 0
 	deleteAsked := 0
@@ -198,6 +201,7 @@ func TestPigeonsViewClearBackupFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.boot)
 	waitDone(t, view.reload(""))
 	view.confirmClearBackup = func(int) bool { return true }
 	deleteAsked := 0
@@ -220,6 +224,7 @@ func TestPigeonsViewClearLimits(t *testing.T) {
 	cat := i18n.New("pt-PT")
 
 	empty := pigeonsTab(test.NewWindow(nil), cat, filepath.Join(t.TempDir(), "empty.sqlite"), PigeonActions{})
+	waitDone(t, empty.boot)
 	waitDone(t, empty.reload(""))
 	empty.confirmClearBackup = func(int) bool { t.Fatal("empty clear asked for backup"); return false }
 	waitDone(t, empty.clearAll())
@@ -248,6 +253,7 @@ func TestPigeonsViewClearLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := pigeonsTab(test.NewWindow(nil), cat, db, PigeonActions{})
+	waitDone(t, view.boot)
 	waitDone(t, view.reload(""))
 	view.confirmClearBackup = func(int) bool { return true }
 	view.confirmClearDelete = func(int, string) bool { return true }
