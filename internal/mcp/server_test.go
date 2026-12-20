@@ -19,6 +19,8 @@ var expectedTools = []string{
 	ToolFamilyTree, ToolPhotoImport, ToolDocumentsList,
 	ToolDocumentPedigree, ToolDocumentFlyer, ToolPedigreeImage,
 	ToolCOICalculator, ToolColorCalculator, ToolSaleLineGet, ToolSaleLineSet,
+	ToolHealthList, ToolHealthAdd, ToolHealthDelete, ToolHealthCertificate, ToolNestCard,
+	ToolProfileGet, ToolProfileSet, ToolLogoImport,
 	ToolPigeonsAdd, ToolPigeonsUpdate, ToolPigeonsParents,
 	ToolPigeonsImport, ToolPigeonsExport,
 	ToolLoftsAdd, ToolLoftsUpdate, ToolLoftsDelete,

@@ -20,23 +20,31 @@ import (
 // Tool names are protocol identifiers, stable for clients and independent of
 // the interface language.
 const (
-	ToolOverview         = "overview"
-	ToolLofts            = "lofts_list"
-	ToolPigeons          = "pigeons_list"
-	ToolContactsList     = "contacts_list"
-	ToolContactsAdd      = "contacts_add"
-	ToolContactsUpdate   = "contacts_update"
-	ToolContactsDelete   = "contacts_delete"
-	ToolFamilyTree       = "family_tree"
-	ToolPhotoImport      = "photo_import"
-	ToolDocumentsList    = "documents_list"
-	ToolDocumentPedigree = "document_pedigree"
-	ToolDocumentFlyer    = "document_flyer"
-	ToolPedigreeImage    = "pedigree_image"
-	ToolCOICalculator    = "coi_calculator"
-	ToolColorCalculator  = "colour_calculator"
-	ToolSaleLineGet      = "sale_line_get"
-	ToolSaleLineSet      = "sale_line_set"
+	ToolOverview          = "overview"
+	ToolLofts             = "lofts_list"
+	ToolPigeons           = "pigeons_list"
+	ToolContactsList      = "contacts_list"
+	ToolContactsAdd       = "contacts_add"
+	ToolContactsUpdate    = "contacts_update"
+	ToolContactsDelete    = "contacts_delete"
+	ToolFamilyTree        = "family_tree"
+	ToolPhotoImport       = "photo_import"
+	ToolDocumentsList     = "documents_list"
+	ToolDocumentPedigree  = "document_pedigree"
+	ToolDocumentFlyer     = "document_flyer"
+	ToolPedigreeImage     = "pedigree_image"
+	ToolCOICalculator     = "coi_calculator"
+	ToolColorCalculator   = "colour_calculator"
+	ToolSaleLineGet       = "sale_line_get"
+	ToolSaleLineSet       = "sale_line_set"
+	ToolHealthList        = "health_list"
+	ToolHealthAdd         = "health_add"
+	ToolHealthDelete      = "health_delete"
+	ToolHealthCertificate = "health_certificate"
+	ToolNestCard          = "nest_card"
+	ToolProfileGet        = "loft_profile_get"
+	ToolProfileSet        = "loft_profile_set"
+	ToolLogoImport        = "loft_logo_import"
 
 	ToolPigeonsAdd        = "pigeons_add"
 	ToolPigeonsUpdate     = "pigeons_update"
@@ -174,6 +182,17 @@ func (s *Server) registerTools() {
 			objectSchema(map[string]string{"line": "string"}, "line"),
 			s.toolSaleLineSet,
 		},
+		{ToolHealthList, s.cat.T("mcp.tool.health.list"), objectSchema(map[string]string{"ring": "string"}), s.toolHealthList},
+		{ToolHealthAdd, s.cat.T("mcp.tool.health.add"), objectSchema(map[string]string{
+			"ring": "string", "kind": "string", "date": "string", "product": "string", "procedure": "string",
+			"dose": "string", "unit": "string", "vet": "string", "booster_date": "string", "notes": "string",
+		}, "ring", "kind", "date"), s.toolHealthAdd},
+		{ToolHealthDelete, s.cat.T("mcp.tool.health.delete"), objectSchema(map[string]string{"id": "string"}, "id"), s.toolHealthDelete},
+		{ToolHealthCertificate, s.cat.T("mcp.tool.health.certificate"), objectSchema(nil), s.toolHealthCertificate},
+		{ToolNestCard, s.cat.T("mcp.tool.nest.card"), objectSchema(map[string]string{"pair_id": "string"}, "pair_id"), s.toolNestCard},
+		{ToolProfileGet, s.cat.T("mcp.tool.profile.get"), objectSchema(nil), s.toolProfileGet},
+		{ToolProfileSet, s.cat.T("mcp.tool.profile.set"), objectSchema(map[string]string{"name": "string", "contacts": "string"}), s.toolProfileSet},
+		{ToolLogoImport, s.cat.T("mcp.tool.logo.import"), objectSchema(map[string]string{"name": "string", "data_base64": "string"}, "data_base64"), s.toolLogoImport},
 		{
 			ToolPigeonsAdd, s.cat.T("mcp.tool.pigeons.add"),
 			objectSchema(pigeonProps(), "ring"), s.toolPigeonsAdd,
@@ -852,4 +871,90 @@ func (s *Server) toolSaleLineSet(_ context.Context, raw json.RawMessage) (any, e
 		return nil, err
 	}
 	return map[string]any{"line": saved}, nil
+}
+
+func (s *Server) cardLabels() service.DocumentCardLabels {
+	c := s.cat.T
+	return service.DocumentCardLabels{
+		Pigeon: c("cards.pigeon"), Date: c("cards.date"), Kind: c("cards.kind"), Product: c("cards.product"),
+		Dose: c("cards.dose"), Vet: c("cards.vet"), Booster: c("cards.booster"), Footer: c("cards.footer"),
+		Nest: c("cards.nest"), Pair: c("cards.pair"), Start: c("cards.start"), Status: c("cards.status"),
+		Clutches: c("cards.clutches"), Eggs: c("cards.eggs"), Hatched: c("cards.hatched"), Lay: c("cards.lay"), Hatch: c("cards.hatch"),
+	}
+}
+
+func (s *Server) toolHealthList(_ context.Context, raw json.RawMessage) (any, error) {
+	rows, err := service.HealthRecords(s.dbPath, argString(argsOf(raw), "ring"))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"records": rows}, nil
+}
+
+func (s *Server) toolHealthAdd(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	return service.AddHealthRecord(s.dbPath, argString(args, "ring"), store.HealthRecordInput{
+		Kind: argString(args, "kind"), Date: argString(args, "date"), Product: argString(args, "product"),
+		Procedure: argString(args, "procedure"), Dose: argString(args, "dose"), Unit: argString(args, "unit"),
+		Vet: argString(args, "vet"), BoosterDate: argString(args, "booster_date"), Notes: argString(args, "notes"),
+	})
+}
+
+func (s *Server) toolHealthDelete(_ context.Context, raw json.RawMessage) (any, error) {
+	if err := service.DeleteHealthRecord(s.dbPath, argString(argsOf(raw), "id")); err != nil {
+		return nil, err
+	}
+	return map[string]any{"deleted": true}, nil
+}
+
+func (s *Server) toolHealthCertificate(_ context.Context, _ json.RawMessage) (any, error) {
+	data, err := service.HealthCertificatePDF(s.dbPath, s.cat.T("health.cert.title"), s.cardLabels())
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"bytes": len(data), "pdf_base64": base64.StdEncoding.EncodeToString(data)}, nil
+}
+
+func (s *Server) toolNestCard(_ context.Context, raw json.RawMessage) (any, error) {
+	data, err := service.NestCardPDF(s.dbPath, argString(argsOf(raw), "pair_id"), s.cat.T("nest.card.title"), s.cardLabels())
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"bytes": len(data), "pdf_base64": base64.StdEncoding.EncodeToString(data)}, nil
+}
+
+func (s *Server) toolProfileGet(context.Context, json.RawMessage) (any, error) {
+	p, err := service.LoadLoftProfile(s.dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"name": p.Name, "contacts": p.Contacts, "has_logo": p.Logo != nil}, nil
+}
+
+func (s *Server) toolProfileSet(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	if err := service.SaveLoftProfile(s.dbPath, argString(args, "name"), argString(args, "contacts")); err != nil {
+		return nil, err
+	}
+	p, err := service.LoadLoftProfile(s.dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"name": p.Name, "contacts": p.Contacts, "has_logo": p.Logo != nil}, nil
+}
+
+func (s *Server) toolLogoImport(_ context.Context, raw json.RawMessage) (any, error) {
+	args := argsOf(raw)
+	data, err := base64.StdEncoding.DecodeString(argString(args, "data_base64"))
+	if err != nil {
+		return nil, &store.Error{Key: store.KeyProfileLogoInvalid}
+	}
+	if err := service.ImportLoftLogo(s.dbPath, argString(args, "name"), data); err != nil {
+		return nil, err
+	}
+	p, err := service.LoadLoftProfile(s.dbPath)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"has_logo": p.Logo != nil}, nil
 }

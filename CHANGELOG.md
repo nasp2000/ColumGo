@@ -7,6 +7,12 @@ Keep a Changelog and the project uses semantic versioning.
 
 ### Added
 
+- Loft profile (name and contacts, optional PNG/JPEG logo) stored once and
+  printed in document headers, with bounded logo import.
+- Health and vaccine records per pigeon with A4 health certificate, plus
+  printable A4 nest cards for a breeding pair and its clutches.
+- MCP tools for health records/certificate, nest cards, loft profile and logo,
+  covered by JSON-RPC tests.
 - Pedigree documents now shade a repeated ancestor so linebreeding is visible
   on the printed tree.
 - MCP tools for the consanguinity calculator, pigeon colour calculator,

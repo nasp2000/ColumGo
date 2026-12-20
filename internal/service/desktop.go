@@ -101,6 +101,7 @@ func PedigreeDataWithLabels(dbPath, ringName, title string, generations int, lab
 	}
 	expected--
 	completeness := float64(treeNodes(tree)) / float64(expected)
+	profile := readProfile(s, dbPath)
 	footer := LoftFooterLines(s, bird, labels.Owner, labels.Loft)
 	if line := saleLine(s); line != "" {
 		footer = append(footer, line)
@@ -108,7 +109,7 @@ func PedigreeDataWithLabels(dbPath, ringName, title string, generations int, lab
 	return &doc.PedigreeInput{
 		Title: title, Loft: loftName, Contacts: contacts, Tree: tree,
 		Generated: time.Now().UTC(), COI: coi, Completeness: completeness,
-		FooterInfo: footer,
+		FooterInfo: footer, BrandName: profile.Name, BrandContacts: profile.Contacts, Logo: profile.Logo,
 	}, nil
 }
 

@@ -113,6 +113,12 @@ const (
 	KeyCalculatorPattern        = "store.calculator.pattern"
 	KeyCalculatorHidden         = "store.calculator.hidden"
 	KeyCalculatorFemaleBase     = "store.calculator.female.base"
+	KeyHealthPigeonRequired     = "store.health.pigeon.required"
+	KeyHealthKindRequired       = "store.health.kind.required"
+	KeyHealthDateInvalid        = "store.health.date.invalid"
+	KeyHealthMissing            = "store.health.missing"
+	KeyProfileLogoInvalid       = "store.profile.logo.invalid"
+	KeyProfileLogoTooLarge      = "store.profile.logo.too.large"
 )
 
 // Error is a rejected write. Callers use errors.As to read the key and show a

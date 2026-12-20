@@ -30,15 +30,18 @@ type Tree struct {
 
 // PedigreeInput is everything the pedigree document needs.
 type PedigreeInput struct {
-	Title        string
-	Loft         string
-	Contacts     []string
-	Tree         *Tree
-	Style        Style
-	Generated    time.Time
-	COI          float64 // 0..1, zero when not computed
-	Completeness float64 // 0..1, zero when not computed
-	FooterInfo   []string
+	Title         string
+	Loft          string
+	Contacts      []string
+	Tree          *Tree
+	Style         Style
+	Generated     time.Time
+	COI           float64 // 0..1, zero when not computed
+	Completeness  float64 // 0..1, zero when not computed
+	FooterInfo    []string
+	BrandName     string
+	BrandContacts string
+	Logo          image.Image
 }
 
 // Style is the printable configuration loaded from a template.
@@ -276,13 +279,24 @@ func Pedigree(in PedigreeInput) *Document {
 	if title == "" {
 		title = "Pedigree"
 	}
+	headX, headW := sheet.X, sheet.W*0.62
+	if in.Logo != nil {
+		d.Add(Image{X: sheet.X, Y: sheet.Y + 2, W: 16, H: 16, Img: in.Logo})
+		headX += 20
+		headW -= 20
+	}
+	headLines := []TextLine{{Text: title, Font: SansBold, Size: s.HeaderSize, Color: s.Text}}
+	sub := in.Loft
+	if in.BrandName != "" {
+		sub = in.BrandName
+	}
+	headLines = append(headLines, TextLine{Text: sub, Font: Sans, Size: s.NameSize + 1, Color: s.Muted, Space: 1})
+	if in.BrandContacts != "" {
+		headLines = append(headLines, TextLine{Text: in.BrandContacts, Font: Sans, Size: s.NoteSize + 1, Color: s.Muted})
+	}
 	d.Add(Text{
-		X: sheet.X, Y: sheet.Y, W: sheet.W * 0.62, H: headerH - 6,
-		Align: AlignLeft, VAlign: VAlignMiddle,
-		Lines: []TextLine{
-			{Text: title, Font: SansBold, Size: s.HeaderSize, Color: s.Text},
-			{Text: in.Loft, Font: Sans, Size: s.NameSize + 1, Color: s.Muted, Space: 1},
-		},
+		X: headX, Y: sheet.Y, W: headW, H: headerH - 6,
+		Align: AlignLeft, VAlign: VAlignMiddle, Lines: headLines,
 	})
 
 	if in.Tree != nil {
