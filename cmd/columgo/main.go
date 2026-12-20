@@ -254,28 +254,37 @@ func openDocumentWindow(a fyne.App, cat *i18n.Catalog, dbPath, kind string) fyne
 }
 
 func showHelp(w fyne.Window, cat *i18n.Catalog) {
-	dialogLines(w, cat, cat.T("menu.help.title"), cat.T("menu.help.text"))
+	scroll := container.NewVScroll(helpRichText(cat.T("menu.help.text")))
+	scroll.SetMinSize(fyne.NewSize(620, 360))
+	d := dialog.NewCustom(cat.T("menu.help.title"), cat.T("common.close"), scroll, w)
+	d.Resize(fyne.NewSize(700, 520))
+	d.Show()
 }
 
-// aboutContent keeps the About dialog centred and readable: the application
-// name is the repository link, followed by a short description and licence.
+const aboutTextWidth float32 = 440
+
+// aboutContent keeps the About dialog readable: every line is left aligned,
+// the application name is the repository link and the description wraps inside
+// the dialog width instead of crossing the box.
 func aboutContent(cat *i18n.Catalog) fyne.CanvasObject {
 	target, _ := url.Parse(githubURL)
 	name := widget.NewHyperlink(cat.T("app.name"), target)
 	name.TextStyle = fyne.TextStyle{Bold: true}
-	description := widget.NewLabel(cat.T("menu.about.text"))
-	description.Alignment = fyne.TextAlignCenter
+	name.Alignment = fyne.TextAlignLeading
+	version := widget.NewLabelWithStyle(cat.Tf("menu.about.version", Version), fyne.TextAlignLeading, fyne.TextStyle{})
+	license := widget.NewLabelWithStyle(cat.T("menu.about.license"), fyne.TextAlignLeading, fyne.TextStyle{})
+	description := widget.NewLabelWithStyle(cat.T("menu.about.text"), fyne.TextAlignLeading, fyne.TextStyle{})
 	description.Wrapping = fyne.TextWrapWord
-	license := widget.NewLabel(cat.T("menu.about.license"))
-	license.Alignment = fyne.TextAlignCenter
-	version := widget.NewLabel(cat.Tf("menu.about.version", Version))
-	version.Alignment = fyne.TextAlignCenter
+	description.Resize(fyne.NewSize(aboutTextWidth, 10000))
+	descriptionHeight := description.MinSize().Height
+	wrapped := container.NewGridWrap(fyne.NewSize(aboutTextWidth, descriptionHeight), description)
 	box := container.NewVBox(
-		container.NewCenter(name),
-		container.NewCenter(description),
-		container.NewCenter(version),
+		name,
+		version,
 		widget.NewSeparator(),
-		container.NewCenter(license),
+		wrapped,
+		widget.NewSeparator(),
+		license,
 	)
 	return container.NewPadded(box)
 }
@@ -283,29 +292,47 @@ func aboutContent(cat *i18n.Catalog) fyne.CanvasObject {
 func showAbout(w fyne.Window, cat *i18n.Catalog) {
 	box := container.NewVBox(aboutContent(cat))
 	d := dialog.NewCustom(cat.T("menu.about"), cat.T("common.close"), box, w)
+	if icon, err := assets.Icon(); err == nil {
+		d.SetIcon(fyne.NewStaticResource("columgo.png", icon))
+	}
 	d.Resize(fyne.NewSize(520, 300))
 	d.Show()
 }
 
-// dialogLines renders one labelled line per fact so long help text follows
-// the theme and never collapses into an unreadable paragraph.
-func dialogLines(w fyne.Window, cat *i18n.Catalog, title, body string) {
-	box := container.NewVBox()
+// helpRichText renders the help body with the first word of each paragraph in
+// bold and one blank line between paragraphs, so long help text stays readable.
+func helpRichText(body string) *widget.RichText {
+	paragraphs := make([]string, 0)
 	for _, line := range strings.Split(body, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			box.Add(widget.NewLabel(""))
-			continue
+		if line = strings.TrimSpace(line); line != "" {
+			paragraphs = append(paragraphs, line)
 		}
-		label := widget.NewLabel(line)
-		label.Wrapping = fyne.TextWrapWord
-		box.Add(label)
 	}
-	scroll := container.NewVScroll(box)
-	scroll.SetMinSize(fyne.NewSize(620, 360))
-	d := dialog.NewCustom(title, cat.T("common.close"), scroll, w)
-	d.Resize(fyne.NewSize(700, 520))
-	d.Show()
+	segments := make([]widget.RichTextSegment, 0, len(paragraphs)*3)
+	bold := widget.RichTextStyleInline
+	bold.TextStyle = fyne.TextStyle{Bold: true}
+	for i, paragraph := range paragraphs {
+		first, rest, _ := strings.Cut(paragraph, " ")
+		segments = append(segments, &widget.TextSegment{
+			Style: bold,
+			Text:  first,
+		})
+		if rest != "" {
+			segments = append(segments, &widget.TextSegment{
+				Style: widget.RichTextStyleInline,
+				Text:  " " + rest,
+			})
+		}
+		if i < len(paragraphs)-1 {
+			segments = append(segments, &widget.TextSegment{
+				Style: widget.RichTextStyleInline,
+				Text:  "\n\n",
+			})
+		}
+	}
+	text := widget.NewRichText(segments...)
+	text.Wrapping = fyne.TextWrapWord
+	return text
 }
 
 const maxPigeonCSVBytes = 4 << 20

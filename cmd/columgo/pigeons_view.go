@@ -867,7 +867,9 @@ func (v *PigeonsView) printPedigree(ring string) <-chan struct{} {
 		}
 		fyne.Do(func() {
 			if err != nil {
-				v.showError(err)
+				text := v.cat.Tf("document.print.failed", out, err)
+				v.Message.SetText(text)
+				dialog.ShowError(errors.New(text), v.w)
 			} else {
 				v.Message.SetText(v.cat.Tf("pigeons.printed", out))
 			}

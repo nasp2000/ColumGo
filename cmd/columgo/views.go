@@ -315,6 +315,9 @@ func (v *PedigreeView) generate(action string) <-chan struct{} {
 		message := out
 		fyne.Do(func() {
 			if err != nil {
+				if action == "print" {
+					err = errors.New(v.cat.Tf("document.print.failed", out, err))
+				}
 				dialog.ShowError(err, v.w)
 			} else {
 				dialog.ShowInformation(v.cat.T("pedigree.title"), message, v.w)

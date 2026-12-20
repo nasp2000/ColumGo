@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"image"
 	"io"
 	"os"
@@ -255,6 +256,9 @@ func (v *FlyerView) generate(action string) <-chan struct{} {
 		}
 		fyne.Do(func() {
 			if err != nil {
+				if action == "print" {
+					err = fmt.Errorf("%s", v.cat.Tf("document.print.failed", out, err))
+				}
 				dialog.ShowError(err, v.w)
 			} else {
 				dialog.ShowInformation(v.cat.T("flyer.title"), out, v.w)

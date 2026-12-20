@@ -5,11 +5,13 @@
 package platform
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // DataFolder is the folder beside the executable that holds the database,
@@ -108,13 +110,52 @@ func Open(path string) error {
 // print verb of the associated PDF reader. When the system cannot print, the
 // caller still has the file and can open it.
 func Print(path string) error {
-	switch runtime.GOOS {
-	case "windows":
-		return exec.Command("cmd", "/c", "start", "", "/p", path).Run()
-	default:
-		if _, err := exec.LookPath("lp"); err != nil {
-			return fmt.Errorf("platform: no printer command (lp) available")
-		}
-		return exec.Command("lp", "-o", "media=A4", "-o", "fit-to-page", path).Run()
+	return printWith(runtime.GOOS, path, exec.LookPath, runPrintCommand)
+}
+
+type printRunner func(env []string, name string, args ...string) ([]byte, error)
+
+func runPrintCommand(env []string, name string, args ...string) ([]byte, error) {
+	cmd := exec.Command(name, args...)
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
 	}
+	return cmd.CombinedOutput()
+}
+
+const windowsPrintScript = `$ErrorActionPreference = 'Stop'; Start-Process -FilePath $env:COLUMGO_PRINT_FILE -Verb Print -ErrorAction Stop`
+
+func printWith(goos, path string, lookPath func(string) (string, error), run printRunner) error {
+	if strings.TrimSpace(path) == "" {
+		return errors.New("platform: printing: empty document path")
+	}
+	if goos == "windows" {
+		out, err := run(
+			[]string{"COLUMGO_PRINT_FILE=" + path},
+			"powershell",
+			"-NoProfile",
+			"-NonInteractive",
+			"-WindowStyle", "Hidden",
+			"-Command", windowsPrintScript,
+		)
+		if err != nil {
+			return printFailure(path, err, out)
+		}
+		return nil
+	}
+	if _, err := lookPath("lp"); err != nil {
+		return errors.New("platform: no printer command (lp) available")
+	}
+	out, err := run(nil, "lp", "-o", "media=A4", "-o", "fit-to-page", path)
+	if err != nil {
+		return printFailure(path, err, out)
+	}
+	return nil
+}
+
+func printFailure(path string, err error, out []byte) error {
+	if detail := strings.TrimSpace(string(out)); detail != "" {
+		return fmt.Errorf("platform: printing %s: %w: %s", path, err, detail)
+	}
+	return fmt.Errorf("platform: printing %s: %w", path, err)
 }

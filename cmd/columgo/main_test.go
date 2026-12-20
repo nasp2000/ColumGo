@@ -143,9 +143,10 @@ func TestMainMenuGroups(t *testing.T) {
 }
 
 // The data folder uses the platform seam; a failed open is reported, not
-// swallowed. The About box centres the application name as a repository link
-// and shows the licence, while Help carries the complete user reference.
+// swallowed. The About box is left aligned with the application name as a
+// repository link, and Help carries the complete user reference.
 func TestHelpAndAboutContent(t *testing.T) {
+	test.NewApp()
 	cat := i18n.New("pt-PT")
 	w := test.NewWindow(nil)
 	original := openExternal
@@ -164,9 +165,25 @@ func TestHelpAndAboutContent(t *testing.T) {
 	if link == nil || link.Text != cat.T("app.name") || link.URL == nil || link.URL.String() != githubURL {
 		t.Fatalf("about link = %+v, want %s -> %s", link, cat.T("app.name"), githubURL)
 	}
+	if link.Alignment != fyne.TextAlignLeading {
+		t.Fatalf("about link alignment = %v, want leading", link.Alignment)
+	}
 	labels := collectLabelTexts(content)
 	if !labels[cat.T("menu.about.text")] || !labels[cat.T("menu.about.license")] {
 		t.Fatalf("about labels = %v", labels)
+	}
+	description := findLabel(content, cat.T("menu.about.text"))
+	if description == nil || description.Alignment != fyne.TextAlignLeading || description.Wrapping != fyne.TextWrapWord {
+		t.Fatalf("description = %+v, want left-aligned wrapped label", description)
+	}
+	if description.Size().Width != aboutTextWidth || description.Size().Height <= 0 || description.Size().Width > 520 {
+		t.Fatalf("description size = %v, want width %.0f inside the About dialog", description.Size(), aboutTextWidth)
+	}
+	for _, text := range []string{cat.Tf("menu.about.version", Version), cat.T("menu.about.license")} {
+		label := findLabel(content, text)
+		if label == nil || label.Alignment != fyne.TextAlignLeading {
+			t.Fatalf("about label %q = %+v, want left aligned", text, label)
+		}
 	}
 	help := cat.T("menu.help.text")
 	for _, want := range []string{"ColumGoData", "Pai e Mãe", "Árvore", "Carregar", "Documentos > Panfleto", "Restaurar cópia", "Contactos"} {
@@ -178,6 +195,61 @@ func TestHelpAndAboutContent(t *testing.T) {
 	if !strings.Contains(en.T("menu.help.text"), "ColumGoData") || en.T("menu.about.license") == "" {
 		t.Fatal("English help/about content is incomplete")
 	}
+}
+
+func TestHelpRichTextFirstWordBoldAndSpacing(t *testing.T) {
+	rich := helpRichText("ColumGo é local.\n\nPainel: mostra pombos.\n\nPombos: regista aves.")
+	if rich.Wrapping != fyne.TextWrapWord {
+		t.Fatalf("wrapping = %v, want word", rich.Wrapping)
+	}
+	if len(rich.Segments) != 8 {
+		t.Fatalf("segments = %d, want 8", len(rich.Segments))
+	}
+	segment := func(index int) *widget.TextSegment {
+		t.Helper()
+		seg, ok := rich.Segments[index].(*widget.TextSegment)
+		if !ok {
+			t.Fatalf("segment %d has type %T", index, rich.Segments[index])
+		}
+		return seg
+	}
+	if first := segment(0); first.Text != "ColumGo" || !first.Style.TextStyle.Bold {
+		t.Fatalf("first segment = %+v, want bold ColumGo", first)
+	}
+	if spacer := segment(2); spacer.Text != "\n\n" || spacer.Style.TextStyle.Bold {
+		t.Fatalf("separator segment = %+v, want plain blank line", spacer)
+	}
+	if heading := segment(3); heading.Text != "Painel:" || !heading.Style.TextStyle.Bold {
+		t.Fatalf("second paragraph heading = %+v, want bold Painel:", heading)
+	}
+	if body := segment(4); body.Text != " mostra pombos." || body.Style.TextStyle.Bold {
+		t.Fatalf("second paragraph body = %+v, want plain text", body)
+	}
+
+	// Limit case: a single paragraph has no blank separator.
+	single := helpRichText("Único parágrafo")
+	if len(single.Segments) != 2 {
+		t.Fatalf("single paragraph segments = %d, want 2", len(single.Segments))
+	}
+	// Degenerate case: blank input produces an empty rich text, without panicking.
+	empty := helpRichText("\n \n")
+	if len(empty.Segments) != 0 {
+		t.Fatalf("empty help segments = %d, want 0", len(empty.Segments))
+	}
+}
+
+func findLabel(obj fyne.CanvasObject, text string) *widget.Label {
+	if label, ok := obj.(*widget.Label); ok && label.Text == text {
+		return label
+	}
+	if box, ok := obj.(*fyne.Container); ok {
+		for _, child := range box.Objects {
+			if found := findLabel(child, text); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
 }
 
 func findHyperlink(obj fyne.CanvasObject) *widget.Hyperlink {
